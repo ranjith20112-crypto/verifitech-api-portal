@@ -68,7 +68,18 @@ app.use((err, _req, res, _next) => {
 if (process.env.NODE_ENV === 'production') {
   const problems = [];
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) problems.push('JWT_SECRET must be set (32+ random characters)');
-  if (!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD === 'admin123' || process.env.ADMIN_PASSWORD.length < 10) problems.push('ADMIN_PASSWORD must be set to a strong password (10+ characters, not admin123)');
+  // Explain exactly why ADMIN_PASSWORD is rejected (never prints the value itself)
+  const pw = process.env.ADMIN_PASSWORD;
+  if (pw === undefined) {
+    const similar = Object.keys(process.env).filter((k) => /admin|pass/i.test(k) && k !== 'ADMIN_USER');
+    problems.push('ADMIN_PASSWORD is not set at all' + (similar.length ? ` (found similar variable name(s): ${similar.join(', ')} — the key must be exactly ADMIN_PASSWORD)` : ' (add a variable with key exactly ADMIN_PASSWORD)'));
+  } else if (pw.trim() !== pw) {
+    problems.push(`ADMIN_PASSWORD has spaces/newlines at the start or end — remove them (length with spaces: ${pw.length})`);
+  } else if (pw === 'admin123') {
+    problems.push('ADMIN_PASSWORD is still "admin123" — choose a different password');
+  } else if (pw.length < 10) {
+    problems.push(`ADMIN_PASSWORD is only ${pw.length} characters — it needs at least 10`);
+  }
   if (!process.env.MONGO_URI || /127\.0\.0\.1|localhost/.test(process.env.MONGO_URI)) problems.push('MONGO_URI must point to a hosted database such as MongoDB Atlas');
   if (!process.env.APISATHI_KEY) problems.push('APISATHI_KEY must be set');
   if (problems.length) {
