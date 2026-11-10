@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, friendly, fmtDate, getToken, inr } from '../api.js';
 import { TxnTable } from './Wallet.jsx';
+import { Link } from 'react-router-dom';
 import { Alert, CopyButton } from '../components/ui.jsx';
 
 async function send(method, path, body) {
@@ -229,23 +230,27 @@ export default function Users() {
         {users?.length > 0 && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Client</th><th>Status</th><th className="num">Wallet</th><th>Price / check</th><th>Checks</th><th>Last login</th><th></th></tr></thead>
+              <thead><tr><th>Client</th><th>Status</th><th className="num">Wallet</th><th>Price / check</th><th>API keys</th><th>Checks</th><th></th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u._id}>
-                    <td><div className="strong">{u.username}</div>{u.name && <div className="small muted">{u.name}</div>}</td>
+                    <td><div className="strong">{u.username}</div>{u.name && <div className="small muted">{u.name}</div>}<div className="small muted nowrap">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
                     <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}{(u.customPrice?.PAN != null || u.customPrice?.AADHAAR != null) && <span className="src-tag">CUSTOM</span>}</td>
+                    <td className="small nowrap">
+                      <Link to={`/admin-keys?owner=${encodeURIComponent(u.username)}`} title="View this client's API keys">
+                        {u.keys.live} live · {u.keys.test} test
+                      </Link>
+                    </td>
                     <td>{u.verifications}</td>
-                    <td className="small nowrap">{u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}</td>
                     <td>
                       {resetId === u._id ? (
                         <ResetPassword user={u} onCancel={() => setResetId(null)} onDone={(m) => { setResetId(null); setMsg(m); }} />
                       ) : (
-                        <div className="row-actions">
+                        <div className="row-actions client-actions">
                           <button className="sm" onClick={() => setWalletUser(u)}>Wallet</button>
-                          <button className="secondary sm" onClick={() => setResetId(u._id)}>Reset password</button>
+                          <button className="secondary sm" title="Reset password" onClick={() => setResetId(u._id)}>Password</button>
                           <button className="secondary sm" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</button>
                           <button className="secondary sm danger" onClick={() => remove(u)}>Delete</button>
                         </div>

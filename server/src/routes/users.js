@@ -17,7 +17,13 @@ router.get('/', async (_req, res) => {
   const users = await User.find().sort({ createdAt: -1 });
   const counts = await Verification.aggregate([{ $group: { _id: '$createdBy', n: { $sum: 1 } } }]);
   const byUser = Object.fromEntries(counts.map((c) => [c._id, c.n]));
-  res.json(users.map((u) => ({ ...u.toJSON(), prices: prices(u), verifications: byUser[u.username] || 0 })));
+  const keyCounts = await ApiKey.aggregate([
+    { $match: { revokedAt: null } },
+    { $group: { _id: { owner: '$owner', mode: '$mode' }, n: { $sum: 1 } } },
+  ]);
+  const keys = {};
+  for (const k of keyCounts) (keys[k._id.owner] ||= { test: 0, live: 0 })[k._id.mode] = k.n;
+  res.json(users.map((u) => ({ ...u.toJSON(), prices: prices(u), verifications: byUser[u.username] || 0, keys: keys[u.username] || { test: 0, live: 0 } })));
 });
 
 // POST /api/users { username, password, name? }

@@ -12,6 +12,7 @@ import verificationRoutes from './routes/verifications.js';
 import usersRoutes from './routes/users.js';
 import keysRoutes from './routes/keys.js';
 import walletRoutes from './routes/wallet.js';
+import adminKeysRoutes from './routes/adminKeys.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireClient, requireSuperAdmin } from './auth.js';
 
@@ -43,6 +44,7 @@ app.use('/api/aadhaar/fetch', limiter(40));
 app.use('/api/aadhaar', aadhaarRoutes);
 app.use('/api/verifications', requireClient, verificationRoutes);
 app.use('/api/users', requireSuperAdmin, usersRoutes);
+app.use('/api/admin/keys', requireSuperAdmin, adminKeysRoutes);
 app.use('/api/keys', requireClient, keysRoutes);
 app.use('/api/wallet', requireClient, walletRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown API endpoint' } }));

@@ -14,6 +14,7 @@ import Users from './pages/Users.jsx';
 import ApiKeys from './pages/ApiKeys.jsx';
 import Docs from './pages/Docs.jsx';
 import Wallet from './pages/Wallet.jsx';
+import AdminKeys from './pages/AdminKeys.jsx';
 import './styles.css';
 
 function Protected({ children }) {
@@ -34,6 +35,7 @@ function AppRoutes() {
         {isSuper ? (
           <>
             <Route path="/users" element={<Users />} />
+            <Route path="/admin-keys" element={<AdminKeys />} />
             <Route path="*" element={<Navigate to="/users" replace />} />
           </>
         ) : (

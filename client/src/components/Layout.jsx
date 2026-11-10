@@ -33,6 +33,7 @@ const CLIENT_NAV = [
 ];
 const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/users', label: 'Client accounts', icon: I.users },
+  { to: '/admin-keys', label: 'API keys', icon: I.key },
 ] }];
 
 export default function Layout() {
