@@ -1,0 +1,128 @@
+// Builds a Postman v2.1 collection + environments for the Verifitech developer API.
+// Used by the Integration guide (download buttons) and to generate the files in /postman.
+
+const json = (o) => JSON.stringify(o, null, 2);
+const headers = [
+  { key: 'X-API-Key', value: '{{api_key}}', type: 'text' },
+  { key: 'Content-Type', value: 'application/json', type: 'text' },
+];
+const req = (name, path, body, tests, description, prerequest) => ({
+  name,
+  event: [
+    ...(prerequest ? [{ listen: 'prerequest', script: { type: 'text/javascript', exec: prerequest } }] : []),
+    ...(tests ? [{ listen: 'test', script: { type: 'text/javascript', exec: tests } }] : []),
+  ],
+  request: {
+    method: 'POST',
+    header: headers,
+    body: { mode: 'raw', raw: json(body), options: { raw: { language: 'json' } } },
+    url: { raw: `{{base_url}}${path}`, host: ['{{base_url}}'], path: path.split('/').filter(Boolean) },
+    description,
+  },
+});
+
+// Guards so sample-data requests never create billed checks with a live key
+const isLive = "const live = String(pm.variables.get('api_key') || '').startsWith('vt_live_');";
+const skipIfLive = [isLive, "if (live) { console.log('Skipped: this request is for test keys only (it would be billed with a live key).'); pm.execution.skipRequest(); }"];
+const skipSampleAadhaarIfLive = [
+  isLive,
+  "const b = JSON.parse(pm.request.body.raw || '{}');",
+  "if (live && (b.mobile === '9876543210' || b.emailId === 'customer@example.com')) { console.log('Skipped: replace the sample mobile/email with real customer details before using a live key.'); pm.execution.skipRequest(); }",
+];
+
+const common = [
+  "pm.test('Responds within 30 s', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+  "const r = pm.response.json();",
+  "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
+  "if (r.mode) console.log('Mode:', r.mode);",
+  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
+  "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
+];
+
+export function buildCollection(baseUrl) {
+  return {
+    info: {
+      name: 'Verifitech API',
+      description: 'PAN and Aadhaar (DigiLocker) verification.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are deducted from your wallet.',
+      schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+    },
+    variable: [
+      { key: 'base_url', value: baseUrl },
+      { key: 'transaction_id', value: '' },
+    ],
+    item: [
+      {
+        name: 'PAN',
+        item: [
+          req('Verify PAN', '/v1/pan/verify', { pan: 'ABCDE1234F' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has verified flag', () => pm.expect(r.verified).to.be.a('boolean'));",
+          ], 'Test key: any valid PAN → verified sample. Live key: replace with a real PAN (each completed live check is deducted from your wallet).'),
+          req('Verify PAN: not found (test key)', '/v1/pan/verify', { pan: 'AAAAA0000A' }, [
+            ...common,
+            "if (r.mode === 'test') pm.test('Sandbox: not found', () => pm.expect(r.verified).to.eql(false));",
+          ], 'Test keys only. A PAN whose digits are 0000 returns verified: false. Skipped automatically with a live key (a real check would be billed).', skipIfLive),
+          req('Invalid PAN (400, never charged)', '/v1/pan/verify', { pan: 'BAD' }, [
+            ...common,
+            "pm.test('Status 400 INVALID_PAN', () => { pm.response.to.have.status(400); pm.expect(r.error.code).to.eql('INVALID_PAN'); });",
+          ]),
+        ],
+      },
+      {
+        name: 'Aadhaar (DigiLocker)',
+        item: [
+          req('1. Start: create DigiLocker link', '/v1/aadhaar/init', {
+            firstName: 'Asha', lastName: 'Verma', mobile: '9876543210', redirectionUrl: 'https://example.com/kyc/done',
+          }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('Has transaction_id and kyc_url', () => { pm.expect(r.transaction_id).to.be.a('string'); pm.expect(r.kyc_url).to.be.a('string'); });",
+            "if (r.transaction_id) { pm.collectionVariables.set('transaction_id', r.transaction_id); console.log('Saved transaction_id', r.transaction_id); console.log('Open this link to complete DigiLocker:', r.kyc_url); }",
+          ], 'Saves transaction_id automatically for step 2. Live: replace the sample details with your real customer\'s (the sample mobile is skipped with a live key), open kyc_url, complete DigiLocker, then run step 2. Test: mobile ending 0000 = declined, 1111 = pending, else verified.', skipSampleAadhaarIfLive),
+          req('2. Fetch result', '/v1/aadhaar/fetch', { transaction_id: '{{transaction_id}}' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('status is pending / verified / failed', () => pm.expect(['pending', 'verified', 'failed']).to.include(r.status));",
+            "if (r.status === 'verified') console.log('Verified:', r.data.name, r.data.masked_aadhaar);",
+            "if (r.status === 'pending') console.log('Customer has not finished DigiLocker yet. Send again in a few seconds.');",
+          ], 'Uses the transaction_id saved by step 1. Free: poll until status is verified or failed.'),
+        ],
+      },
+      {
+        name: 'Errors',
+        item: [{
+          name: 'Missing API key (401)',
+          event: [{ listen: 'test', script: { type: 'text/javascript', exec: [
+            'const r = pm.response.json();',
+            "pm.test('Status 401 INVALID_API_KEY', () => { pm.response.to.have.status(401); pm.expect(r.error.code).to.eql('INVALID_API_KEY'); });",
+          ] } }],
+          request: {
+            method: 'POST',
+            header: [{ key: 'Content-Type', value: 'application/json', type: 'text' }],
+            body: { mode: 'raw', raw: json({ pan: 'ABCDE1234F' }), options: { raw: { language: 'json' } } },
+            url: { raw: '{{base_url}}/v1/pan/verify', host: ['{{base_url}}'], path: ['v1', 'pan', 'verify'] },
+          },
+        }],
+      },
+    ],
+  };
+}
+
+export function buildEnvironment(mode, baseUrl, apiKey = '') {
+  return {
+    name: `Verifitech ${mode === 'live' ? 'LIVE' : 'TEST'}`,
+    values: [
+      { key: 'base_url', value: baseUrl, type: 'default', enabled: true },
+      { key: 'api_key', value: apiKey || `paste your vt_${mode}_… key here`, type: 'secret', enabled: true },
+    ],
+    _postman_variable_scope: 'environment',
+  };
+}
+
+export function download(filename, obj) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

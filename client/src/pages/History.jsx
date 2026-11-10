@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import { api, friendly, fmtDate } from '../api.js';
+import { Alert, Field, PanResult, StatusPill } from '../components/ui.jsx';
+import { StatusTracker } from './AadhaarPage.jsx';
+import { useAuth } from '../auth.jsx';
+
+function Detail({ id, onClose, onChanged }) {
+  const [v, setV] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => { api(`/verifications/${id}`).then(setV).catch((e) => setError(friendly(e))); }, [id]);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <div className="card-head"><h2>Verification details</h2><button className="ghost" aria-label="Close" onClick={onClose}>✕</button></div>
+        {error && <Alert>{error}</Alert>}
+        {v && (
+          <>
+            <dl>
+              <Field label="Type">{v.type}</Field>
+              <Field label="Status"><StatusPill status={v.status} /></Field>
+              <Field label="Created">{fmtDate(v.createdAt)}</Field>
+              {v.createdBy && <Field label="Run by">{v.createdBy}</Field>}
+              <Field label="Source">{v.source === 'api' ? 'Developer API' : 'Portal'}</Field>
+              <Field label={v.type === 'PAN' ? 'PAN' : 'Aadhaar'}>{v.reference}</Field>
+              {v.contact && <Field label="Contact">{v.contact}</Field>}
+              {v.transactionId && <Field label="Transaction ID"><span className="mono">{v.transactionId}</span></Field>}
+              {v.error?.code && <Field label="Error">{v.error.code}: {v.error.message}</Field>}
+            </dl>
+            {v.type === 'PAN' && v.result && <PanResult r={v.result} />}
+            {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} />}
+            {v.type === 'AADHAAR' && v.status === 'PENDING' && (
+              <>
+                <h3>Live status</h3>
+                {v.kycUrl && <p className="muted small">Customer link: <a href={v.kycUrl} target="_blank" rel="noreferrer">{v.kycUrl}</a></p>}
+                <StatusTracker txn={v.transactionId} key={v._id} />
+                <button className="secondary sm" onClick={onChanged}>Refresh list</button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function History() {
+  const { isSuper } = useAuth();
+  const [filters, setFilters] = useState({ type: '', status: '', q: '' });
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [res, setRes] = useState(null);
+  const [error, setError] = useState('');
+  const [openId, setOpenId] = useState(null);
+  const [reload, setReload] = useState(0);
+
+  // Debounce search box
+  useEffect(() => { const t = setTimeout(() => { setFilters((f) => ({ ...f, q })); setPage(1); }, 350); return () => clearTimeout(t); }, [q]);
+
+  useEffect(() => {
+    const qs = new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page });
+    api(`/verifications?${qs}`).then((r) => { setRes(r); setError(''); }).catch((e) => setError(friendly(e)));
+  }, [filters, page, reload]);
+
+  const setF = (k) => (e) => { setFilters({ ...filters, [k]: e.target.value }); setPage(1); };
+
+  return (
+    <>
+      <div className="page-head"><h1>History</h1></div>
+      <section className="card">
+        <div className="filters">
+          <input type="search" placeholder={isSuper ? 'Search name, PAN, contact, transaction, user…' : 'Search name, PAN, contact, transaction…'} value={q} onChange={(e) => setQ(e.target.value)} />
+          <select value={filters.type} onChange={setF('type')} aria-label="Type">
+            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option>
+          </select>
+          <select value={filters.status} onChange={setF('status')} aria-label="Status">
+            <option value="">All statuses</option><option value="VERIFIED">Verified</option><option value="PENDING">Pending</option>
+            <option value="NOT_VERIFIED">Not verified</option><option value="FAILED">Failed</option>
+          </select>
+        </div>
+        {error && <Alert>{error}</Alert>}
+        {!res && !error && <p className="muted">Loading…</p>}
+        {res && res.items.length === 0 && <p className="muted">No verifications match.</p>}
+        {res && res.items.length > 0 && (
+          <>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>When</th><th>Type</th><th>Reference</th><th>Name</th>{isSuper && <th>By</th>}<th>Status</th></tr></thead>
+                <tbody>
+                  {res.items.map((v) => (
+                    <tr key={v._id} className="clickable" tabIndex={0} onClick={() => setOpenId(v._id)}
+                      onKeyDown={(e) => e.key === 'Enter' && setOpenId(v._id)}>
+                      <td>{fmtDate(v.createdAt)}</td>
+                      <td>{v.type}{v.source === 'api' && <span className="src-tag" title="Made through the developer API">API</span>}</td>
+                      <td className="mono">{v.reference || v.contact || '—'}</td>
+                      <td>{v.result?.name || '—'}</td>
+                      {isSuper && <td>{v.createdBy || '—'}</td>}
+                      <td><StatusPill status={v.status} />{v.error?.code && <div className="small muted">{v.error.code}</div>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="pager">
+              <span className="muted small">{res.total} total</span>
+              <button className="secondary sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>← Prev</button>
+              <span className="small">Page {res.page} of {res.pages}</span>
+              <button className="secondary sm" disabled={page >= res.pages} onClick={() => setPage(page + 1)}>Next →</button>
+            </div>
+          </>
+        )}
+      </section>
+      {openId && <Detail id={openId} onClose={() => { setOpenId(null); setReload((n) => n + 1); }} onChanged={() => setReload((n) => n + 1)} />}
+    </>
+  );
+}

@@ -1,0 +1,30 @@
+# Render Blueprint: one web service runs the API and serves the React app.
+services:
+  - type: web
+    name: verifitech-api-portal
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI          # MongoDB Atlas connection string
+        sync: false
+      - key: APISATHI_KEY       # your apisathi live_/test_ key
+        sync: false
+      - key: ADMIN_USER
+        value: admin
+      - key: ADMIN_PASSWORD     # strong password, 10+ characters
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL         # https://<your-service>.onrender.com
+        sync: false
+      - key: PUBLIC_API_URL     # same as CLIENT_URL
+        sync: false
+      - key: PRICE_PAN_INR
+        value: "4"
+      - key: PRICE_AADHAAR_INR
+        value: "4"

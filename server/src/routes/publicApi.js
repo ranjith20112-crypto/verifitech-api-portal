@@ -1,0 +1,130 @@
+// Public developer API: clients call this from their own backend with a vt_test_ / vt_live_ key.
+import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import rateLimit from 'express-rate-limit';
+import ApiKey from '../models/ApiKey.js';
+import User from '../models/User.js';
+import Verification from '../models/Verification.js';
+import { hashKey } from './keys.js';
+import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar } from '../services/kyc.js';
+import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn } from '../services/sandbox.js';
+
+const router = Router();
+const fail = (res, status, code, message) => res.status(status).json({ error: { code, message, request_id: res.locals.requestId } });
+
+// Every response carries a request id for support/debugging
+router.use((req, res, next) => {
+  res.locals.requestId = randomUUID();
+  res.set('X-Request-Id', res.locals.requestId);
+  next();
+});
+
+// --- Auth: X-API-Key header (or Authorization: Bearer <key>)
+async function apiKeyAuth(req, res, next) {
+  const h = req.get('x-api-key') || (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const key = String(h || '').trim();
+  if (!/^vt_(test|live)_[A-Za-z0-9]{32}$/.test(key)) return fail(res, 401, 'INVALID_API_KEY', 'Missing or malformed API key. Send it in the X-API-Key header.');
+  try {
+    const k = await ApiKey.findOne({ keyHash: hashKey(key) });
+    if (!k || k.revokedAt) return fail(res, 401, 'INVALID_API_KEY', 'This API key is invalid or has been revoked.');
+    const owner = await User.findOne({ username: k.owner, active: true }).lean();
+    if (!owner) return fail(res, 403, 'ACCOUNT_DISABLED', 'The account that owns this key is disabled.');
+    req.apiKey = k;
+    req.apiMode = k.mode;
+    req.apiUser = k.owner;
+    // Record usage at most once a minute per key
+    if (!k.lastUsedAt || Date.now() - k.lastUsedAt.getTime() > 60_000) {
+      ApiKey.updateOne({ _id: k._id }, { lastUsedAt: new Date() }).catch(() => {});
+    }
+    next();
+  } catch (e) { next(e); }
+}
+
+const perKeyLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => String(req.apiKey?._id),
+  handler: (_req, res) => fail(res, 429, 'RATE_LIMITED', 'Too many requests: 60 per minute per key. Retry after the Retry-After header.'),
+});
+
+router.use(apiKeyAuth, perKeyLimit);
+
+const meta = (req) => ({ createdBy: req.apiUser, source: 'api', apiKeyId: req.apiKey._id });
+
+// POST /v1/pan/verify { pan }
+router.post('/pan/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxPan(req.body?.pan);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyPan(req.body?.pan, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/aadhaar/init { firstName, lastName, mobile | emailId, redirectionUrl? }
+router.post('/aadhaar/init', async (req, res) => {
+  const id = res.locals.requestId;
+  const { error, input } = validateAadhaarInit(req.body);
+  if (error) return res.status(error.status).json({ error: { ...error.body.error, request_id: id } });
+
+  if (req.apiMode === 'test') return res.json({ request_id: id, mode: 'test', ...sandboxInit(input) });
+  const r = await initAadhaar(input, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/aadhaar/fetch { transaction_id }
+router.post('/aadhaar/fetch', async (req, res) => {
+  const id = res.locals.requestId;
+  const txn = String(req.body?.transaction_id || '').trim();
+  if (!TXN_RE.test(txn)) return fail(res, 400, 'INVALID_TXN', 'transaction_id must be the numeric id returned by /v1/aadhaar/init');
+
+  if (req.apiMode === 'test') {
+    if (!isSandboxTxn(txn)) return fail(res, 404, 'NOT_FOUND', 'Unknown sandbox transaction. Test keys can only fetch ids from a test /v1/aadhaar/init.');
+    const r = sandboxFetch(txn);
+    if (r.state === 'PENDING') return res.json({ request_id: id, mode: 'test', status: 'pending', message: 'Customer has not finished DigiLocker yet. Poll again.' });
+    if (r.state === 'FAILED') return res.json({ request_id: id, mode: 'test', status: 'failed', error: r.error });
+    return res.json({ request_id: id, mode: 'test', status: 'verified', data: r.data });
+  }
+
+  const record = await Verification.findOne({ type: 'AADHAAR', transactionId: txn, createdBy: req.apiUser });
+  if (!record) return fail(res, 404, 'NOT_FOUND', 'No Aadhaar verification with this transaction_id was started from your account.');
+  const r = await fetchAadhaar(record);
+  const body = { request_id: id, mode: 'live', status: r.state.toLowerCase() };
+  if (r.state === 'VERIFIED') body.data = r.data;
+  if (r.state === 'PENDING') { body.message = 'Customer has not finished DigiLocker yet. Poll again.'; if (r.retryAfter) body.retry_after = r.retryAfter; }
+  if (r.state === 'FAILED') body.error = r.error;
+  res.json(body);
+});
+
+router.use((_req, res) => fail(res, 404, 'NOT_FOUND', 'Unknown endpoint. See the integration guide in the API Portal.'));
+
+export default router;
+
+// Sandbox DigiLocker page (no key needed; it's what a test kyc_url opens)
+export const sandboxRouter = Router();
+sandboxRouter.get('/digilocker/:txn', (req, res) => {
+  const txn = isSandboxTxn(req.params.txn) ? req.params.txn : 'invalid';
+  const portal = req.query.return === 'portal' && txn !== 'invalid';
+  const back = `${process.env.CLIENT_URL || 'http://localhost:5173'}/kyc-done?txnId=${txn}`;
+  const btn = 'display:inline-block;padding:10px 16px;border-radius:10px;font-weight:600;text-decoration:none;margin:6px 6px 0 0';
+  res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sandbox DigiLocker</title>
+<body style="font-family:system-ui,sans-serif;background:#f4f8f8;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px">
+<div style="background:#fff;border:1px solid #e3ebeb;border-radius:14px;padding:28px;max-width:440px">
+<div style="font-size:12px;font-weight:700;color:#8a5a00;background:#fff5d9;display:inline-block;padding:3px 8px;border-radius:6px">SANDBOX</div>
+<h1 style="font-size:20px;margin:12px 0 8px">Simulated DigiLocker consent</h1>
+<p style="color:#3d5555">This is a test link. No real Aadhaar data is used. In live mode your customer would sign in to DigiLocker here.</p>
+${portal
+  ? `<p style="color:#3d5555">Choose what the customer does:</p>
+<a style="${btn};background:#0d8b8a;color:#fff" href="${back}&success=true">Approve (share Aadhaar)</a>
+<a style="${btn};background:#fff;color:#b42318;border:1px solid #f6cfcb" href="${back}&error_code=DG1001&errMsg=${encodeURIComponent('Customer declined consent (test)')}">Decline</a>`
+  : `<p style="color:#3d5555">Now call <code>POST /v1/aadhaar/fetch</code> with transaction_id <code>${txn}</code>.</p>`}</div></body>`);
+});

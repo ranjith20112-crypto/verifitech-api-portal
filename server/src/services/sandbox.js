@@ -1,0 +1,49 @@
+// Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
+import { randomInt } from 'node:crypto';
+import { PAN_RE } from './kyc.js';
+
+export const SAMPLE = {
+  pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
+  aadhaar: {
+    verified: true, status: 's', masked_aadhaar: 'XXXXXXXX4321', name: 'Asha Verma', dob: '1992-08-21', gender: 'F',
+    care_of: 'D/O Ramesh Verma',
+    address: { house: '12', street: 'MG Road', loc: 'Indiranagar', dist: 'Bengaluru Urban', state: 'Karnataka', pc: '560038' },
+    photo_base64: null, documents: [],
+  },
+};
+
+// Fixed dummy PANs with distinct results (test keys / portal Test mode only)
+export const DUMMY_PANS = {
+  ABCDE1234F: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
+  BNZPM2501F: { verified: true, name: 'Priya Nair', dob: '1988-11-03', category: 'individual', aadhaar_linked: true, aadhaar_number: '45XXXXXXXX19' },
+  CQRPK7788L: { verified: true, name: 'Arjun Mehta', dob: '1995-04-27', category: 'individual', aadhaar_linked: false, aadhaar_number: null },
+  AAACV1234C: { verified: true, name: 'Verifitech Demo Private Limited', dob: '2015-06-10', category: 'company', aadhaar_linked: false, aadhaar_number: null },
+  AAAFT4321H: { verified: true, name: 'Sharma & Sons', dob: '2009-02-14', category: 'firm', aadhaar_linked: false, aadhaar_number: null },
+  AAAAA0000A: { verified: false },
+};
+
+export const isSandboxTxn = (t) => /^999\d{15}$/.test(String(t || ''));
+const apiBase = () => process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`;
+
+/** Returns { error } or { data }. PAN digits 0000 => no record. */
+export function sandboxPan(raw) {
+  const pan = String(raw || '').trim().toUpperCase();
+  if (!PAN_RE.test(pan)) return { error: { status: 400, body: { error: { code: 'INVALID_PAN', message: 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)' } } } };
+  if (DUMMY_PANS[pan]) return { data: { ...DUMMY_PANS[pan] } };
+  return { data: pan.slice(5, 9) === '0000' ? { verified: false } : { ...SAMPLE.pan } };
+}
+
+/** input from validateAadhaarInit. Contact ending 0000 => declined, 1111 => pending, else verified. */
+export function sandboxInit(input, { portal = false } = {}) {
+  const contact = input.mobile || input.emailId.split('@')[0];
+  const outcome = contact.endsWith('0000') ? '1' : contact.endsWith('1111') ? '0' : '2';
+  const txn = '999' + String(randomInt(1e8, 1e9)) + String(randomInt(1e4, 1e5)) + outcome; // 18 digits
+  return { transaction_id: txn, kyc_url: `${apiBase()}/v1/sandbox/digilocker/${txn}${portal ? '?return=portal' : ''}`, short_url: null };
+}
+
+/** Returns { state: 'PENDING'|'VERIFIED'|'FAILED', data?, error? } */
+export function sandboxFetch(txn) {
+  if (txn.endsWith('0')) return { state: 'PENDING', error: { code: 'INVALID_INPUT', message: 'Customer has not finished DigiLocker yet' } };
+  if (txn.endsWith('1')) return { state: 'FAILED', error: { code: 'INVALID_INPUT', message: 'DG1001: customer declined consent' } };
+  return { state: 'VERIFIED', data: { ...SAMPLE.aadhaar } };
+}

@@ -1,0 +1,264 @@
+import { useEffect, useState } from 'react';
+import { api, friendly, fmtDate, getToken, inr } from '../api.js';
+import { TxnTable } from './Wallet.jsx';
+import { Alert, CopyButton } from '../components/ui.jsx';
+
+async function send(method, path, body) {
+  // small helper for PATCH/DELETE (api() only does GET/POST)
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error?.message || 'Request failed'); e.code = data.error?.code; throw e; }
+  return data;
+}
+
+function CreateUser({ onCreated }) {
+  const empty = { name: '', username: '', password: '' };
+  const [f, setF] = useState(empty);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const ok = /^[a-zA-Z0-9._-]{3,30}$/.test(f.username) && f.password.length >= 6;
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!ok || busy) return;
+    setBusy(true); setError(''); setDone(null);
+    try {
+      const u = await api('/users', f);
+      setDone({ username: u.username, password: f.password });
+      setF(empty);
+      onCreated();
+    } catch (err) { setError(friendly(err)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card">
+      <h2>Create client account</h2>
+      <p className="muted small">Set a username and password for your client. They sign in with these to run PAN and Aadhaar checks.</p>
+      <form onSubmit={submit}>
+        <div className="grid3">
+          <div><label htmlFor="cn">Full name</label><input id="cn" value={f.name} onChange={set('name')} placeholder="Optional" /></div>
+          <div><label htmlFor="cu">Username</label><input id="cu" value={f.username} autoComplete="off" onChange={set('username')} placeholder="e.g. ravi" /></div>
+          <div><label htmlFor="cp">Password</label><input id="cp" type="text" value={f.password} autoComplete="new-password" onChange={set('password')} placeholder="At least 6 characters" /></div>
+        </div>
+        {f.username && !/^[a-zA-Z0-9._-]{3,30}$/.test(f.username) && <div className="hint err">Username: 3–30 letters, numbers, . _ -</div>}
+        <div className="form-actions"><button disabled={!ok || busy}>{busy ? 'Creating…' : 'Create account'}</button></div>
+      </form>
+      {error && <Alert>{error}</Alert>}
+      {done && (() => {
+        const details = `Login: ${window.location.origin}/login\nUsername: ${done.username}\nPassword: ${done.password}`;
+        return (
+          <div className="alert ok">
+            <strong>Client account created.</strong> Send these login details to your client:
+            <pre className="creds">{details}</pre>
+            <CopyButton text={details} label="Copy login details" />
+          </div>
+        );
+      })()}
+    </section>
+  );
+}
+
+function ResetPassword({ user, onDone, onCancel }) {
+  const [p, setP] = useState('');
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault();
+    try { await send('PATCH', `/users/${user._id}`, { password: p }); onDone(`Password changed for ${user.username}`); }
+    catch (err) { setError(friendly(err)); }
+  }
+  return (
+    <form className="inline-form" onSubmit={save}>
+      <input autoFocus type="text" placeholder="New password (6+ chars)" value={p} onChange={(e) => setP(e.target.value)} />
+      <button className="sm" disabled={p.length < 6}>Save</button>
+      <button type="button" className="secondary sm" onClick={onCancel}>Cancel</button>
+      {error && <span className="hint err">{error}</span>}
+    </form>
+  );
+}
+
+function PricingForm({ user, w, onSaved }) {
+  const [pan, setPan] = useState(w.customPrice.PAN ?? '');
+  const [aad, setAad] = useState(w.customPrice.AADHAAR ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const ok = (v) => v === '' || /^\d+(\.\d{1,2})?$/.test(String(v));
+  const clean = (v) => (v === '' ? null : Number(v));
+
+  async function save(body) {
+    setBusy(true); setError('');
+    try { await api(`/users/${user._id}/pricing`, body, 'PUT'); onSaved(); }
+    catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="pricing-box">
+      <div className="card-head">
+        <h3 style={{ margin: 0 }}>Price per check for this client</h3>
+        {(w.customPrice.PAN != null || w.customPrice.AADHAAR != null) && <span className="pill pending">Custom</span>}
+      </div>
+      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}).</p>
+      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad)) save({ PAN: clean(pan), AADHAAR: clean(aad) }); }}>
+        <div>
+          <label htmlFor="pp">PAN verification</label>
+          <div className="amount-input"><span>₹</span><input id="pp" inputMode="decimal" placeholder={String(w.defaultPrices.PAN)} value={pan} onChange={(e) => setPan(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <div>
+          <label htmlFor="pa">Aadhaar verification</label>
+          <div className="amount-input"><span>₹</span><input id="pa" inputMode="decimal" placeholder={String(w.defaultPrices.AADHAAR)} value={aad} onChange={(e) => setAad(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <button disabled={busy || !ok(pan) || !ok(aad)}>{busy ? 'Saving…' : 'Save prices'}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); save({ PAN: null, AADHAAR: null }); }}>Use default</button>
+      </form>
+      {error && <Alert>{error}</Alert>}
+    </div>
+  );
+}
+
+function WalletModal({ user, onClose, onChanged }) {
+  const [w, setW] = useState(null);
+  const [type, setType] = useState('credit');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const load = () => api(`/users/${user._id}/wallet`).then(setW).catch((e) => setError(friendly(e)));
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const n = Number(amount);
+  const valid = amount !== '' && Number.isFinite(n) && n > 0 && /^\d+(\.\d{1,2})?$/.test(amount);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true); setError(''); setMsg('');
+    try {
+      const r = await api(`/users/${user._id}/wallet`, { type, amount: n, note });
+      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.`);
+      setAmount(''); setNote('');
+      load(); onChanged();
+    } catch (err) { setError(friendly(err)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className="modal wide" role="dialog" aria-modal="true" aria-labelledby="wm-title" onClick={(e) => e.stopPropagation()}>
+        <div className="card-head">
+          <h2 id="wm-title">Wallet · {user.name || user.username}</h2>
+          <button className="ghost" aria-label="Close" onClick={onClose}>✕</button>
+        </div>
+        {w && (
+          <div className="wm-balance">
+            <div><div className="wb-label">Current balance</div><div className="wb-value">{inr(w.balance)}</div></div>
+            <div className="muted small">Charges PAN {inr(w.prices.PAN)} · Aadhaar {inr(w.prices.AADHAAR)} per check<br />≈ {Math.floor(w.balance / (Math.max(w.prices.PAN, w.prices.AADHAAR) || 1))} checks</div>
+          </div>
+        )}
+        {w && <PricingForm key={JSON.stringify(w.customPrice)} user={user} w={w} onSaved={() => { setMsg('Prices saved. They apply to this client\'s next check.'); load(); onChanged(); }} />}
+        <h3>Add or deduct funds</h3>
+        <form onSubmit={submit} className="wm-form">
+          <div className="segmented" role="radiogroup" aria-label="Type">
+            <button type="button" role="radio" aria-checked={type === 'credit'} className={type === 'credit' ? 'on live' : ''} onClick={() => setType('credit')}>Add funds</button>
+            <button type="button" role="radio" aria-checked={type === 'debit'} className={type === 'debit' ? 'on debit' : ''} onClick={() => setType('debit')}>Deduct</button>
+          </div>
+          <div className="amount-input">
+            <span>₹</span>
+            <input aria-label="Amount in rupees" inputMode="decimal" placeholder="500" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} />
+          </div>
+          <input aria-label="Note" placeholder="Note (optional), e.g. UPI ref 12345" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
+          <button disabled={!valid || busy}>{busy ? 'Saving…' : type === 'credit' ? 'Add funds' : 'Deduct'}</button>
+        </form>
+        <div className="quick-amts">
+          {[100, 500, 1000, 5000].map((v) => <button type="button" key={v} className="secondary sm" onClick={() => { setType('credit'); setAmount(String(v)); }}>+{inr(v).replace('.00', '')}</button>)}
+        </div>
+        {error && <Alert>{error}</Alert>}
+        {msg && <Alert kind="ok">{msg}</Alert>}
+        <h3>History</h3>
+        {w ? <TxnTable txns={w.txns} showBy /> : <p className="muted">Loading…</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function Users() {
+  const [users, setUsers] = useState(null);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const [resetId, setResetId] = useState(null);
+  const [walletUser, setWalletUser] = useState(null);
+
+  const load = () => api('/users').then(setUsers).catch((e) => setError(friendly(e)));
+  useEffect(() => { load(); }, []);
+
+  async function toggle(u) {
+    setMsg(''); setError('');
+    try { await send('PATCH', `/users/${u._id}`, { active: !u.active }); setMsg(`${u.username} ${u.active ? 'disabled' : 'enabled'}`); load(); }
+    catch (e) { setError(friendly(e)); }
+  }
+  async function remove(u) {
+    if (!window.confirm(`Delete account "${u.username}"? Their verification history will be kept.`)) return;
+    setMsg(''); setError('');
+    try { await send('DELETE', `/users/${u._id}`); setMsg(`${u.username} deleted`); load(); }
+    catch (e) { setError(friendly(e)); }
+  }
+
+  return (
+    <>
+      <div className="page-head"><h1>Client accounts</h1></div>
+      <CreateUser onCreated={load} />
+      <section className="card" style={{ marginTop: 16 }}>
+        <h2>All clients</h2>
+        {error && <Alert>{error}</Alert>}
+        {msg && <Alert kind="ok">{msg}</Alert>}
+        {!users && !error && <p className="muted">Loading…</p>}
+        {users?.length === 0 && <p className="muted">No client accounts yet. Create one above.</p>}
+        {users?.length > 0 && (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Client</th><th>Status</th><th className="num">Wallet</th><th>Price / check</th><th>Checks</th><th>Last login</th><th></th></tr></thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u._id}>
+                    <td><div className="strong">{u.username}</div>{u.name && <div className="small muted">{u.name}</div>}</td>
+                    <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
+                    <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
+                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}{(u.customPrice?.PAN != null || u.customPrice?.AADHAAR != null) && <span className="src-tag">CUSTOM</span>}</td>
+                    <td>{u.verifications}</td>
+                    <td className="small nowrap">{u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'Never'}</td>
+                    <td>
+                      {resetId === u._id ? (
+                        <ResetPassword user={u} onCancel={() => setResetId(null)} onDone={(m) => { setResetId(null); setMsg(m); }} />
+                      ) : (
+                        <div className="row-actions">
+                          <button className="sm" onClick={() => setWalletUser(u)}>Wallet</button>
+                          <button className="secondary sm" onClick={() => setResetId(u._id)}>Reset password</button>
+                          <button className="secondary sm" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</button>
+                          <button className="secondary sm danger" onClick={() => remove(u)}>Delete</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    {walletUser && <WalletModal user={walletUser} onClose={() => setWalletUser(null)} onChanged={load} />}
+    </>
+  );
+}

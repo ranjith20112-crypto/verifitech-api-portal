@@ -1,0 +1,72 @@
+import { useState } from 'react';
+
+export function StatusPill({ status }) {
+  return <span className={`pill ${String(status).toLowerCase()}`}>{String(status).replace('_', ' ')}</span>;
+}
+
+export function Alert({ kind = 'err', children }) {
+  return <div className={`alert ${kind}`} role={kind === 'err' ? 'alert' : 'status'}>{children}</div>;
+}
+
+export function CopyButton({ text, label = 'Copy' }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* ignore */ }
+  };
+  return <button type="button" className="secondary sm" onClick={copy}>{done ? 'Copied ✓' : label}</button>;
+}
+
+export function Spinner() { return <span className="spinner" aria-hidden />; }
+
+export function Field({ label, children }) {
+  return <><dt>{label}</dt><dd>{children || '—'}</dd></>;
+}
+
+export function PanResult({ r }) {
+  return (
+    <div className={`result ${r.verified ? 'ok' : 'bad'}`}>
+      <div className="badge">{r.verified ? '✔ PAN verified' : '✘ No record found for this PAN'}</div>
+      {r.verified && (
+        <dl>
+          <Field label="Name">{r.name}</Field>
+          <Field label="Date of birth">{r.dob}</Field>
+          <Field label="Category">{r.category}</Field>
+          <Field label="Aadhaar linked">{r.aadhaar_linked == null ? '' : r.aadhaar_linked ? 'Yes' : 'No'}</Field>
+          <Field label="Aadhaar">{r.aadhaar_number}</Field>
+        </dl>
+      )}
+    </div>
+  );
+}
+
+export function AadhaarResult({ d }) {
+  const photo = d.photo_base64
+    ? (d.photo_base64.startsWith('data:') ? d.photo_base64 : `data:image/jpeg;base64,${d.photo_base64}`)
+    : null;
+  const addr = d.address && typeof d.address === 'object' ? Object.values(d.address).filter(Boolean).join(', ') : d.address;
+  return (
+    <div className="result ok">
+      <div className="badge">✔ Aadhaar verified</div>
+      <div className="profile">
+        {photo && <img alt="Photo from Aadhaar" src={photo} />}
+        <dl>
+          <Field label="Name">{d.name}</Field>
+          <Field label="Aadhaar">{d.masked_aadhaar}</Field>
+          <Field label="Date of birth">{d.dob}</Field>
+          <Field label="Gender">{d.gender}</Field>
+          {d.care_of && <Field label="Care of">{d.care_of}</Field>}
+          <Field label="Address">{addr}</Field>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+export function Brand({ size = 'md' }) {
+  return (
+    <div className={`brandmark ${size}`}>
+      <img src="/verifitech-logo.svg" alt="Verifitech" />
+      <span className="portal-tag">API Portal</span>
+    </div>
+  );
+}

@@ -1,0 +1,87 @@
+import 'dotenv/config';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
+import panRoutes from './routes/pan.js';
+import aadhaarRoutes from './routes/aadhaar.js';
+import verificationRoutes from './routes/verifications.js';
+import usersRoutes from './routes/users.js';
+import keysRoutes from './routes/keys.js';
+import walletRoutes from './routes/wallet.js';
+import publicApi, { sandboxRouter } from './routes/publicApi.js';
+import { authRouter, requireClient, requireSuperAdmin } from './auth.js';
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '50kb' }));
+
+// Public developer API: server-to-server, authenticated by API key (no browser CORS)
+app.use('/v1/sandbox', sandboxRouter);
+app.use('/v1', publicApi);
+
+app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
+
+const limiter = (limit) => rateLimit({ windowMs: 60_000, limit, standardHeaders: true, legacyHeaders: false });
+
+app.get('/api/health', (_req, res) => res.json({
+  ok: true,
+  db: mongoose.connection.readyState === 1,
+  mode: String(process.env.APISATHI_KEY || '').startsWith('live_') ? 'live' : 'test',
+  apiBase: process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`,
+}));
+app.use('/api/auth', limiter(10), authRouter);
+
+// Paid calls need login
+app.use('/api/pan', requireClient, limiter(30), panRoutes);
+app.use('/api/aadhaar/init', requireClient, limiter(30));
+// /api/aadhaar/fetch is public so the customer's return page works; it only returns details to logged-in users
+app.use('/api/aadhaar/fetch', limiter(40));
+app.use('/api/aadhaar', aadhaarRoutes);
+app.use('/api/verifications', requireClient, verificationRoutes);
+app.use('/api/users', requireSuperAdmin, usersRoutes);
+app.use('/api/keys', requireClient, keysRoutes);
+app.use('/api/wallet', requireClient, walletRoutes);
+app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown API endpoint' } }));
+
+// Production: serve the built React app (client/dist) from this same server
+const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
+if (fs.existsSync(path.join(clientDist, 'index.html'))) {
+  app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
+  // Any other GET (e.g. /login, /kyc-done, /docs) → the React app handles the route
+  app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+  console.log('Serving web app from', clientDist);
+}
+
+app.use((err, _req, res, _next) => {
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: { code: 'INVALID_JSON', message: 'Request body is not valid JSON' } });
+  }
+  console.error(err);
+  res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Something went wrong' } });
+});
+
+// Refuse to run online with unsafe settings
+if (process.env.NODE_ENV === 'production') {
+  const problems = [];
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) problems.push('JWT_SECRET must be set (32+ random characters)');
+  if (!process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSWORD === 'admin123' || process.env.ADMIN_PASSWORD.length < 10) problems.push('ADMIN_PASSWORD must be set to a strong password (10+ characters, not admin123)');
+  if (!process.env.MONGO_URI || /127\.0\.0\.1|localhost/.test(process.env.MONGO_URI)) problems.push('MONGO_URI must point to a hosted database such as MongoDB Atlas');
+  if (!process.env.APISATHI_KEY) problems.push('APISATHI_KEY must be set');
+  if (problems.length) {
+    console.error('Refusing to start in production:\n - ' + problems.join('\n - '));
+    process.exit(1);
+  }
+}
+
+const PORT = process.env.PORT || 5000;
+mongoose
+  .connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kyc_app')
+  .then(() => app.listen(PORT, () => console.log(`API running on port ${PORT}`)))
+  .catch((err) => {
+    console.error('MongoDB connection failed:', err.message);
+    process.exit(1);
+  });

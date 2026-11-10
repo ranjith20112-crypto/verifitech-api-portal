@@ -1,0 +1,64 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { AuthProvider, useAuth } from './auth.jsx';
+import { TestModeProvider } from './testmode.jsx';
+import Layout from './components/Layout.jsx';
+import Login from './pages/Login.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import PanPage from './pages/PanPage.jsx';
+import AadhaarPage from './pages/AadhaarPage.jsx';
+import History from './pages/History.jsx';
+import KycDone from './pages/KycDone.jsx';
+import Users from './pages/Users.jsx';
+import ApiKeys from './pages/ApiKeys.jsx';
+import Docs from './pages/Docs.jsx';
+import Wallet from './pages/Wallet.jsx';
+import './styles.css';
+
+function Protected({ children }) {
+  const { loggedIn } = useAuth();
+  const loc = useLocation();
+  return loggedIn ? children : <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+}
+
+// Super admin only manages client accounts; clients run the verifications
+function AppRoutes() {
+  const { isSuper } = useAuth();
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      {/* Public: customers land here after DigiLocker */}
+      <Route path="/kyc-done" element={<KycDone />} />
+      <Route element={<Protected><Layout /></Protected>}>
+        {isSuper ? (
+          <>
+            <Route path="/users" element={<Users />} />
+            <Route path="*" element={<Navigate to="/users" replace />} />
+          </>
+        ) : (
+          <>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/pan" element={<PanPage />} />
+            <Route path="/aadhaar" element={<AadhaarPage />} />
+            <Route path="/history" element={<History />} />
+            <Route path="/keys" element={<ApiKeys />} />
+            <Route path="/docs" element={<Docs />} />
+            <Route path="/wallet" element={<Wallet />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
+        )}
+      </Route>
+    </Routes>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  <AuthProvider>
+   <TestModeProvider>
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
+   </TestModeProvider>
+  </AuthProvider>
+);

@@ -1,0 +1,23 @@
+import mongoose from 'mongoose';
+
+const verificationSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: ['PAN', 'AADHAAR'], required: true },
+    status: { type: String, enum: ['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'], required: true },
+    // PAN: masked PAN (e.g. ABCXXXX34F). AADHAAR: masked aadhaar from DigiLocker.
+    reference: String,
+    uid: String,              // our unique reference sent to DigiLocker init
+    transactionId: { type: String, index: true },
+    kycUrl: String,
+    contact: String,          // masked mobile / email used to start DigiLocker
+    result: mongoose.Schema.Types.Mixed, // stored response (photo & documents stripped)
+    error: { code: String, message: String },
+    createdBy: { type: String, index: true }, // username who ran the check
+    source: { type: String, enum: ['portal', 'api'], default: 'portal' },
+    apiKeyId: { type: mongoose.Schema.Types.ObjectId, ref: 'ApiKey' },
+    chargedPaise: { type: Number, default: 0 }, // what the client's wallet paid for this check (0 if refunded)
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('Verification', verificationSchema);

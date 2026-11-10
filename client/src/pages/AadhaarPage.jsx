@@ -1,0 +1,113 @@
+import { useState } from 'react';
+import { api, friendly, inr, notifyWallet } from '../api.js';
+import { useAadhaarStatus, useWallet } from '../hooks.js';
+import { useTestMode, TestNote } from '../testmode.jsx';
+import { AadhaarResult, Alert, CopyButton, Spinner } from '../components/ui.jsx';
+
+export function StatusTracker({ txn }) {
+  const { state, data, error, polling, restart } = useAadhaarStatus(txn);
+  return (
+    <div className="tracker">
+      {state === 'PENDING' && <p className="muted"><Spinner /> Waiting for the customer to finish on DigiLocker…</p>}
+      {state === 'WAITING' && (
+        <div className="row-between">
+          <span className="muted">Still waiting for the customer.</span>
+          <button className="secondary sm" onClick={restart} disabled={polling}>Check again</button>
+        </div>
+      )}
+      {state === 'FAILED' && <Alert>Verification failed: {error}</Alert>}
+      {state === 'VERIFIED' && data && <AadhaarResult d={data} />}
+    </div>
+  );
+}
+
+export default function AadhaarPage() {
+  const empty = { firstName: '', lastName: '', mobile: '', emailId: '' };
+  const [form, setForm] = useState(empty);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [link, setLink] = useState(null);
+
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const mobileOk = !form.mobile || /^[6-9][0-9]{9}$/.test(form.mobile);
+  const wallet = useWallet();
+  const price = wallet?.prices.AADHAAR;
+  const { testMode } = useTestMode();
+  const low = !testMode && wallet && wallet.balance < price;
+  const hasName = form.firstName.trim() && form.lastName.trim();
+  const canSubmit = hasName && (form.mobile || form.emailId.trim()) && mobileOk && !loading && !low;
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setLoading(true); setError('');
+    const body = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    try {
+      const data = await api('/aadhaar/init', testMode ? { ...body, test: true } : body);
+      try { sessionStorage.setItem('kyc_txn', data.transaction_id); } catch { /* ignore */ }
+      setLink(data);
+    } catch (err) { setError(friendly(err)); }
+    finally { setLoading(false); notifyWallet(); }
+  }
+
+  if (link) {
+    const share = link.short_url || link.kyc_url;
+    return (
+      <>
+        <div className="page-head"><h1>Aadhaar Verification</h1></div>
+        <section className="card narrow">
+          <h2>Link created</h2>
+          <p className="muted">Send this link to the customer, or open it on this device. They verify with their Aadhaar number and OTP on DigiLocker. Your app never sees either.</p>
+          <div className="linkbox">
+            <code>{share}</code>
+            <CopyButton text={share} label="Copy link" />
+          </div>
+          <div className="form-actions">
+            <a className="btn" href={link.kyc_url || share}>Open DigiLocker here</a>
+            <button className="secondary" onClick={() => { setLink(null); setForm(empty); }}>Start another</button>
+          </div>
+          <p className="muted small">Transaction ID: <span className="mono">{link.transaction_id}</span></p>
+          {link.mode === 'test' && <TestNote what="The link opens a simulated DigiLocker page." />}
+          {link.billing && <p className="receipt">{inr(link.billing.charged)} charged · Wallet balance {inr(link.billing.balance)}</p>}
+          <hr />
+          <h3>Status</h3>
+          <StatusTracker txn={link.transaction_id} />
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="page-head"><h1>Aadhaar Verification</h1></div>
+      <section className="card narrow">
+        <p className="muted">Creates a DigiLocker consent link for the customer. Fields marked <span className="req">*</span> are required. Enter a mobile number or an email.</p>
+        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · simulated DigiLocker</span><span>Mobile ending <code>0000</code> = declined, <code>1111</code> = pending</span></div>}
+        {!testMode && wallet && (
+          <div className={`cost-line ${low ? 'low' : ''}`}>
+            <span>Cost per verification: <strong>{inr(price)}</strong> <span className="muted">(charged when the link is created)</span></span>
+            <span>Wallet: <strong>{inr(wallet.balance)}</strong></span>
+          </div>
+        )}
+        {low && <Alert kind="warn">Your wallet balance is too low for an Aadhaar verification. Contact your administrator to top up.</Alert>}
+        <form onSubmit={submit}>
+          <div className="grid2">
+            <div><label htmlFor="fn">First name <span className="req">*</span></label><input id="fn" required value={form.firstName} maxLength={45} onChange={set('firstName')} /></div>
+            <div><label htmlFor="ln">Last name <span className="req">*</span></label><input id="ln" required value={form.lastName} maxLength={45} onChange={set('lastName')} /></div>
+          </div>
+          <label htmlFor="mob">Mobile number <span className="req">*</span></label>
+          <input id="mob" inputMode="numeric" maxLength={10} placeholder="9876543210" value={form.mobile}
+            onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, '') })} />
+          {!mobileOk && form.mobile.length === 10 && <div className="hint err">Must start with 6, 7, 8 or 9</div>}
+          <div className="or"><span>or</span></div>
+          <label htmlFor="em">Email <span className="req">*</span></label>
+          <input id="em" type="email" placeholder="customer@example.com" value={form.emailId} onChange={set('emailId')} />
+          <div className="form-actions">
+            <button disabled={!canSubmit}>{loading ? 'Creating link…' : 'Create DigiLocker link'}</button>
+          </div>
+        </form>
+        {error && <Alert>{error}</Alert>}
+      </section>
+    </>
+  );
+}

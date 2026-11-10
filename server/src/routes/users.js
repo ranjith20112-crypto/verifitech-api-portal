@@ -1,0 +1,111 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import User from '../models/User.js';
+import Verification from '../models/Verification.js';
+import ApiKey from '../models/ApiKey.js';
+import { hashPassword } from '../auth.js';
+import WalletTxn from '../models/WalletTxn.js';
+import { adjustWallet, toRupees, txnJSON, prices, defaultPrices } from '../services/wallet.js';
+
+const router = Router();
+const USER_RE = /^[a-z0-9._-]{3,30}$/;
+const pwError = (p) => (typeof p !== 'string' || p.length < 6 ? 'Password must be at least 6 characters' : null);
+const fail = (res, code, message, status = 400) => res.status(status).json({ error: { code, message } });
+
+// GET /api/users
+router.get('/', async (_req, res) => {
+  const users = await User.find().sort({ createdAt: -1 });
+  const counts = await Verification.aggregate([{ $group: { _id: '$createdBy', n: { $sum: 1 } } }]);
+  const byUser = Object.fromEntries(counts.map((c) => [c._id, c.n]));
+  res.json(users.map((u) => ({ ...u.toJSON(), prices: prices(u), verifications: byUser[u.username] || 0 })));
+});
+
+// POST /api/users { username, password, name? }
+router.post('/', async (req, res) => {
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const { password } = req.body || {};
+  const name = String(req.body?.name || '').trim().slice(0, 60);
+  if (!USER_RE.test(username)) return fail(res, 'BAD_USERNAME', 'Username: 3–30 characters, letters, numbers, . _ - only');
+  if (username === String(process.env.ADMIN_USER || '').toLowerCase()) return fail(res, 'TAKEN', 'That username is reserved');
+  const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
+  if (await User.exists({ username })) return fail(res, 'TAKEN', 'That username already exists', 409);
+  const user = await User.create({ username, name, passwordHash: await hashPassword(password), createdBy: req.user });
+  res.status(201).json(user.toJSON());
+});
+
+// PATCH /api/users/:id { password?, active?, name? }
+router.patch('/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const user = await User.findById(req.params.id);
+  if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const { password, active, name } = req.body || {};
+  if (password !== undefined) {
+    const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
+    user.passwordHash = await hashPassword(password);
+  }
+  if (typeof active === 'boolean') user.active = active;
+  if (typeof name === 'string') user.name = name.trim().slice(0, 60);
+  await user.save();
+  res.json(user.toJSON());
+});
+
+// GET /api/users/:id/wallet — balance + recent transactions
+router.get('/:id/wallet', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const user = await User.findById(req.params.id).lean();
+  if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const txns = await WalletTxn.find({ owner: user.username }).sort({ createdAt: -1 }).limit(100).lean();
+  res.json({
+    username: user.username, balance: toRupees(user.walletPaise || 0),
+    prices: prices(user), defaultPrices: defaultPrices(),
+    customPrice: { PAN: user.pricePanPaise == null ? null : toRupees(user.pricePanPaise), AADHAAR: user.priceAadhaarPaise == null ? null : toRupees(user.priceAadhaarPaise) },
+    txns: txns.map(txnJSON),
+  });
+});
+
+// POST /api/users/:id/wallet { type: 'credit'|'debit', amount (₹), note? }
+router.post('/:id/wallet', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const user = await User.findById(req.params.id).lean();
+  if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const type = req.body?.type === 'debit' ? 'debit' : 'credit';
+  const amount = Number(req.body?.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000 || Math.round(amount * 100) !== Math.round(amount * 100 * 1e6) / 1e6) {
+    return fail(res, 'BAD_AMOUNT', 'Enter an amount between ₹0.01 and ₹10,00,000 (max 2 decimals)');
+  }
+  const note = String(req.body?.note || '').trim().slice(0, 120);
+  const r = await adjustWallet(user.username, type, Math.round(amount * 100), note, req.user);
+  if (!r) return fail(res, 'INSUFFICIENT', `Cannot deduct more than the current balance (₹${toRupees(user.walletPaise || 0).toFixed(2)})`);
+  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn) });
+});
+
+// PUT /api/users/:id/pricing { PAN: number|null, AADHAAR: number|null } — custom ₹ per check; null = default
+router.put('/:id/pricing', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const user = await User.findById(req.params.id);
+  if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const parse = (v) => {
+    if (v === null || v === '' || v === undefined) return { value: null };
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 10000 || !/^\d+(\.\d{1,2})?$/.test(String(v).trim())) return { error: true };
+    return { value: Math.round(n * 100) };
+  };
+  const pan = parse(req.body?.PAN);
+  const aad = parse(req.body?.AADHAAR);
+  if (pan.error || aad.error) return fail(res, 'BAD_PRICE', 'Price must be between ₹0 and ₹10,000 with at most 2 decimals');
+  user.pricePanPaise = pan.value;
+  user.priceAadhaarPaise = aad.value;
+  await user.save();
+  res.json({ prices: prices(user), customPrice: user.toJSON().customPrice });
+});
+
+// DELETE /api/users/:id  (their verification history is kept)
+router.delete('/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const user = await User.findByIdAndDelete(req.params.id);
+  if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  await ApiKey.updateMany({ owner: user.username, revokedAt: null }, { revokedAt: new Date() });
+  res.json({ ok: true });
+});
+
+export default router;

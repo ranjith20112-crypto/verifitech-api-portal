@@ -1,0 +1,412 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api.js';
+import { CopyButton } from '../components/ui.jsx';
+import { buildCollection, buildEnvironment, download } from '../postman.js';
+
+function Code({ children, lang }) {
+  return (
+    <div className="code">
+      <div className="code-bar"><span>{lang}</span><CopyButton text={children} /></div>
+      <pre><code>{children}</code></pre>
+    </div>
+  );
+}
+
+function Tabs({ tabs }) {
+  const [i, setI] = useState(0);
+  return (
+    <div className="tabs">
+      <div className="tab-row" role="tablist">
+        {tabs.map((t, n) => (
+          <button key={t.label} role="tab" aria-selected={i === n} className={i === n ? 'on' : ''} onClick={() => setI(n)}>{t.label}</button>
+        ))}
+      </div>
+      <Code lang={tabs[i].lang}>{tabs[i].code}</Code>
+    </div>
+  );
+}
+
+function Endpoint({ method, path, children }) {
+  return <div className="endpoint"><span className="method">{method}</span><code>{path}</code>{children}</div>;
+}
+
+const TOC = [
+  ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing & wallet'], ['pan', 'PAN verification'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+];
+
+export default function Docs() {
+  const [base, setBase] = useState('http://localhost:5000');
+  useEffect(() => { api('/health').then((h) => h.apiBase && setBase(h.apiBase)).catch(() => {}); }, []);
+  const B = base.replace(/\/$/, '');
+
+  const pan = {
+    curl: `curl -X POST ${B}/v1/pan/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"pan":"ABCDE1234F"}'`,
+    node: `// Node.js 18+ (built-in fetch). Run on your server, never in the browser.
+const res = await fetch('${B}/v1/pan/verify', {
+  method: 'POST',
+  headers: {
+    'X-API-Key': process.env.VERIFITECH_API_KEY,
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({ pan: 'ABCDE1234F' }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.verified ? \`Verified: \${data.name}\` : 'No record for this PAN');`,
+    python: `import os, requests
+
+res = requests.post(
+    "${B}/v1/pan/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"pan": "ABCDE1234F"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print("Verified:", data["name"]) if data["verified"] else print("No record for this PAN")`,
+  };
+
+  const aadhaarInit = {
+    curl: `curl -X POST ${B}/v1/aadhaar/init \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "firstName": "Asha",
+    "lastName": "Verma",
+    "mobile": "9876543210",
+    "redirectionUrl": "https://yourapp.com/kyc/done"
+  }'`,
+    node: `const res = await fetch('${B}/v1/aadhaar/init', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    firstName: 'Asha',
+    lastName: 'Verma',
+    mobile: '9876543210',                          // or emailId
+    redirectionUrl: 'https://yourapp.com/kyc/done' // where the customer returns
+  }),
+});
+const { transaction_id, kyc_url } = await res.json();
+// 1. Save transaction_id against your customer record
+// 2. Redirect the customer (or send them) to kyc_url`,
+    python: `res = requests.post(
+    "${B}/v1/aadhaar/init",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={
+        "firstName": "Asha",
+        "lastName": "Verma",
+        "mobile": "9876543210",                        # or emailId
+        "redirectionUrl": "https://yourapp.com/kyc/done",
+    },
+    timeout=30,
+)
+data = res.json()
+transaction_id, kyc_url = data["transaction_id"], data["kyc_url"]
+# Save transaction_id, then send the customer to kyc_url`,
+  };
+
+  const aadhaarFetch = {
+    curl: `curl -X POST ${B}/v1/aadhaar/fetch \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"transaction_id":"999123456789012342"}'`,
+    node: `// Poll every ~5 s after the customer returns, for up to ~2 minutes
+async function waitForAadhaar(transactionId) {
+  for (let i = 0; i < 24; i++) {
+    const res = await fetch('${B}/v1/aadhaar/fetch', {
+      method: 'POST',
+      headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transaction_id: transactionId }),
+    });
+    const r = await res.json();
+    if (!res.ok) throw new Error(\`\${r.error.code}: \${r.error.message}\`);
+    if (r.status === 'verified') return r.data;          // name, dob, gender, address, masked_aadhaar…
+    if (r.status === 'failed') throw new Error(r.error.message);
+    await new Promise((s) => setTimeout(s, (r.retry_after || 5) * 1000)); // pending
+  }
+  throw new Error('Customer has not completed DigiLocker yet');
+}`,
+    python: `import time
+
+def wait_for_aadhaar(transaction_id):
+    for _ in range(24):  # ~2 minutes
+        res = requests.post(
+            "${B}/v1/aadhaar/fetch",
+            headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+            json={"transaction_id": transaction_id},
+            timeout=30,
+        )
+        r = res.json()
+        if not res.ok:
+            raise Exception(f"{r['error']['code']}: {r['error']['message']}")
+        if r["status"] == "verified":
+            return r["data"]
+        if r["status"] == "failed":
+            raise Exception(r["error"]["message"])
+        time.sleep(r.get("retry_after", 5))  # pending
+    raise Exception("Customer has not completed DigiLocker yet")`,
+  };
+
+  const tabs = (o) => [
+    { label: 'cURL', lang: 'bash', code: o.curl },
+    { label: 'Node.js', lang: 'javascript', code: o.node },
+    { label: 'Python', lang: 'python', code: o.python },
+  ];
+
+  return (
+    <div className="docs">
+      <aside className="docs-toc">
+        <div className="nav-label">On this page</div>
+        {TOC.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+      </aside>
+
+      <article className="docs-body">
+        <h1 id="overview">Integration guide</h1>
+        <p className="lead">Add PAN and Aadhaar verification to your own website, app or back office with a few HTTPS calls.</p>
+        <div className="steps">
+          <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
+          <div><span>2</span><p>Build against the free sandbox</p></div>
+          <div><span>3</span><p>Switch to a <strong>live</strong> key for production</p></div>
+        </div>
+        <dl className="kv">
+          <dt>Base URL</dt><dd><code>{B}</code></dd>
+          <dt>Format</dt><dd>JSON request and response bodies, UTF-8</dd>
+          <dt>Rate limit</dt><dd>60 requests per minute per key (HTTP 429 above that)</dd>
+        </dl>
+
+        <h2 id="auth">Authentication</h2>
+        <p>Send your key in the <code>X-API-Key</code> header on every request. <code>Authorization: Bearer &lt;key&gt;</code> also works.</p>
+        <Code lang="http">{`X-API-Key: vt_test_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+Content-Type: application/json`}</Code>
+        <div className="callout warn">
+          <strong>Keep keys on your server.</strong> Call this API from your backend only. Never put a key in website JavaScript or a mobile app: anyone could copy it and run checks billed to you. If a key leaks, revoke it on the API Keys page and create a new one.
+        </div>
+
+        <h2 id="modes">Test &amp; live keys</h2>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th></th><th>Test key <code>vt_test_…</code></th><th>Live key <code>vt_live_…</code></th></tr></thead>
+            <tbody>
+              <tr><td className="strong">Data</td><td>Fixed sample data</td><td>Real government records</td></tr>
+              <tr><td className="strong">Cost</td><td>Free</td><td>Deducted from your wallet</td></tr>
+              <tr><td className="strong">Shows in History</td><td>No</td><td>Yes, tagged <span className="src-tag">API</span></td></tr>
+              <tr><td className="strong">Response field</td><td><code>"mode": "test"</code></td><td><code>"mode": "live"</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="muted small">The endpoints, request fields and response shapes are identical in both modes, so the only change when you go live is the key.</p>
+
+        <h2 id="billing">Billing &amp; wallet</h2>
+        <p>Live calls are paid from your prepaid <Link to="/wallet">wallet</Link>, the same wallet the portal uses. Ask your administrator to top it up.</p>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Call</th><th>Charged?</th></tr></thead>
+          <tbody>
+            <tr><td><code>/v1/pan/verify</code></td><td>Yes, per completed check (also when <code>verified</code> is <code>false</code>)</td></tr>
+            <tr><td><code>/v1/aadhaar/init</code></td><td>Yes, one charge per Aadhaar verification</td></tr>
+            <tr><td><code>/v1/aadhaar/fetch</code></td><td>No, poll as often as needed (within the rate limit)</td></tr>
+            <tr><td>Invalid input (HTTP 400)</td><td>No, rejected before charging</td></tr>
+            <tr><td>Upstream failure (422 / 5xx)</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error)</td></tr>
+          </tbody>
+        </table></div>
+        <p>Successful charged responses include a <code>billing</code> object with the amount and your remaining balance in rupees:</p>
+        <Code lang="json">{`"billing": { "charged": 4, "balance": 496 }`}</Code>
+        <p>If the balance is too low, the call is refused with <code>402 WALLET_LOW</code> and nothing is charged.</p>
+
+        <h2 id="pan">PAN verification</h2>
+        <p>Checks a PAN against Income Tax records and returns the holder's details.</p>
+        <Endpoint method="POST" path="/v1/pan/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody><tr><td><code>pan</code></td><td>string</td><td>Yes</td><td>10 characters: 5 letters, 4 digits, 1 letter. Example <code>ABCDE1234F</code></td></tr></tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(pan)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`{
+  "request_id": "8d606725-ffdc-449b-a453-7cf03c5bcb6b",
+  "mode": "live",
+  "verified": true,
+  "name": "Rohit Sharma",
+  "dob": "1990-01-15",
+  "category": "individual",
+  "aadhaar_linked": true,
+  "aadhaar_number": "72XXXXXXXX67",
+  "billing": { "charged": 4, "balance": 496 }
+}`}</Code>
+        <p className="muted small">A well-formed PAN with no record returns <code>200</code> with <code>"verified": false</code>. In live mode this is still billed.</p>
+
+        <h2 id="aadhaar">Aadhaar verification (DigiLocker)</h2>
+        <p>Your customer approves sharing their Aadhaar on the government DigiLocker site. You never see their Aadhaar number or OTP. It takes two calls:</p>
+        <ol className="flow">
+          <li><strong>Start</strong>: call <code>/v1/aadhaar/init</code>, save the <code>transaction_id</code>, and send the customer to <code>kyc_url</code>.</li>
+          <li><strong>Customer</strong>: signs in to DigiLocker with Aadhaar + OTP and gives consent.</li>
+          <li><strong>Return</strong>: DigiLocker sends them to your <code>redirectionUrl</code>.</li>
+          <li><strong>Fetch</strong>: call <code>/v1/aadhaar/fetch</code> with the saved <code>transaction_id</code> until <code>status</code> is <code>verified</code> or <code>failed</code>.</li>
+        </ol>
+
+        <h3>Step 1: Start</h3>
+        <Endpoint method="POST" path="/v1/aadhaar/init" />
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>firstName</code></td><td>string</td><td>Yes</td><td>Customer first name, max 45 characters</td></tr>
+            <tr><td><code>lastName</code></td><td>string</td><td>Yes</td><td>Customer last name, max 45 characters</td></tr>
+            <tr><td><code>mobile</code></td><td>string</td><td>One of</td><td>10 digits starting with 6–9</td></tr>
+            <tr><td><code>emailId</code></td><td>string</td><td>One of</td><td>Customer email (send <code>mobile</code> or <code>emailId</code>)</td></tr>
+            <tr><td><code>redirectionUrl</code></td><td>string</td><td>No</td><td>Your page the customer returns to (http/https, max 512). Defaults to a Verifitech "thank you" page.</td></tr>
+          </tbody>
+        </table></div>
+        <Tabs tabs={tabs(aadhaarInit)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`{
+  "request_id": "0b6c…",
+  "mode": "live",
+  "transaction_id": "873585497344017339",
+  "kyc_url": "https://…digilocker…/?token=…",
+  "short_url": "https://…/UA1UhGHvwi",
+  "billing": { "charged": 4, "balance": 492 }
+}`}</Code>
+
+        <h3>Step 2: Fetch the result</h3>
+        <Endpoint method="POST" path="/v1/aadhaar/fetch" />
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody><tr><td><code>transaction_id</code></td><td>string</td><td>Yes</td><td>The id returned by <code>/v1/aadhaar/init</code></td></tr></tbody>
+        </table></div>
+        <Tabs tabs={tabs(aadhaarFetch)} />
+        <h4>Responses <span className="muted">200 OK</span></h4>
+        <p><code>status</code> is always one of <code>pending</code>, <code>verified</code> or <code>failed</code>.</p>
+        <Code lang="json">{`// verified
+{
+  "request_id": "…", "mode": "live", "status": "verified",
+  "data": {
+    "verified": true,
+    "masked_aadhaar": "XXXXXXXX4321",
+    "name": "Asha Verma",
+    "dob": "1992-08-21",
+    "gender": "F",
+    "care_of": "D/O Ramesh Verma",
+    "address": { "house": "12", "street": "MG Road", "loc": "Indiranagar",
+                 "dist": "Bengaluru Urban", "state": "Karnataka", "pc": "560038" },
+    "photo_base64": "…",
+    "documents": [ { "docType": "…", "docExtension": "pdf", "docLink": "…" } ]
+  }
+}
+
+// pending: customer hasn't finished. Poll again in ~5 s
+{ "request_id": "…", "mode": "live", "status": "pending",
+  "message": "Customer has not finished DigiLocker yet. Poll again." }
+
+// failed: final. Start a new verification if the customer wants to retry
+{ "request_id": "…", "mode": "live", "status": "failed",
+  "error": { "code": "INVALID_INPUT", "message": "DG1001: customer declined consent" } }`}</Code>
+        <div className="callout">
+          <strong>Good to know:</strong> <code>photo_base64</code> and <code>documents</code> are only returned the first time a result is fetched. Save what you need then. Documents links are time-limited. A live transaction can only be fetched with a key from the account that started it.
+        </div>
+
+        <h2 id="postman">Test with Postman</h2>
+        <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
+        <div className="postman-dl">
+          <button onClick={() => download('Verifitech-API.postman_collection.json', buildCollection(B))}>Download collection</button>
+          <button className="secondary" onClick={() => download('Verifitech-TEST.postman_environment.json', buildEnvironment('test', B))}>TEST environment</button>
+          <button className="secondary" onClick={() => download('Verifitech-LIVE.postman_environment.json', buildEnvironment('live', B))}>LIVE environment</button>
+        </div>
+        <ol className="flow">
+          <li>In Postman click <strong>Import</strong> and drop in the three downloaded files.</li>
+          <li>Open <strong>Environments → Verifitech TEST</strong> and paste your <code>vt_test_…</code> key into <code>api_key</code>. Do the same for <strong>LIVE</strong> with a <code>vt_live_…</code> key. Create keys on <Link to="/keys">API Keys</Link>.</li>
+          <li>Pick <strong>Verifitech TEST</strong> in the environment menu (top right) and send <strong>PAN → Verify PAN</strong>. You should get <code>"mode": "test"</code> and sample data. Nothing is charged.</li>
+          <li>For Aadhaar, send <strong>1. Start</strong> (it saves the <code>transaction_id</code> for you), then <strong>2. Fetch result</strong>.</li>
+          <li>Switch to <strong>Verifitech LIVE</strong> and send again with real details. The response shows <code>"mode": "live"</code> and <code>billing.charged</code>, and the check appears in your History and Wallet.</li>
+        </ol>
+        <p className="muted small">To run everything at once, right-click the collection → <strong>Run collection</strong>. The <strong>Test Results</strong> tab shows pass/fail for each request; the Postman <strong>Console</strong> shows charges and saved IDs.</p>
+
+        <h2 id="sandbox">Sandbox test data</h2>
+        <p>With a <strong>test</strong> key (or <strong>Test mode</strong> in the portal), these inputs give predictable results. Nothing is charged and no real records are checked.</p>
+
+        <h3 id="dummy-pan">Dummy PAN numbers</h3>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Dummy PAN</th><th>Result</th><th>Name</th><th>Category</th><th>Aadhaar linked</th></tr></thead>
+          <tbody>
+            {[
+              ['ABCDE1234F', true, 'Rohit Sharma', 'individual', '72XXXXXXXX67'],
+              ['BNZPM2501F', true, 'Priya Nair', 'individual', '45XXXXXXXX19'],
+              ['CQRPK7788L', true, 'Arjun Mehta', 'individual', null],
+              ['AAACV1234C', true, 'Verifitech Demo Private Limited', 'company', null],
+              ['AAAFT4321H', true, 'Sharma & Sons', 'firm', null],
+              ['AAAAA0000A', false],
+            ].map(([pan, ok, name, cat, aad]) => (
+              <tr key={pan}>
+                <td className="nowrap"><code>{pan}</code> <CopyButton text={pan} label="Copy" /></td>
+                <td>{ok ? <span className="pill verified">verified</span> : <span className="pill failed">not found</span>}</td>
+                <td>{ok ? name : '—'}</td>
+                <td>{ok ? cat : '—'}</td>
+                <td>{ok ? (aad ? <>Yes · <code>{aad}</code></> : 'No') : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+        <p className="muted small">Any other valid PAN returns the <code>ABCDE1234F</code> sample. Any PAN whose 4 digits are <code>0000</code> returns <code>verified: false</code>. An invalid format such as <code>ABC123</code> returns <code>400 INVALID_PAN</code>. Use these only with test keys; with a live key a real check is made and billed.</p>
+        <Code lang="json">{`// POST /v1/pan/verify  { "pan": "AAACV1234C" }   (test key)
+{
+  "request_id": "…",
+  "mode": "test",
+  "verified": true,
+  "name": "Verifitech Demo Private Limited",
+  "dob": "2015-06-10",
+  "category": "company",
+  "aadhaar_linked": false,
+  "aadhaar_number": null
+}`}</Code>
+
+        <h3>All sandbox rules</h3>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Endpoint</th><th>Input</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>PAN verify</td><td>A dummy PAN from the table above</td><td>That PAN's result</td></tr>
+            <tr><td>PAN verify</td><td>Any other valid PAN</td><td><code>verified: true</code> with the <code>ABCDE1234F</code> sample</td></tr>
+            <tr><td>PAN verify</td><td>PAN whose digits are <code>0000</code>, e.g. <code>AAAAA0000A</code></td><td><code>verified: false</code> (no record)</td></tr>
+            <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
+            <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>1111</code></td><td><code>status: pending</code> (always)</td></tr>
+            <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>0000</code></td><td><code>status: failed</code> (customer declined)</td></tr>
+          </tbody>
+        </table></div>
+        <p className="muted small">Sandbox <code>transaction_id</code>s start with <code>999</code>. The sandbox <code>kyc_url</code> opens a simulated DigiLocker page; you can call fetch straight away.</p>
+
+        <h2 id="errors">Errors</h2>
+        <p>Errors use standard HTTP status codes and this body:</p>
+        <Code lang="json">{`{ "error": { "code": "INVALID_PAN", "message": "pan must be 5 letters, 4 digits, 1 letter", "request_id": "…" } }`}</Code>
+        <div className="table-wrap"><table>
+          <thead><tr><th>HTTP</th><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td>400</td><td><code>INVALID_PAN</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
+            <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, wrong or revoked</td><td>Check the <code>X-API-Key</code> header</td></tr>
+            <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Wallet balance is below the price of the call</td><td>Ask your administrator to top up. Not charged.</td></tr>
+            <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>
+            <tr><td>404</td><td><code>NOT_FOUND</code></td><td>Unknown transaction or endpoint</td><td>Check the id/path</td></tr>
+            <tr><td>422</td><td><code>INVALID_INPUT</code></td><td>The source rejected the value</td><td>Check the details. Not billed.</td></tr>
+            <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>Over 60 requests/minute</td><td>Wait for <code>Retry-After</code> seconds</td></tr>
+            <tr><td>502 / 503 / 504</td><td><code>VENDOR_ERROR</code>, <code>ROUTER_NO_VENDOR</code>, <code>TIMEOUT</code></td><td>Temporary upstream problem</td><td>Retry with backoff (e.g. 2 s, 4 s, 8 s)</td></tr>
+          </tbody>
+        </table></div>
+        <p className="muted small">Every response includes a <code>request_id</code> (also in the <code>X-Request-Id</code> header). Include it when you contact support.</p>
+
+        <h2 id="checklist">Go-live checklist</h2>
+        <ul className="checklist">
+          <li>Calls are made from your server, and the key is in an environment variable (not in code or git).</li>
+          <li>You handle <code>verified: false</code>, <code>pending</code> and <code>failed</code>, not just success.</li>
+          <li>Temporary errors (429, 5xx) are retried with backoff; 4xx errors are not.</li>
+          <li>Your <code>redirectionUrl</code> page reads the saved <code>transaction_id</code> and calls fetch.</li>
+          <li>Your wallet has enough balance, and you handle <code>402 WALLET_LOW</code> (e.g. alert your team).</li>
+          <li>You've created a <strong>live</strong> key and swapped it in. Then revoke test keys you no longer need.</li>
+        </ul>
+      </article>
+    </div>
+  );
+}
