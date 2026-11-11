@@ -51,14 +51,17 @@ export function validateAadhaarInit(b = {}) {
   const mobile = b.mobile ? String(b.mobile).trim() : '';
   const emailId = b.emailId ? String(b.emailId).trim() : '';
   const redirectionUrl = b.redirectionUrl ? String(b.redirectionUrl).trim() : '';
-  if (!firstName || !lastName) return { error: err(400, 'MISSING_NAME', 'firstName and lastName are required') };
+  // uid = your own reference (optional here; generated when empty). Same rules as apisathi.
+  const uid = b.uid != null && String(b.uid).trim() !== '' ? String(b.uid).trim() : '';
+  if (uid && !/^[\w.@-]{1,80}$/.test(uid)) return { error: err(400, 'INVALID_UID', 'uid / Reference ID: max 80 characters, letters, numbers, _ . @ - only') };
+  if (uid && /^\d{12}$/.test(uid)) return { error: err(400, 'INVALID_UID', 'uid / Reference ID must be your own reference (e.g. LOAN-48213), not an Aadhaar number') };
   if (!mobile && !emailId) return { error: err(400, 'MISSING_CONTACT', 'Provide mobile or emailId') };
   if (mobile && !MOBILE_RE.test(mobile)) return { error: err(400, 'INVALID_MOBILE', 'mobile must be 10 digits starting with 6-9') };
   if (emailId && !EMAIL_RE.test(emailId)) return { error: err(400, 'INVALID_EMAIL', 'emailId is not a valid email') };
   if (redirectionUrl && (!/^https?:\/\/\S+$/i.test(redirectionUrl) || redirectionUrl.length > 512)) {
     return { error: err(400, 'INVALID_REDIRECT', 'redirectionUrl must be an http(s) URL, max 512 characters') };
   }
-  return { input: { firstName: firstName.slice(0, 45), lastName: lastName.slice(0, 45), mobile, emailId, redirectionUrl } };
+  return { input: { uid, firstName: firstName.slice(0, 45), lastName: lastName.slice(0, 45), mobile, emailId, redirectionUrl } };
 }
 
 const maskContact = ({ mobile, emailId }) =>
@@ -66,16 +69,16 @@ const maskContact = ({ mobile, emailId }) =>
 
 /** Starts DigiLocker. input from validateAadhaarInit. */
 export async function initAadhaar(input, meta) {
-  const uid = `kyc-${Date.now()}-${randomBytes(4).toString('hex')}`;
+  const uid = input.uid || `kyc-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const body = {
     uid,
-    firstName: input.firstName,
-    lastName: input.lastName,
     redirectionUrl: input.redirectionUrl || `${process.env.CLIENT_URL || 'http://localhost:5173'}/kyc-done`,
     isHideExplanationScreen: false,
   };
   if (input.mobile) body.mobile = input.mobile;
   if (input.emailId) body.emailId = input.emailId;
+  if (input.firstName) body.firstName = input.firstName;   // optional for apisathi
+  if (input.lastName) body.lastName = input.lastName;
 
   const contact = maskContact(input);
   // One Aadhaar verification = one charge, taken when the DigiLocker link is created. Fetching the result is free.
@@ -85,6 +88,10 @@ export async function initAadhaar(input, meta) {
   const { ok, status, data } = await callApiSathi('aadhaar-digilocker-init-v1', body);
   if (!ok) {
     const error = errorOf(data);
+    if (input.uid && /uid|duplicate|already|repeat/i.test(`${error.message} ${JSON.stringify(error.details || '')}`)) {
+      error.code = 'DUPLICATE_UID';
+      error.message = `Reference ID "${input.uid}" was already used. Each Reference ID can only be used once.`;
+    }
     const record = await Verification.create({ type: 'AADHAAR', status: 'FAILED', uid, contact, error, ...meta });
     linkTxn(charge.txn, record);
     const bal = await refundCheck(charge.txn, `Refund: Aadhaar link for ${contact} failed (${error.code})`);
@@ -95,7 +102,7 @@ export async function initAadhaar(input, meta) {
     status: 'PENDING',
     uid,
     contact,
-    inputName: `${input.firstName} ${input.lastName}`,
+    inputName: [input.firstName, input.lastName].filter(Boolean).join(' ') || undefined,
     transactionId: data.transaction_id,
     kycUrl: data.short_url || data.kyc_url,
     chargedPaise: charge.pricePaise,

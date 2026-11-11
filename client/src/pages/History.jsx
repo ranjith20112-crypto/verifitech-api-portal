@@ -32,6 +32,7 @@ function Detail({ id, onClose, onChanged }) {
               <Field label="Source">{v.source === 'api' ? 'Developer API' : 'Portal'}</Field>
               <Field label={v.type === 'PAN' ? 'PAN' : 'Aadhaar'}>{v.reference}</Field>
               {v.contact && <Field label="Contact">{v.contact}</Field>}
+              {v.uid && <Field label="Reference ID (uid)"><span className="mono">{v.uid}</span></Field>}
               {v.transactionId && <Field label="Transaction ID"><span className="mono">{v.transactionId}</span></Field>}
               {v.error?.code && <Field label="Error">{v.error.code}: {v.error.message}</Field>}
             </dl>

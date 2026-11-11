@@ -77,8 +77,7 @@ print("Verified:", data["name"]) if data["verified"] else print("No record for t
   -H "X-API-Key: $VERIFITECH_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "firstName": "Asha",
-    "lastName": "Verma",
+    "uid": "LOAN-48213",
     "mobile": "9876543210",
     "redirectionUrl": "https://yourapp.com/kyc/done"
   }'`,
@@ -256,8 +255,9 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>firstName</code></td><td>string</td><td>Yes</td><td>Customer first name, max 45 characters</td></tr>
-            <tr><td><code>lastName</code></td><td>string</td><td>Yes</td><td>Customer last name, max 45 characters</td></tr>
+            <tr><td><code>uid</code></td><td>string</td><td>No</td><td>Your own unique reference (e.g. <code>LOAN-48213</code>), max 80 characters: letters, numbers, <code>_ . @ -</code>. Must not be reused. Generated automatically if omitted. Never put an Aadhaar number here.</td></tr>
+            <tr><td><code>firstName</code></td><td>string</td><td>No</td><td>Customer first name, max 45 characters</td></tr>
+            <tr><td><code>lastName</code></td><td>string</td><td>No</td><td>Customer last name, max 45 characters</td></tr>
             <tr><td><code>mobile</code></td><td>string</td><td>One of</td><td>10 digits starting with 6–9</td></tr>
             <tr><td><code>emailId</code></td><td>string</td><td>One of</td><td>Customer email (send <code>mobile</code> or <code>emailId</code>)</td></tr>
             <tr><td><code>redirectionUrl</code></td><td>string</td><td>No</td><td>Your page the customer returns to (http/https, max 512). Defaults to a Verifitech "thank you" page.</td></tr>

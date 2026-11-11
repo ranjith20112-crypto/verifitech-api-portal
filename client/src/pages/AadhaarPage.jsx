@@ -24,7 +24,7 @@ export function StatusTracker({ txn, view }) {
 export default function AadhaarPage({ statusOnly = false }) {
   const view = statusOnly ? 'status' : 'full';
   const title = statusOnly ? 'Aadhaar Verify Status' : 'Aadhaar Verification';
-  const empty = { firstName: '', lastName: '', mobile: '', emailId: '' };
+  const empty = { uid: '', firstName: '', lastName: '', mobile: '', emailId: '' };
   const [form, setForm] = useState(empty);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -36,8 +36,8 @@ export default function AadhaarPage({ statusOnly = false }) {
   const price = wallet?.prices.AADHAAR;
   const { testMode } = useTestMode();
   const low = !testMode && wallet && wallet.balance < price;
-  const hasName = form.firstName.trim() && form.lastName.trim();
-  const canSubmit = hasName && (form.mobile || form.emailId.trim()) && mobileOk && !loading && !low;
+  const uidOk = !form.uid || (/^[\w.@-]{1,80}$/.test(form.uid) && !/^\d{12}$/.test(form.uid));
+  const canSubmit = (form.mobile || form.emailId.trim()) && mobileOk && uidOk && !loading && !low;
 
   async function submit(e) {
     e.preventDefault();
@@ -86,7 +86,7 @@ export default function AadhaarPage({ statusOnly = false }) {
         {statusOnly
           ? <p className="muted">Checks whether the customer's Aadhaar card is <strong>verified or not</strong>. You only see the result, the masked Aadhaar number and whether the name matches; no address, date of birth or photo.</p>
           : <p className="muted">Gets the customer's verified Aadhaar details (name, date of birth, gender, address, photo) through DigiLocker.</p>}
-        <p className="muted">Creates a DigiLocker consent link for the customer. Fields marked <span className="req">*</span> are required. Enter a mobile number or an email.</p>
+        <p className="muted">Creates a DigiLocker consent link for the customer. Enter the customer's mobile number or email (at least one). Everything else is optional.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · simulated DigiLocker</span><span>Mobile ending <code>0000</code> = declined, <code>1111</code> = pending</span></div>}
         {!testMode && wallet && (
           <div className={`cost-line ${low ? 'low' : ''}`}>
@@ -96,10 +96,6 @@ export default function AadhaarPage({ statusOnly = false }) {
         )}
         {low && <Alert kind="warn">Your wallet balance is too low for an Aadhaar verification. Contact your administrator to top up.</Alert>}
         <form onSubmit={submit}>
-          <div className="grid2">
-            <div><label htmlFor="fn">First name <span className="req">*</span></label><input id="fn" required value={form.firstName} maxLength={45} onChange={set('firstName')} /></div>
-            <div><label htmlFor="ln">Last name <span className="req">*</span></label><input id="ln" required value={form.lastName} maxLength={45} onChange={set('lastName')} /></div>
-          </div>
           <label htmlFor="mob">Mobile number <span className="req">*</span></label>
           <input id="mob" inputMode="numeric" maxLength={10} placeholder="9876543210" value={form.mobile}
             onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, '') })} />
@@ -107,6 +103,18 @@ export default function AadhaarPage({ statusOnly = false }) {
           <div className="or"><span>or</span></div>
           <label htmlFor="em">Email <span className="req">*</span></label>
           <input id="em" type="email" placeholder="customer@example.com" value={form.emailId} onChange={set('emailId')} />
+
+          <label htmlFor="uid">Reference ID <span className="muted small">(optional)</span></label>
+          <input id="uid" maxLength={80} placeholder="e.g. LOAN-48213 (left empty = created automatically)" value={form.uid}
+            onChange={(e) => setForm({ ...form, uid: e.target.value.replace(/\s/g, '') })} />
+          {form.uid && !uidOk && <div className="hint err">{/^\d{12}$/.test(form.uid) ? 'Use your own reference, not an Aadhaar number.' : 'Letters, numbers, _ . @ - only (max 80).'}</div>}
+          <div className="hint muted">Your own ID for this check (sent to apisathi as <code>uid</code>). Each Reference ID can be used only once.</div>
+
+          <div className="grid2">
+            <div><label htmlFor="fn">First name <span className="muted small">(optional)</span></label><input id="fn" value={form.firstName} maxLength={45} onChange={set('firstName')} /></div>
+            <div><label htmlFor="ln">Last name <span className="muted small">(optional)</span></label><input id="ln" value={form.lastName} maxLength={45} onChange={set('lastName')} /></div>
+          </div>
+          <div className="hint muted">Add the name to see whether it matches the name on the Aadhaar.</div>
           <div className="form-actions">
             <button disabled={!canSubmit}>{loading ? 'Creating link…' : 'Create DigiLocker link'}</button>
           </div>
