@@ -16,6 +16,7 @@ import Docs from './pages/Docs.jsx';
 import Wallet from './pages/Wallet.jsx';
 import AdminKeys from './pages/AdminKeys.jsx';
 import Invoices from './pages/Invoices.jsx';
+import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import './styles.css';
 
@@ -46,6 +47,7 @@ function AppRoutes() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/pan" element={<PanPage />} />
             <Route path="/aadhaar" element={<AadhaarPage key="full" />} />
+            <Route path="/aadhaar-pan" element={<AadhaarPanPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />

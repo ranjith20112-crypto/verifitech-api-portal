@@ -14,6 +14,7 @@ import keysRoutes from './routes/keys.js';
 import walletRoutes from './routes/wallet.js';
 import adminKeysRoutes from './routes/adminKeys.js';
 import invoiceRoutes from './routes/invoices.js';
+import aadhaarPanRoutes from './routes/aadhaarPan.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireAuth, requireClient, requireSuperAdmin } from './auth.js';
 import { publicBase } from './services/sandbox.js';
@@ -41,6 +42,7 @@ app.use('/api/auth', limiter(10), authRouter);
 // Paid calls need login
 app.use('/api/pan', requireClient, limiter(30), panRoutes);
 app.use('/api/aadhaar/init', requireClient, limiter(30));
+app.use('/api/aadhaar-pan', requireClient, limiter(30), aadhaarPanRoutes);
 // /api/aadhaar/fetch is public so the customer's return page works; it only returns details to logged-in users
 app.use('/api/aadhaar/fetch', limiter(40));
 app.use('/api/aadhaar', aadhaarRoutes);

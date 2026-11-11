@@ -49,10 +49,10 @@ export default function Dashboard() {
           <div className="stats">
             <Stat label="Total verifications" value={s.total} />
             <Stat label="PAN checks" value={sum(s.PAN)} />
-            <Stat label="Aadhaar checks" value={sum(s.AADHAAR)} />
-            <Stat label="Verified" value={(s.PAN.VERIFIED || 0) + (s.AADHAAR.VERIFIED || 0)} tone="ok" />
+            <Stat label="Aadhaar checks" value={sum(s.AADHAAR) + sum(s.AADHAAR_PAN)} />
+            <Stat label="Verified" value={(s.PAN.VERIFIED || 0) + (s.AADHAAR.VERIFIED || 0) + (s.AADHAAR_PAN?.VERIFIED || 0)} tone="ok" />
             <Stat label="Waiting on customer" value={s.AADHAAR.PENDING} tone="warn" />
-            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0)} tone="err" />
+            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0)} tone="err" />
           </div>
           <section className="card">
             <div className="card-head"><h2>Recent activity</h2><Link to="/history">View all →</Link></div>

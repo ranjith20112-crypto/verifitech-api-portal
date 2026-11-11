@@ -6,18 +6,21 @@ const inr = (v, def) => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : def;
 };
 /** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR). */
-export const defaultPricePaise = (product) =>
-  product === 'PAN' ? inr(process.env.PRICE_PAN_INR, 400) : inr(process.env.PRICE_AADHAAR_INR, 400);
+export const defaultPricePaise = (product) => {
+  if (product === 'PAN') return inr(process.env.PRICE_PAN_INR, 400);
+  if (product === 'AADHAAR_PAN') return inr(process.env.PRICE_AADHAAR_PAN_INR, 300);
+  return inr(process.env.PRICE_AADHAAR_INR, 400);
+};
 
 /** Price for a specific client: their custom price if the super admin set one, else the default. */
 export const pricePaise = (product, user) => {
-  const custom = product === 'PAN' ? user?.pricePanPaise : user?.priceAadhaarPaise;
+  const custom = product === 'PAN' ? user?.pricePanPaise : product === 'AADHAAR' ? user?.priceAadhaarPaise : null;
   return custom == null ? defaultPricePaise(product) : custom;
 };
 
 export const toRupees = (paise) => Math.round(paise) / 100;
-export const prices = (user) => ({ PAN: toRupees(pricePaise('PAN', user)), AADHAAR: toRupees(pricePaise('AADHAAR', user)) });
-export const defaultPrices = () => ({ PAN: toRupees(defaultPricePaise('PAN')), AADHAAR: toRupees(defaultPricePaise('AADHAAR')) });
+export const prices = (user) => ({ PAN: toRupees(pricePaise('PAN', user)), AADHAAR: toRupees(pricePaise('AADHAAR', user)), AADHAAR_PAN: toRupees(pricePaise('AADHAAR_PAN', user)) });
+export const defaultPrices = () => ({ PAN: toRupees(defaultPricePaise('PAN')), AADHAAR: toRupees(defaultPricePaise('AADHAAR')), AADHAAR_PAN: toRupees(defaultPricePaise('AADHAAR_PAN')) });
 
 /**
  * Atomically takes the price of one check from the client's wallet.

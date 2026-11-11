@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE } from './kyc.js';
+import { PAN_RE, validateAadhaarNumber, maskAadhaar } from './kyc.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -51,4 +51,13 @@ export function sandboxFetch(txn) {
   if (txn.endsWith('0')) return { state: 'PENDING', error: { code: 'INVALID_INPUT', message: 'Customer has not finished DigiLocker yet' } };
   if (txn.endsWith('1')) return { state: 'FAILED', error: { code: 'INVALID_INPUT', message: 'DG1001: customer declined consent' } };
   return { state: 'VERIFIED', data: { ...SAMPLE.aadhaar } };
+}
+
+/** Test mode for Aadhaar → PAN: Aadhaar ending 0000 = no PAN linked, anything else = linked. */
+export function sandboxAadhaarPan(raw) {
+  const { aadhaar, error } = validateAadhaarNumber(raw);
+  if (error) return { error };
+  const masked = maskAadhaar(aadhaar);
+  if (aadhaar.endsWith('0000')) return { data: { verified: false, masked_aadhaar: masked, masked_pan: null } };
+  return { data: { verified: true, masked_aadhaar: masked, masked_pan: 'ABCXXXX34F' } };
 }

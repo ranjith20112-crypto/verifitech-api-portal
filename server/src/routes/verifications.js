@@ -29,9 +29,9 @@ router.get('/', async (req, res) => {
 // GET /api/verifications/stats
 router.get('/stats', async (req, res) => {
   const rows = await Verification.aggregate([{ $match: scope(req) }, { $group: { _id: { type: '$type', status: '$status' }, n: { $sum: 1 } } }]);
-  const stats = { total: 0, PAN: {}, AADHAAR: {} };
+  const stats = { total: 0, PAN: {}, AADHAAR: {}, AADHAAR_PAN: {} };
   for (const r of rows) {
-    stats[r._id.type][r._id.status] = r.n;
+    (stats[r._id.type] ||= {})[r._id.status] = r.n;
     stats.total += r.n;
   }
   const recent = await Verification.find(scope(req)).sort({ createdAt: -1 }).limit(5).lean();

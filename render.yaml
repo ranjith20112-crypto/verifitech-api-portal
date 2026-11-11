@@ -38,3 +38,5 @@ services:
         value: "4"
       - key: PRICE_AADHAAR_INR
         value: "4"
+      - key: PRICE_AADHAAR_PAN_INR
+        value: "3"

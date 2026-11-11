@@ -168,3 +168,65 @@ export async function fetchAadhaar(record) {
   await record.save();
   return { state: 'FAILED', error };
 }
+
+
+// ---------------- Aadhaar → masked PAN ----------------
+// The full Aadhaar number is only used for the provider call: never stored, logged or returned.
+const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+const VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+/** Official Aadhaar format: 12 digits, not starting with 0 or 1, valid Verhoeff check digit. */
+export function validAadhaar(a) {
+  if (!/^[2-9][0-9]{11}$/.test(a)) return false;
+  let c = 0;
+  a.split('').reverse().forEach((d, i) => { c = VD[c][VP[i % 8][Number(d)]]; });
+  return c === 0;
+}
+export const maskAadhaar = (a) => `XXXXXXXX${String(a).slice(-4)}`;
+
+/** Scrubs anything that looks like a full Aadhaar number from a provider response. */
+const scrubAadhaar = (v) => JSON.parse(JSON.stringify(v ?? {}).replace(/(?<![0-9])[2-9][0-9]{11}(?![0-9])/g, (m) => maskAadhaar(m)));
+
+/** Finds the masked PAN in a provider response whatever the field is called. */
+function findMaskedPan(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 4) return null;
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v === 'string' && /pan/i.test(k) && /^[A-Z0-9X*]{10}$/i.test(v.trim())) return v.trim().toUpperCase();
+  }
+  for (const v of Object.values(o)) { const f = findMaskedPan(v, depth + 1); if (f) return f; }
+  return null;
+}
+
+export function validateAadhaarNumber(raw) {
+  const aadhaar = String(raw || '').replace(/[\s-]/g, '');
+  if (!/^[0-9]{12}$/.test(aadhaar)) return { error: err(400, 'INVALID_AADHAAR', 'Aadhaar number must be 12 digits') };
+  if (!validAadhaar(aadhaar)) return { error: err(400, 'INVALID_AADHAAR', 'This is not a valid Aadhaar number (check digit does not match). Please re-check the number.') };
+  return { aadhaar };
+}
+
+/** Aadhaar → masked PAN. Returns { status, body } like the other checks. */
+export async function aadhaarToMaskedPan(raw, meta) {
+  const { aadhaar, error } = validateAadhaarNumber(raw);
+  if (error) return error;
+  const masked = maskAadhaar(aadhaar);
+
+  const charge = await chargeForCheck(meta.createdBy, 'AADHAAR_PAN', `Aadhaar → PAN check ${masked}`);
+  if (charge.error) return charge.error;
+
+  const { ok, status, data } = await callApiSathi('aadhaar-to-masked-pan', { aadhaar });
+  if (!ok) {
+    const e = errorOf(data);
+    const record = await Verification.create({ type: 'AADHAAR_PAN', status: 'FAILED', reference: masked, error: { code: e.code, message: e.message }, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: Aadhaar → PAN check ${masked} failed (${e.code})`);
+    return { status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+  const clean = scrubAadhaar(data);
+  const maskedPan = findMaskedPan(clean);
+  const linked = clean.verified === true || (clean.verified !== false && !!maskedPan);
+  const result = { verified: linked, masked_pan: maskedPan, masked_aadhaar: masked, raw: clean };
+  const record = await Verification.create({
+    type: 'AADHAAR_PAN', status: linked ? 'VERIFIED' : 'NOT_VERIFIED', reference: masked, result, chargedPaise: charge.pricePaise, ...meta,
+  });
+  linkTxn(charge.txn, record);
+  return { status: 200, body: { id: String(record._id), verified: linked, masked_aadhaar: masked, masked_pan: maskedPan, billing: billing(charge.pricePaise, charge.balancePaise) } };
+}

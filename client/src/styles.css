@@ -421,3 +421,6 @@ label.check input { width: auto; height: auto; }
 .oi-logo { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 12px; font-weight: 800; color: #fff; }
 .oi-logo.gmail { background: #ea4335; }
 .oi-logo.outlook { background: #0a64ad; }
+.wallet-grid { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
+.small-callout { font-size: 13px !important; margin: 10px 0 0 !important; }
+@media (max-width: 900px) { .wallet-grid { grid-template-columns: 1fr; } }

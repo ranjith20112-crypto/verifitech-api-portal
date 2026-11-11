@@ -58,6 +58,11 @@ export default function Wallet() {
               <div className="muted small">Charged per completed check, including PANs with no record.</div>
             </div>
             <div className="price-card">
+              <div className="wb-label">Aadhaar → PAN check</div>
+              <div className="pc-value">{inr(w.prices.AADHAAR_PAN)}<span> / check</span></div>
+              <div className="muted small">Charged per completed check, including Aadhaars with no linked PAN.</div>
+            </div>
+            <div className="price-card">
               <div className="wb-label">Aadhaar (DigiLocker)</div>
               <div className="pc-value">{inr(w.prices.AADHAAR)}<span> / verification</span></div>
               <div className="muted small">Charged when the link is created. Checking the result is free.</div>
