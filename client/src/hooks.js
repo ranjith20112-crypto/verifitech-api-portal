@@ -20,7 +20,7 @@ export function useAadhaarStatus(txn, { auto = true, intervalMs = 5000, maxTries
     try {
       const r = await api('/aadhaar/fetch', fallbackId && fallbackId !== txn ? { transaction_id: txn, fallback_id: fallbackId } : { transaction_id: txn });
       if (!alive.current) return;
-      if (r.state === 'VERIFIED') { setState('VERIFIED'); setData(r.data || null); stop(); return; }
+      if (r.state === 'VERIFIED') { setState('VERIFIED'); setData(r.summary || null); stop(); return; }
       if (r.state === 'FAILED') { setState('FAILED'); setError(friendly(r.error)); stop(); return; }
     } catch (err) {
       if (!alive.current) return;

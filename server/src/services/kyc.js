@@ -95,6 +95,7 @@ export async function initAadhaar(input, meta) {
     status: 'PENDING',
     uid,
     contact,
+    inputName: `${input.firstName} ${input.lastName}`,
     transactionId: data.transaction_id,
     kycUrl: data.short_url || data.kyc_url,
     chargedPaise: charge.pricePaise,
@@ -109,6 +110,24 @@ export async function initAadhaar(input, meta) {
     },
   };
 }
+
+const nameTokens = (s) => String(s || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((t) => t.length > 1);
+
+/** Compares the name entered in the form with the name on the Aadhaar: 'match' | 'partial' | 'mismatch' | null */
+export function nameMatch(entered, onAadhaar) {
+  const want = nameTokens(entered);
+  const have = new Set(nameTokens(onAadhaar));
+  if (!want.length || !have.size) return null;
+  const hits = want.filter((t) => have.has(t)).length;
+  return hits === want.length ? 'match' : hits > 0 ? 'partial' : 'mismatch';
+}
+
+/** What the portal shows for a verified Aadhaar: no address, DOB, gender, photo or documents. */
+export const aadhaarSummary = (data, inputName) => ({
+  verified: true,
+  masked_aadhaar: data?.masked_aadhaar || null,
+  name_match: nameMatch(inputName, data?.name),
+});
 
 /**
  * Checks a DigiLocker transaction for an existing record.

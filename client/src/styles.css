@@ -363,3 +363,16 @@ th code { text-transform: none; letter-spacing: 0; }
 .client-actions button { width: 100%; }
 table.compact th, table.compact td { padding-left: 9px; padding-right: 9px; }
 table.compact .link-plain { font-size: 13px; }
+
+/* ---------- Aadhaar verified / not verified card ---------- */
+.aadhaar-card { display: flex; gap: 14px; align-items: flex-start; margin-top: 16px; padding: 16px 18px; border-radius: var(--radius); border: 1px solid var(--border); }
+.aadhaar-card.ok { background: linear-gradient(180deg, var(--ok-bg), var(--surface) 80%); border-color: #bfe6d2; }
+.aadhaar-card.bad { background: var(--err-bg); border-color: #f6cfcb; }
+.ac-icon { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; }
+.aadhaar-card.ok .ac-icon { background: var(--ok); }
+.aadhaar-card.bad .ac-icon { background: var(--err); }
+.ac-title { font-weight: 700; font-size: 16px; }
+.aadhaar-card.ok .ac-title { color: var(--ok); }
+.aadhaar-card.bad .ac-title { color: var(--err); }
+.ac-sub { font-size: 14px; color: var(--text-2); margin-top: 2px; }
+.ac-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }

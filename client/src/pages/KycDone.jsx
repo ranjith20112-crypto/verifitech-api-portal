@@ -2,7 +2,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { useAadhaarStatus } from '../hooks.js';
 import { TestNote } from '../testmode.jsx';
-import { AadhaarResult, Alert, Brand, Spinner } from '../components/ui.jsx';
+import { AadhaarVerified, AadhaarNotVerified, Alert, Brand, Spinner } from '../components/ui.jsx';
 
 // Public page: DigiLocker redirects the customer here with ?txnId=...&success=true (or error_code/errMsg)
 export default function KycDone() {
@@ -16,7 +16,7 @@ export default function KycDone() {
 
   let body;
   if (!txn) body = <Alert>We couldn't find a verification to check.</Alert>;
-  else if (redirectError) body = <Alert>DigiLocker reported a problem: {redirectError}</Alert>;
+  else if (redirectError) body = <AadhaarNotVerified reason={redirectError} />;
   else if (state === 'PENDING') body = <p className="muted"><Spinner /> Confirming your verification with DigiLocker…</p>;
   else if (state === 'WAITING') body = (
     <>
@@ -24,9 +24,9 @@ export default function KycDone() {
       <button onClick={restart} disabled={polling}>Check again</button>
     </>
   );
-  else if (state === 'FAILED') body = <Alert>Verification failed: {error}</Alert>;
+  else if (state === 'FAILED') body = <AadhaarNotVerified reason={error} />;
   else if (state === 'VERIFIED') body = loggedIn && data
-    ? <AadhaarResult d={data} />
+    ? <AadhaarVerified s={data} />
     : <div className="result ok"><div className="badge">✔ Verification complete</div><p>Thank you. Your Aadhaar has been verified. You can close this page.</p></div>;
 
   return (

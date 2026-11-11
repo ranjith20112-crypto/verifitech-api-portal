@@ -10,6 +10,7 @@ const verificationSchema = new mongoose.Schema(
     transactionId: { type: String, index: true },
     kycUrl: String,
     contact: String,          // masked mobile / email used to start DigiLocker
+    inputName: String,        // name entered when starting Aadhaar (for the name-match check)
     result: mongoose.Schema.Types.Mixed, // stored response (photo & documents stripped)
     error: { code: String, message: String },
     createdBy: { type: String, index: true }, // username who ran the check

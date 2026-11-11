@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import Verification from '../models/Verification.js';
 import { optionalAuth } from '../auth.js';
-import { TXN_RE, validateAadhaarInit, initAadhaar, fetchAadhaar } from '../services/kyc.js';
+import { TXN_RE, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarSummary } from '../services/kyc.js';
 import { sandboxInit, sandboxFetch, isSandboxTxn } from '../services/sandbox.js';
 
 const router = Router();
@@ -29,7 +29,8 @@ router.post('/fetch', optionalAuth, async (req, res) => {
   const test = candidates.find(isSandboxTxn);
   if (test) {
     const r = sandboxFetch(test);
-    return res.json(r.state === 'VERIFIED' && !req.user ? { state: 'VERIFIED', mode: 'test' } : { ...r, mode: 'test' });
+    if (r.state !== 'VERIFIED') return res.json({ ...r, mode: 'test' });
+    return res.json(req.user ? { state: 'VERIFIED', mode: 'test', summary: aadhaarSummary(r.data, null) } : { state: 'VERIFIED', mode: 'test' });
   }
 
   let record = null;
@@ -44,8 +45,9 @@ router.post('/fetch', optionalAuth, async (req, res) => {
 
   const canSee = req.role === 'superadmin' || (req.user && record.createdBy === req.user);
   const r = await fetchAadhaar(record);
-  if (r.state === 'VERIFIED' && !canSee) return res.json({ state: 'VERIFIED' });
-  res.json(r);
+  // The portal only ever gets verified / not verified, the masked number and a name match: never the full Aadhaar
+  if (r.state === 'VERIFIED') return res.json(canSee ? { state: 'VERIFIED', summary: aadhaarSummary(r.data, record.inputName) } : { state: 'VERIFIED' });
+  res.json({ state: r.state, error: r.error, retryAfter: r.retryAfter });
 });
 
 export default router;

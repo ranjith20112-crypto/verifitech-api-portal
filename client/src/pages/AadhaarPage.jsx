@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, inr, notifyWallet } from '../api.js';
 import { useAadhaarStatus, useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
-import { AadhaarResult, Alert, CopyButton, Spinner } from '../components/ui.jsx';
+import { AadhaarVerified, AadhaarNotVerified, Alert, CopyButton, Spinner } from '../components/ui.jsx';
 
 export function StatusTracker({ txn }) {
   const { state, data, error, polling, restart } = useAadhaarStatus(txn);
@@ -15,8 +15,8 @@ export function StatusTracker({ txn }) {
           <button className="secondary sm" onClick={restart} disabled={polling}>Check again</button>
         </div>
       )}
-      {state === 'FAILED' && <Alert>Verification failed: {error}</Alert>}
-      {state === 'VERIFIED' && data && <AadhaarResult d={data} />}
+      {state === 'FAILED' && <AadhaarNotVerified reason={error} />}
+      {state === 'VERIFIED' && <AadhaarVerified s={data} />}
     </div>
   );
 }
