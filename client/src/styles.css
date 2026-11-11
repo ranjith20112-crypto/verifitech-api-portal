@@ -413,3 +413,11 @@ label.check input { width: auto; height: auto; }
 .segmented button:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 800px) { .mode-box { flex-direction: column; align-items: flex-start; } }
 .mode-card.tab { white-space: normal; min-width: 0; display: flex; gap: 12px; padding: 14px 16px; }
+
+/* ---------- Open invoice email in Gmail / Outlook ---------- */
+.open-in { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.open-in-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; }
+.open-in-row button { height: 38px; }
+.oi-logo { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 12px; font-weight: 800; color: #fff; }
+.oi-logo.gmail { background: #ea4335; }
+.oi-logo.outlook { background: #0a64ad; }

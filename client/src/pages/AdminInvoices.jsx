@@ -90,10 +90,10 @@ export default function AdminInvoices() {
         {msg && <Alert kind="ok">{msg}</Alert>}
         {!items && !error && <p className="muted">Loading…</p>}
         {mail && !mail.configured && (
-          <Alert kind="warn">Emailing invoices isn't set up yet. Add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> to the server settings (server/.env locally, Environment on Render), then restart.</Alert>
+          <p className="muted small">✉ Email opens Gmail, Outlook or your email app with the invoice details filled in. To send automatically with the PDF attached, add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> to the server settings.</p>
         )}
         {mail?.configured && <p className="muted small">Invoices are emailed from <strong>{mail.from}</strong>. ✓ on the Email button means it was already sent.</p>}
-        {items && <InvoiceTable items={items} showClient canEmail onChanged={load} />}
+        {items && <InvoiceTable items={items} showClient canEmail mailReady={!!mail?.configured} onChanged={load} />}
       </section>
     </>
   );

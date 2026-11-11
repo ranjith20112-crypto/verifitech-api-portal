@@ -44,12 +44,40 @@ export function PartyFields({ v, set, nameLabel = 'Name' }) {
   );
 }
 
-function EmailInvoice({ inv, onClose, onSent }) {
+const enc = encodeURIComponent;
+/** Compose links that open the user's own mail service with everything filled in. */
+function composeLinks({ to, cc, subject, body }) {
+  return {
+    gmail: `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(to)}${cc ? `&cc=${enc(cc)}` : ''}&su=${enc(subject)}&body=${enc(body)}`,
+    outlook: `https://outlook.office.com/mail/deeplink/compose?to=${enc(to)}${cc ? `&cc=${enc(cc)}` : ''}&subject=${enc(subject)}&body=${enc(body)}`,
+    mailto: `mailto:${to.split(/[,;\s]+/).filter(Boolean).map(enc).join(',')}?${cc ? `cc=${enc(cc)}&` : ''}subject=${enc(subject)}&body=${enc(body)}`,
+  };
+}
+
+function EmailInvoice({ inv, onClose, onSent, mailReady }) {
   const [to, setTo] = useState(inv.buyerEmail || '');
   const [cc, setCc] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [opened, setOpened] = useState('');
+  const subject = `Invoice ${inv.number}`;
+  const body = `Dear ${inv.buyerName || 'Customer'},\n\n${message.trim() || `Please find attached invoice ${inv.number} dated ${fmtDay(inv.issuedAt)} for ${inr(inv.total)}.`}\n\nInvoice: ${inv.number}\nDate: ${fmtDay(inv.issuedAt)}\nAmount: ${inr(inv.total)}\n\nThank you.`;
+  const fileName = `${inv.number.replace(/\//g, '-')}.pdf`;
+
+  // Download the PDF (to attach by hand) and open the chosen mail service with everything filled in
+  async function openIn(kind) {
+    setError(''); setOpened('');
+    const links = composeLinks({ to: to.trim(), cc: cc.trim(), subject, body });
+    const win = kind === 'mailto' ? null : window.open('about:blank', '_blank'); // open now so pop-up blockers allow it
+    try { await downloadFile(`/invoices/${inv._id}/pdf`, fileName); }
+    catch (e) { setError(friendly(e)); }
+    if (kind === 'mailto') window.location.href = links.mailto;
+    else if (win) win.location.href = links[kind];
+    else window.open(links[kind], '_blank');
+    setOpened(kind);
+  }
+
   async function send(e) {
     e.preventDefault(); setBusy(true); setError('');
     try { const r = await api(`/invoices/${inv._id}/email`, { to, cc, message }); onSent(r.invoice, to); }
@@ -60,7 +88,7 @@ function EmailInvoice({ inv, onClose, onSent }) {
     <div className="modal-scrim" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="em-title" onClick={(e) => e.stopPropagation()}>
         <div className="card-head"><h2 id="em-title">Email invoice {inv.number}</h2><button className="ghost" aria-label="Close" onClick={onClose}>✕</button></div>
-        <p className="muted small">{inv.buyerName} · {inr(inv.total)} · the PDF is attached automatically.</p>
+        <p className="muted small">{inv.buyerName} · {inr(inv.total)}</p>
         <form onSubmit={send}>
           <label htmlFor="em-to">To</label>
           <input id="em-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@example.com (separate several with commas)" autoFocus />
@@ -70,7 +98,21 @@ function EmailInvoice({ inv, onClose, onSent }) {
           <label htmlFor="em-msg">Message <span className="muted small">(optional)</span></label>
           <textarea id="em-msg" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)}
             placeholder={`Please find attached invoice ${inv.number} for ${inr(inv.total)}.`} />
-          <div className="form-actions"><button disabled={busy || !to.trim()}>{busy ? 'Sending…' : '✉ Send email'}</button><button type="button" className="secondary" onClick={onClose}>Cancel</button></div>
+          <div className="open-in">
+            <div className="small strong">Open in your email</div>
+            <div className="open-in-row">
+              <button type="button" className="secondary" disabled={!to.trim()} onClick={() => openIn('gmail')}><span className="oi-logo gmail" aria-hidden>M</span> Gmail</button>
+              <button type="button" className="secondary" disabled={!to.trim()} onClick={() => openIn('outlook')}><span className="oi-logo outlook" aria-hidden>O</span> Outlook</button>
+              <button type="button" className="secondary" disabled={!to.trim()} onClick={() => openIn('mailto')}>✉ Email app</button>
+            </div>
+            <div className="hint muted">Opens a new email with To, subject and message filled in, and downloads <strong>{fileName}</strong>. Attach that file (📎) before sending.</div>
+          </div>
+          {opened && <Alert kind="ok">{opened === 'gmail' ? 'Gmail' : opened === 'outlook' ? 'Outlook' : 'Your email app'} opened and the PDF was downloaded. Attach <strong>{fileName}</strong> from your Downloads folder, then click Send there.</Alert>}
+          <div className="form-actions">
+            <button disabled={busy || !to.trim() || !mailReady} title={mailReady ? '' : 'Automatic sending needs email (SMTP) settings on the server'}>{busy ? 'Sending…' : '✉ Send automatically (PDF attached)'}</button>
+            <button type="button" className="secondary" onClick={onClose}>Close</button>
+          </div>
+          {!mailReady && <div className="hint muted">Automatic sending isn't set up yet. Use Gmail / Outlook above, or add the SMTP settings to enable it.</div>}
         </form>
         {error && <Alert>{error}</Alert>}
       </div>
@@ -78,7 +120,7 @@ function EmailInvoice({ inv, onClose, onSent }) {
   );
 }
 
-export function InvoiceTable({ items, showClient, canEmail, onChanged }) {
+export function InvoiceTable({ items, showClient, canEmail, mailReady, onChanged }) {
   const [emailing, setEmailing] = useState(null);
   const [sentMsg, setSentMsg] = useState('');
   const [busy, setBusy] = useState(null);
@@ -117,7 +159,7 @@ export function InvoiceTable({ items, showClient, canEmail, onChanged }) {
           </tbody>
         </table>
       </div>
-      {emailing && <EmailInvoice inv={emailing} onClose={() => setEmailing(null)} onSent={sent} />}
+      {emailing && <EmailInvoice inv={emailing} mailReady={mailReady} onClose={() => setEmailing(null)} onSent={sent} />}
     </>
   );
 }
