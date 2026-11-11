@@ -94,7 +94,7 @@ export default function Layout() {
               <span className="ico" aria-hidden>{I.wallet}</span>{inr(wallet.balance)}
             </Link>
           )}
-          {isSuper && mode && <div className={`env-pill ${mode}`} title="apisathi key mode">● {mode === 'live' ? 'Live' : 'Test'}</div>}
+          {isSuper && mode && <div className={`env-pill ${mode}`} title="Verification provider key mode">● {mode === 'live' ? 'Live' : 'Test'}</div>}
         </header>
         {!isSuper && testMode && (
           <div className="test-banner" role="status">

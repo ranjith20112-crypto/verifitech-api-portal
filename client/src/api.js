@@ -30,7 +30,7 @@ export async function api(path, body, method) {
 }
 
 const FRIENDLY = {
-  INVALID_API_KEY: 'The apisathi API key is missing or invalid. Check APISATHI_KEY in server/.env.',
+  INVALID_API_KEY: 'The verification service is not available right now. Please contact support.',
   INSUFFICIENT_BALANCE: 'The verification service is temporarily unavailable. Please try again later.',
   OUT_OF_SCOPE: 'Your API key is not enabled for this product.',
   RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',

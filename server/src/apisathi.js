@@ -37,8 +37,12 @@ export async function callApiSathi(product, body, ctx = {}) {
   }
 }
 
-/** Normalises an apisathi error body into { code, message, details } */
+// Never show the provider's name to clients
+const hideProvider = (s) => (typeof s === 'string' ? s.replace(/api[\s-]?sathi(\.in)?/gi, 'the verification service') : s);
+
+/** Normalises a provider error body into { code, message, details } */
 export function errorOf(data) {
   const e = data?.error || {};
-  return { code: e.code || 'UNKNOWN', message: e.message || 'Unknown error', details: e.details };
+  const details = Array.isArray(e.details) ? e.details.map((d) => ({ ...d, message: hideProvider(d?.message) })) : e.details;
+  return { code: e.code || 'UNKNOWN', message: hideProvider(e.message || 'Unknown error'), details };
 }

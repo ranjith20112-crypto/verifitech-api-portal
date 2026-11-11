@@ -64,7 +64,7 @@ export default function AadhaarPage({ statusOnly = false }) {
               <span className="ss-dot" aria-hidden>✔</span>
               <div>
                 <div className="ss-title">Step 1 · DigiLocker link issued <code>verified: {String(link.verified !== false)}</code></div>
-                <div className="ss-sub">apisathi created the link. This is not the Aadhaar result yet.</div>
+                <div className="ss-sub">The DigiLocker link was created. This is not the Aadhaar result yet.</div>
               </div>
             </div>
             <div className="ss-row next">
@@ -124,7 +124,7 @@ export default function AadhaarPage({ statusOnly = false }) {
           <input id="uid" maxLength={80} placeholder="e.g. LOAN-48213 (left empty = created automatically)" value={form.uid}
             onChange={(e) => setForm({ ...form, uid: e.target.value.replace(/\s/g, '') })} />
           {form.uid && !uidOk && <div className="hint err">{/^\d{12}$/.test(form.uid) ? 'Use your own reference, not an Aadhaar number.' : 'Letters, numbers, _ . @ - only (max 80).'}</div>}
-          <div className="hint muted">Your own ID for this check (sent to apisathi as <code>uid</code>). Each Reference ID can be used only once.</div>
+          <div className="hint muted">Your own ID for this check (sent as <code>uid</code>). Each Reference ID can be used only once.</div>
 
           <div className="grid2">
             <div><label htmlFor="fn">First name <span className="muted small">(optional)</span></label><input id="fn" value={form.firstName} maxLength={45} onChange={set('firstName')} /></div>

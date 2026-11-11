@@ -275,7 +275,7 @@ Content-Type: application/json`}</Code>
   "billing": { "charged": 4, "balance": 492 }
 }`}</Code>
         <div className="callout warn">
-          <strong>Note:</strong> in this start response, <code>"verified": true</code> only means <strong>the DigiLocker link was created</strong> (same as apisathi). It does <strong>not</strong> mean the Aadhaar is verified: the customer hasn't done anything yet. The real result comes from <code>/v1/aadhaar/fetch</code>: <code>"status": "verified"</code> with <code>data.verified: true</code>.
+          <strong>Note:</strong> in this start response, <code>"verified": true</code> only means <strong>the DigiLocker link was created</strong>. It does <strong>not</strong> mean the Aadhaar is verified: the customer hasn't done anything yet. The real result comes from <code>/v1/aadhaar/fetch</code>: <code>"status": "verified"</code> with <code>data.verified: true</code>.
         </div>
 
         <h3>Step 2: Fetch the result</h3>
