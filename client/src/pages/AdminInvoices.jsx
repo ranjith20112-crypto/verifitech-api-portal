@@ -3,6 +3,9 @@ import { api, friendly } from '../api.js';
 import { Alert } from '../components/ui.jsx';
 import { InvoiceTable, PartyFields } from '../components/invoices.jsx';
 
+// Invoice email option is switched OFF for now (code kept). Set to true to show the ✉ Email button again.
+const EMAIL_ENABLED = false;
+
 function SellerSettings({ onSaved }) {
   const [s, setS] = useState(null);
   const [open, setOpen] = useState(false);
@@ -59,7 +62,7 @@ export default function AdminInvoices() {
 
   const load = () => api(`/invoices${owner ? `?owner=${encodeURIComponent(owner)}` : ''}`).then(setItems).catch((e) => setError(friendly(e)));
   useEffect(() => { load(); }, [owner]);
-  useEffect(() => { api('/invoices/settings/mail').then(setMail).catch(() => {}); }, []);
+  useEffect(() => { if (EMAIL_ENABLED) api('/invoices/settings/mail').then(setMail).catch(() => {}); }, []);
   useEffect(() => { api('/users').then((u) => setClients(u.map((x) => ({ username: x.username, name: x.name })))).catch(() => {}); }, []);
 
   async function backfill() {
@@ -89,11 +92,13 @@ export default function AdminInvoices() {
         {error && <Alert>{error}</Alert>}
         {msg && <Alert kind="ok">{msg}</Alert>}
         {!items && !error && <p className="muted">Loading…</p>}
+        {/* Email option hidden for now (EMAIL_ENABLED = false). Kept for later:
         {mail && !mail.configured && (
           <p className="muted small">✉ Email opens Gmail, Outlook or your email app with the invoice details filled in. To send automatically with the PDF attached, add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> to the server settings.</p>
         )}
         {mail?.configured && <p className="muted small">Invoices are emailed from <strong>{mail.from}</strong>. ✓ on the Email button means it was already sent.</p>}
-        {items && <InvoiceTable items={items} showClient canEmail mailReady={!!mail?.configured} onChanged={load} />}
+        */}
+        {items && <InvoiceTable items={items} showClient canEmail={EMAIL_ENABLED} mailReady={!!mail?.configured} onChanged={load} />}
       </section>
     </>
   );
