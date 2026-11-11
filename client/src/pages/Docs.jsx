@@ -391,7 +391,8 @@ Content-Type: application/json`}</Code>
           <thead><tr><th>HTTP</th><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead>
           <tbody>
             <tr><td>400</td><td><code>INVALID_PAN</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
-            <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, wrong or revoked</td><td>Check the <code>X-API-Key</code> header</td></tr>
+            <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, mistyped, or created on a different site</td><td>Copy the whole key; call the same site where it was created</td></tr>
+            <tr><td>401</td><td><code>API_KEY_REVOKED</code></td><td>The key was revoked (or its account deleted)</td><td>Create a new key on the API Keys page</td></tr>
             <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Wallet balance is below the price of the call</td><td>Ask your administrator to top up. Not charged.</td></tr>
             <tr><td>403</td><td><code>LIVE_NOT_ENABLED</code></td><td>Live key used while your account is in Test mode</td><td>Use a test key, or ask your administrator to enable Live mode</td></tr>
             <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>

@@ -26,7 +26,8 @@ async function apiKeyAuth(req, res, next) {
   if (!/^vt_(test|live)_[A-Za-z0-9]{32}$/.test(key)) return fail(res, 401, 'INVALID_API_KEY', 'Missing or malformed API key. Send it in the X-API-Key header.');
   try {
     const k = await ApiKey.findOne({ keyHash: hashKey(key) });
-    if (!k || k.revokedAt) return fail(res, 401, 'INVALID_API_KEY', 'This API key is invalid or has been revoked.');
+    if (!k) return fail(res, 401, 'INVALID_API_KEY', `This API key is not recognised on this server (${req.get('host')}). Check you copied the whole key and are calling the same site where it was created.`);
+    if (k.revokedAt) return fail(res, 401, 'API_KEY_REVOKED', `This API key (${k.prefix}…) was revoked on ${k.revokedAt.toISOString().slice(0, 10)}. Create a new key on the API Keys page.`);
     const owner = await User.findOne({ username: k.owner, active: true }).lean();
     if (!owner) return fail(res, 403, 'ACCOUNT_DISABLED', 'The account that owns this key is disabled.');
     if (k.mode === 'live' && !isLive(owner)) return fail(res, 403, 'LIVE_NOT_ENABLED', 'Live mode is not enabled for this account. Use a test key, or ask your administrator to enable Live mode.');
