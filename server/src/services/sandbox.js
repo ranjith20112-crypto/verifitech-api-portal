@@ -23,7 +23,12 @@ export const DUMMY_PANS = {
 };
 
 export const isSandboxTxn = (t) => /^999\d{15}$/.test(String(t || ''));
-const apiBase = () => process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`;
+/** Public address of this server: PUBLIC_API_URL if set, else the address the request came in on. */
+export function publicBase(req) {
+  if (process.env.PUBLIC_API_URL) return process.env.PUBLIC_API_URL.replace(/\/$/, '');
+  const host = req?.get?.('x-forwarded-host') || req?.get?.('host');
+  return host ? `${req.protocol}://${host}` : `http://localhost:${process.env.PORT || 5000}`;
+}
 
 /** Returns { error } or { data }. PAN digits 0000 => no record. */
 export function sandboxPan(raw) {
@@ -34,11 +39,11 @@ export function sandboxPan(raw) {
 }
 
 /** input from validateAadhaarInit. Contact ending 0000 => declined, 1111 => pending, else verified. */
-export function sandboxInit(input, { portal = false } = {}) {
+export function sandboxInit(input, { portal = false, req } = {}) {
   const contact = input.mobile || input.emailId.split('@')[0];
   const outcome = contact.endsWith('0000') ? '1' : contact.endsWith('1111') ? '0' : '2';
   const txn = '999' + String(randomInt(1e8, 1e9)) + String(randomInt(1e4, 1e5)) + outcome; // 18 digits
-  return { verified: true, transaction_id: txn, kyc_url: `${apiBase()}/v1/sandbox/digilocker/${txn}${portal ? '?return=portal' : ''}`, short_url: null };
+  return { verified: true, transaction_id: txn, kyc_url: `${publicBase(req)}/v1/sandbox/digilocker/${txn}${portal ? '?return=portal' : ''}`, short_url: null };
 }
 
 /** Returns { state: 'PENDING'|'VERIFIED'|'FAILED', data?, error? } */

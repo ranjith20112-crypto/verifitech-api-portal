@@ -12,7 +12,7 @@ router.post('/init', async (req, res) => {
   const { error, input } = validateAadhaarInit({ ...req.body, redirectionUrl: undefined });
   if (error) return res.status(error.status).json(error.body);
   const view = req.body?.view === 'status' ? 'status' : 'full';
-  if (!isLive(await User.findOne({ username: req.user }).lean())) return res.json({ mode: 'test', view, ...sandboxInit(input, { portal: true }) });
+  if (!isLive(await User.findOne({ username: req.user }).lean())) return res.json({ mode: 'test', view, ...sandboxInit(input, { portal: true, req }) });
   const r = await initAadhaar(input, { createdBy: req.user, source: 'portal', view });
   if (r.status === 200) r.body.view = view;
   res.status(r.status).json(r.body);

@@ -16,6 +16,7 @@ import adminKeysRoutes from './routes/adminKeys.js';
 import invoiceRoutes from './routes/invoices.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireAuth, requireClient, requireSuperAdmin } from './auth.js';
+import { publicBase } from './services/sandbox.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -29,11 +30,11 @@ app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
 
 const limiter = (limit) => rateLimit({ windowMs: 60_000, limit, standardHeaders: true, legacyHeaders: false });
 
-app.get('/api/health', (_req, res) => res.json({
+app.get('/api/health', (req, res) => res.json({
   ok: true,
   db: mongoose.connection.readyState === 1,
   mode: String(process.env.APISATHI_KEY || '').startsWith('live_') ? 'live' : 'test',
-  apiBase: process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`,
+  apiBase: publicBase(req),
 }));
 app.use('/api/auth', limiter(10), authRouter);
 

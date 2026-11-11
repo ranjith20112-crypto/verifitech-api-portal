@@ -74,7 +74,7 @@ router.post('/aadhaar/init', async (req, res) => {
   const { error, input } = validateAadhaarInit(req.body);
   if (error) return res.status(error.status).json({ error: { ...error.body.error, request_id: id } });
 
-  if (req.apiMode === 'test') return res.json({ request_id: id, mode: 'test', ...sandboxInit(input) });
+  if (req.apiMode === 'test') return res.json({ request_id: id, mode: 'test', ...sandboxInit(input, { req }) });
   const r = await initAadhaar(input, meta(req));
   if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: _internal, ...data } = r.body;
