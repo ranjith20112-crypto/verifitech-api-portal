@@ -6,6 +6,8 @@ const userSchema = new mongoose.Schema(
     name: { type: String, trim: true },
     passwordHash: { type: String, required: true },
     active: { type: Boolean, default: true },
+    // Live mode is switched on by the super admin (only after funds are added). Missing on older accounts = live.
+    liveEnabled: { type: Boolean },
     walletPaise: { type: Number, default: 0, min: 0 }, // prepaid balance in paise (₹1 = 100)
     // Custom price per check for this client, in paise. null = use the default from server/.env
     pricePanPaise: { type: Number, default: null, min: 0 },
@@ -22,10 +24,14 @@ userSchema.set('toJSON', {
   transform: (_d, r) => {
     delete r.passwordHash;
     r.wallet = (r.walletPaise || 0) / 100;
+    r.liveEnabled = r.liveEnabled !== false;
     r.customPrice = { PAN: r.pricePanPaise == null ? null : r.pricePanPaise / 100, AADHAAR: r.priceAadhaarPaise == null ? null : r.priceAadhaarPaise / 100 };
     delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise;
     return r;
   },
 });
+
+/** True when this client may run real (billed) checks. */
+export const isLive = (u) => !!u && u.liveEnabled !== false;
 
 export default mongoose.model('User', userSchema);

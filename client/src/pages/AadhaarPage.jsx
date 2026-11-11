@@ -45,7 +45,7 @@ export default function AadhaarPage({ statusOnly = false }) {
     setLoading(true); setError('');
     const body = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     try {
-      const data = await api('/aadhaar/init', { ...body, view, ...(testMode && { test: true }) });
+      const data = await api('/aadhaar/init', { ...body, view });
       try { sessionStorage.setItem('kyc_txn', data.transaction_id); sessionStorage.setItem('kyc_view', view); } catch { /* ignore */ }
       setLink(data);
     } catch (err) { setError(friendly(err)); }

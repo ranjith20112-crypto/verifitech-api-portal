@@ -17,6 +17,7 @@ router.get('/', async (req, res) => {
   const by = Object.fromEntries(spent.map((s) => [s._id, s.p]));
   res.json({
     balance: toRupees(user?.walletPaise || 0),
+    liveEnabled: user?.liveEnabled !== false,
     prices: prices(user),
     totalSpent: toRupees((by.charge || 0) - (by.refund || 0)),
     txns: txns.map(txnJSON),

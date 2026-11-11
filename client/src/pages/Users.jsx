@@ -140,6 +140,16 @@ function WalletModal({ user, onClose, onChanged }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  async function setMode(live) {
+    setBusy(true); setError(''); setMsg('');
+    try {
+      await send('PATCH', `/users/${user._id}`, { liveEnabled: live });
+      setMsg(live ? 'Live mode enabled. This client can now run real checks and use live API keys.' : 'Switched to Test mode. Checks now use sample data and live API keys stop working.');
+      load(); onChanged();
+    } catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
   const n = Number(amount);
   const valid = amount !== '' && Number.isFinite(n) && n > 0 && /^\d+(\.\d{1,2})?$/.test(amount);
 
@@ -167,6 +177,22 @@ function WalletModal({ user, onClose, onChanged }) {
           <div className="wm-balance">
             <div><div className="wb-label">Current balance</div><div className="wb-value">{inr(w.balance)}</div></div>
             <div className="muted small">Charges PAN {inr(w.prices.PAN)} · Aadhaar {inr(w.prices.AADHAAR)} per check<br />≈ {Math.floor(w.balance / (Math.max(w.prices.PAN, w.prices.AADHAAR) || 1))} checks</div>
+          </div>
+        )}
+        {w && (
+          <div className="mode-box">
+            <div>
+              <div className="strong">Account mode: <span className={`pill ${w.liveEnabled ? 'live-pill' : 'pending'}`}>{w.liveEnabled ? 'Live' : 'Test'}</span></div>
+              <div className="muted small">{w.liveEnabled
+                ? 'Real checks, charged to this wallet. Live API keys work.'
+                : w.balance > 0 ? 'Sample data only, nothing charged. You can enable Live mode now.' : 'Sample data only. Add funds below to enable Live mode.'}</div>
+            </div>
+            <div className="segmented" role="radiogroup" aria-label="Account mode">
+              <button type="button" role="radio" aria-checked={!w.liveEnabled} className={!w.liveEnabled ? 'on test' : ''} disabled={busy}
+                onClick={() => w.liveEnabled && setMode(false)}>Test</button>
+              <button type="button" role="radio" aria-checked={w.liveEnabled} className={w.liveEnabled ? 'on live' : ''} disabled={busy || (!w.liveEnabled && !(w.balance > 0))}
+                title={!(w.balance > 0) ? 'Add funds first' : ''} onClick={() => !w.liveEnabled && setMode(true)}>Live</button>
+            </div>
           </div>
         )}
         {w && <PricingForm key={JSON.stringify(w.customPrice)} user={user} w={w} onSaved={() => { setMsg('Prices saved. They apply to this client\'s next check.'); load(); onChanged(); }} />}
@@ -238,7 +264,8 @@ export default function Users() {
                   <tr key={u._id}>
                     <td><div className="strong">{u.name || '—'}</div><div className="small muted">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
                     <td className="mono small nowrap">{u.username}</td>
-                    <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
+                    <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span>
+                      <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
                     <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}{(u.customPrice?.PAN != null || u.customPrice?.AADHAAR != null) && <span className="src-tag">CUSTOM</span>}</td>
                     <td className="small nowrap">

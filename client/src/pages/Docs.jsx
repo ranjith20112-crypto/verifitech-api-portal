@@ -200,6 +200,7 @@ Content-Type: application/json`}</Code>
           </table>
         </div>
         <p className="muted small">The endpoints, request fields and response shapes are identical in both modes, so the only change when you go live is the key.</p>
+        <div className="callout">New accounts start in <strong>Test mode</strong>. Your administrator enables <strong>Live mode</strong> once your wallet has funds; until then, live keys can't be created or used.</div>
 
         <h2 id="billing">Billing &amp; wallet</h2>
         <p>Live calls are paid from your prepaid <Link to="/wallet">wallet</Link>, the same wallet the portal uses. Ask your administrator to top it up.</p>
@@ -392,6 +393,7 @@ Content-Type: application/json`}</Code>
             <tr><td>400</td><td><code>INVALID_PAN</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
             <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, wrong or revoked</td><td>Check the <code>X-API-Key</code> header</td></tr>
             <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Wallet balance is below the price of the call</td><td>Ask your administrator to top up. Not charged.</td></tr>
+            <tr><td>403</td><td><code>LIVE_NOT_ENABLED</code></td><td>Live key used while your account is in Test mode</td><td>Use a test key, or ask your administrator to enable Live mode</td></tr>
             <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>
             <tr><td>404</td><td><code>NOT_FOUND</code></td><td>Unknown transaction or endpoint</td><td>Check the id/path</td></tr>
             <tr><td>422</td><td><code>INVALID_INPUT</code></td><td>The source rejected the value</td><td>Check the details. Not billed.</td></tr>

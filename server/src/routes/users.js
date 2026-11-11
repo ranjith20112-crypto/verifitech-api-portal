@@ -37,7 +37,7 @@ router.post('/', async (req, res) => {
   if (username === String(process.env.ADMIN_USER || '').toLowerCase()) return fail(res, 'TAKEN', 'That username is reserved');
   const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
   if (await User.exists({ username })) return fail(res, 'TAKEN', 'That username already exists', 409);
-  const user = await User.create({ username, name, passwordHash: await hashPassword(password), createdBy: req.user });
+  const user = await User.create({ username, name, passwordHash: await hashPassword(password), createdBy: req.user, liveEnabled: false });
   res.status(201).json(user.toJSON());
 });
 
@@ -46,7 +46,11 @@ router.patch('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
-  const { password, active, name } = req.body || {};
+  const { password, active, name, liveEnabled } = req.body || {};
+  if (typeof liveEnabled === 'boolean') {
+    if (liveEnabled && !(user.walletPaise > 0)) return fail(res, 'NO_FUNDS', 'Add funds to this client\'s wallet before enabling Live mode');
+    user.liveEnabled = liveEnabled;
+  }
   if (password !== undefined) {
     const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
     user.passwordHash = await hashPassword(password);
@@ -64,7 +68,7 @@ router.get('/:id/wallet', async (req, res) => {
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const txns = await WalletTxn.find({ owner: user.username }).sort({ createdAt: -1 }).limit(100).lean();
   res.json({
-    username: user.username, balance: toRupees(user.walletPaise || 0),
+    username: user.username, balance: toRupees(user.walletPaise || 0), liveEnabled: user.liveEnabled !== false,
     prices: prices(user), defaultPrices: defaultPrices(),
     customPrice: { PAN: user.pricePanPaise == null ? null : toRupees(user.pricePanPaise), AADHAAR: user.priceAadhaarPaise == null ? null : toRupees(user.priceAadhaarPaise) },
     txns: txns.map(txnJSON),

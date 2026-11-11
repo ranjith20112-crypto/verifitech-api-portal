@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, friendly, fmtDate } from '../api.js';
 import { Alert, CopyButton } from '../components/ui.jsx';
+import { useTestMode } from '../testmode.jsx';
 
 function NewKeyReveal({ k, onClose }) {
   return (
@@ -27,6 +28,8 @@ export default function ApiKeys() {
   const [keys, setKeys] = useState(null);
   const [name, setName] = useState('');
   const [mode, setMode] = useState('test');
+  const { testMode: accountTest, ready } = useTestMode();
+  const liveLocked = ready && accountTest;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
@@ -52,7 +55,10 @@ export default function ApiKeys() {
     catch (err) { setError(friendly(err)); }
   }
 
-  const active = keys?.filter((k) => !k.revokedAt) || [];
+  const allActive = keys?.filter((k) => !k.revokedAt) || [];
+  const active = allActive.filter((k) => k.mode === mode);
+  const count = (m) => allActive.filter((k) => k.mode === m).length;
+  const pick = (m) => { if (m === 'live' && liveLocked) return; setMode(m); };
   const revoked = keys?.filter((k) => k.revokedAt) || [];
 
   return (
@@ -65,15 +71,20 @@ export default function ApiKeys() {
         <Link className="btn secondary" to="/docs">Integration guide →</Link>
       </div>
 
-      <div className="mode-explain">
-        <div className="mode-card">
+      <div className="mode-explain" role="tablist" aria-label="Key mode">
+        <button type="button" role="tab" aria-selected={mode === 'test'} className={`mode-card tab ${mode === 'test' ? 'selected test' : ''}`} onClick={() => pick('test')}>
           <span className="pill pending">Test</span>
-          <p><strong>Free sandbox.</strong> Returns sample data, never touches real records. Use while building.</p>
-        </div>
-        <div className="mode-card">
+          <span className="mc-text"><strong>Free sandbox.</strong> Returns sample data, never touches real records. Use while building.</span>
+          <span className="mc-count">{count('test')} key{count('test') === 1 ? '' : 's'}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={mode === 'live'} className={`mode-card tab ${mode === 'live' ? 'selected live' : ''} ${liveLocked ? 'locked' : ''}`} onClick={() => pick('live')}
+          title={liveLocked ? 'Live mode is not enabled for your account yet' : ''}>
           <span className="pill verified">Live</span>
-          <p><strong>Real verifications.</strong> Every call checks real records and is billed. Use in production.</p>
-        </div>
+          <span className="mc-text">{liveLocked
+            ? <><strong>Locked.</strong> Your account is in Test mode. Ask your administrator to enable Live mode.</>
+            : <><strong>Real verifications.</strong> Every call checks real records and is billed. Use in production.</>}</span>
+          <span className="mc-count">{liveLocked ? '🔒' : `${count('live')} key${count('live') === 1 ? '' : 's'}`}</span>
+        </button>
       </div>
 
       <section className="card">
@@ -88,7 +99,7 @@ export default function ApiKeys() {
             <div className="segmented" role="radiogroup" aria-labelledby="mode-label">
               {['test', 'live'].map((m) => (
                 <button type="button" key={m} role="radio" aria-checked={mode === m}
-                  className={mode === m ? `on ${m}` : ''} onClick={() => setMode(m)}>
+                  className={mode === m ? `on ${m}` : ''} disabled={m === 'live' && liveLocked} onClick={() => pick(m)}>
                   {m === 'test' ? 'Test' : 'Live'}
                 </button>
               ))}
@@ -100,9 +111,9 @@ export default function ApiKeys() {
       </section>
 
       <section className="card" style={{ marginTop: 16 }}>
-        <h2>Active keys</h2>
+        <h2>Active {mode} keys</h2>
         {!keys && !error && <p className="muted">Loading…</p>}
-        {keys && active.length === 0 && <p className="muted">No active keys yet. Create a test key to start building.</p>}
+        {keys && active.length === 0 && <p className="muted">No active {mode} keys yet.{mode === 'test' ? ' Create one above to start building.' : ' Create one above when you are ready for production.'}</p>}
         {active.length > 0 && (
           <div className="table-wrap">
             <table>

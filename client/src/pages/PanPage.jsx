@@ -21,7 +21,7 @@ export default function PanPage() {
     e.preventDefault();
     if (!valid || loading) return;
     setLoading(true); setError(''); setResult(null);
-    try { setResult(await api('/pan/verify', testMode ? { pan, test: true } : { pan })); }
+    try { setResult(await api('/pan/verify', { pan })); }
     catch (err) { setError(friendly(err)); }
     finally { setLoading(false); notifyWallet(); }
   }

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { randomBytes, createHash } from 'node:crypto';
 import ApiKey from '../models/ApiKey.js';
+import User, { isLive } from '../models/User.js';
 
 const router = Router();
 const MAX_ACTIVE = 10;
@@ -21,6 +22,9 @@ router.post('/', async (req, res) => {
   const mode = req.body?.mode;
   if (!name) return res.status(400).json({ error: { code: 'MISSING_NAME', message: 'Give the key a name, e.g. "Production server"' } });
   if (!['test', 'live'].includes(mode)) return res.status(400).json({ error: { code: 'BAD_MODE', message: 'mode must be test or live' } });
+  if (mode === 'live' && !isLive(await User.findOne({ username: req.user }).lean())) {
+    return res.status(403).json({ error: { code: 'LIVE_NOT_ENABLED', message: 'Your account is in Test mode. Ask your administrator to enable Live mode to create live keys.' } });
+  }
   const active = await ApiKey.countDocuments({ owner: req.user, revokedAt: null });
   if (active >= MAX_ACTIVE) return res.status(400).json({ error: { code: 'LIMIT', message: `You can have up to ${MAX_ACTIVE} active keys. Revoke one first.` } });
 

@@ -1,13 +1,15 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext } from 'react';
+import { useAuth } from './auth.jsx';
+import { useWallet } from './hooks.js';
 
-// Portal test mode (per browser): sample data, no apisathi call, no wallet charge.
-const Ctx = createContext({ testMode: false, setTestMode: () => {} });
-const KEY = 'kyc_test_mode';
+// Test or Live is decided per client by the super admin. Clients only see which one they are in.
+const Ctx = createContext({ testMode: false, ready: false });
 
 export function TestModeProvider({ children }) {
-  const [testMode, set] = useState(() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } });
-  const setTestMode = (v) => { set(v); try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* ignore */ } };
-  return <Ctx.Provider value={{ testMode, setTestMode }}>{children}</Ctx.Provider>;
+  const { loggedIn, isSuper } = useAuth();
+  const wallet = useWallet(loggedIn && !isSuper);
+  const ready = !!wallet;
+  return <Ctx.Provider value={{ testMode: ready && wallet.liveEnabled === false, ready }}>{children}</Ctx.Provider>;
 }
 export const useTestMode = () => useContext(Ctx);
 

@@ -44,7 +44,7 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(null);
   const wallet = useWallet(!isSuper);
-  const { testMode, setTestMode } = useTestMode();
+  const { testMode, ready: modeReady } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
   const sections = isSuper ? SUPER_NAV : CLIENT_NAV;
@@ -84,12 +84,10 @@ export default function Layout() {
             <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
           </button>
           <div className="crumb"><span className="muted">API Portal</span><span className="sep">/</span>{current}</div>
-          {!isSuper && (
-            <label className={`test-toggle ${testMode ? 'on' : ''}`} title="Test mode: sample data, nothing is charged">
-              <input type="checkbox" checked={testMode} onChange={(e) => setTestMode(e.target.checked)} />
-              <span className="switch" aria-hidden />
-              Test mode
-            </label>
+          {!isSuper && modeReady && (
+            <span className={`mode-badge ${testMode ? 'test' : 'live'}`} title={testMode ? 'Sample data, nothing is charged. Your administrator can enable Live mode.' : 'Real checks, charged to your wallet'}>
+              ● {testMode ? 'Test mode' : 'Live mode'}
+            </span>
           )}
           {wallet && (
             <Link to="/wallet" className={`wallet-pill ${wallet.balance < Math.max(wallet.prices.PAN, wallet.prices.AADHAAR) ? 'low' : ''}`} title="Wallet balance">
@@ -100,8 +98,7 @@ export default function Layout() {
         </header>
         {!isSuper && testMode && (
           <div className="test-banner" role="status">
-            <strong>Test mode is on.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked.
-            <button className="link-btn" onClick={() => setTestMode(false)}>Switch to live</button>
+            <strong>Your account is in Test mode.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked. Contact your administrator to enable Live mode.
           </div>
         )}
         <main className="content"><Outlet /></main>

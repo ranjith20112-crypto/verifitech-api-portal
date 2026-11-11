@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import ApiKey from '../models/ApiKey.js';
-import User from '../models/User.js';
+import User, { isLive } from '../models/User.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
 import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar } from '../services/kyc.js';
@@ -29,6 +29,7 @@ async function apiKeyAuth(req, res, next) {
     if (!k || k.revokedAt) return fail(res, 401, 'INVALID_API_KEY', 'This API key is invalid or has been revoked.');
     const owner = await User.findOne({ username: k.owner, active: true }).lean();
     if (!owner) return fail(res, 403, 'ACCOUNT_DISABLED', 'The account that owns this key is disabled.');
+    if (k.mode === 'live' && !isLive(owner)) return fail(res, 403, 'LIVE_NOT_ENABLED', 'Live mode is not enabled for this account. Use a test key, or ask your administrator to enable Live mode.');
     req.apiKey = k;
     req.apiMode = k.mode;
     req.apiUser = k.owner;
