@@ -6,6 +6,7 @@ import ApiKey from '../models/ApiKey.js';
 import { hashPassword } from '../auth.js';
 import WalletTxn from '../models/WalletTxn.js';
 import { adjustWallet, toRupees, txnJSON, prices, defaultPrices } from '../services/wallet.js';
+import { createInvoiceForTopup } from '../services/invoice.js';
 
 const router = Router();
 const USER_RE = /^[a-z0-9._-]{3,30}$/;
@@ -83,7 +84,11 @@ router.post('/:id/wallet', async (req, res) => {
   const note = String(req.body?.note || '').trim().slice(0, 120);
   const r = await adjustWallet(user.username, type, Math.round(amount * 100), note, req.user);
   if (!r) return fail(res, 'INSUFFICIENT', `Cannot deduct more than the current balance (₹${toRupees(user.walletPaise || 0).toFixed(2)})`);
-  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn) });
+  let invoice = null;
+  if (type === 'credit') {
+    try { invoice = await createInvoiceForTopup(r.txn); } catch (e) { console.error('[invoice] create failed:', e.message); }
+  }
+  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn), invoice: invoice && { _id: invoice._id, number: invoice.number } });
 });
 
 // PUT /api/users/:id/pricing { PAN: number|null, AADHAAR: number|null } — custom ₹ per check; null = default

@@ -15,6 +15,7 @@ const I = {
   key: <svg viewBox="0 0 24 24"><path d="M12.6 10A6 6 0 1 0 7 18a6 6 0 0 0 5.6-4H17v4h4v-4h2v-4H12.6zM7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>,
   book: <svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM9 4h2v5l-1-.8L9 9V4zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16z"/></svg>,
   wallet: <svg viewBox="0 0 24 24"><path d="M21 7h-1V5a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM5 5h13v2H5a1 1 0 0 1 0-2zm15 14H5a1 1 0 0 1-1-1V8.8c.3.1.6.2 1 .2h15v3h-4a2 2 0 0 0 0 4h4v3zm0-5h-4v-0h4v0z"/></svg>,
+  invoice: <svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2 3 2V5a2 2 0 0 0-2-2zm-3 12H8v-2h8v2zm0-4H8V9h8v2z"/></svg>,
   out: <svg viewBox="0 0 24 24"><path d="M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4V5z"/></svg>,
 };
 
@@ -25,6 +26,7 @@ const CLIENT_NAV = [
     { to: '/aadhaar', label: 'Aadhaar (DigiLocker)', icon: I.aadhaar, end: true },
     { to: '/history', label: 'History', icon: I.history },
     { to: '/wallet', label: 'Wallet', icon: I.wallet },
+    { to: '/invoices', label: 'Invoices', icon: I.invoice },
   ] },
   { label: 'Developers', links: [
     { to: '/keys', label: 'API Keys', icon: I.key },
@@ -34,6 +36,7 @@ const CLIENT_NAV = [
 const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/users', label: 'Client accounts', icon: I.users },
   { to: '/admin-keys', label: 'API keys', icon: I.key },
+  { to: '/admin-invoices', label: 'Invoices', icon: I.invoice },
 ] }];
 
 export default function Layout() {

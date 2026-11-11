@@ -149,7 +149,7 @@ function WalletModal({ user, onClose, onChanged }) {
     setBusy(true); setError(''); setMsg('');
     try {
       const r = await api(`/users/${user._id}/wallet`, { type, amount: n, note });
-      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.`);
+      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.${r.invoice ? ` Invoice ${r.invoice.number} created.` : ''}`);
       setAmount(''); setNote('');
       load(); onChanged();
     } catch (err) { setError(friendly(err)); }

@@ -10,6 +10,8 @@ const userSchema = new mongoose.Schema(
     // Custom price per check for this client, in paise. null = use the default from server/.env
     pricePanPaise: { type: Number, default: null, min: 0 },
     priceAadhaarPaise: { type: Number, default: null, min: 0 },
+    // Billing details printed on invoices (filled by the client or the super admin)
+    billing: { name: String, address: String, gstin: String, state: String, stateCode: String, email: String, phone: String },
     createdBy: String,
     lastLoginAt: Date,
   },

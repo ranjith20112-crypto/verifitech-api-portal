@@ -15,6 +15,8 @@ import ApiKeys from './pages/ApiKeys.jsx';
 import Docs from './pages/Docs.jsx';
 import Wallet from './pages/Wallet.jsx';
 import AdminKeys from './pages/AdminKeys.jsx';
+import Invoices from './pages/Invoices.jsx';
+import AdminInvoices from './pages/AdminInvoices.jsx';
 import './styles.css';
 
 function Protected({ children }) {
@@ -36,6 +38,7 @@ function AppRoutes() {
           <>
             <Route path="/users" element={<Users />} />
             <Route path="/admin-keys" element={<AdminKeys />} />
+            <Route path="/admin-invoices" element={<AdminInvoices />} />
             <Route path="*" element={<Navigate to="/users" replace />} />
           </>
         ) : (
@@ -47,6 +50,7 @@ function AppRoutes() {
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />
             <Route path="/wallet" element={<Wallet />} />
+            <Route path="/invoices" element={<Invoices />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>
         )}
