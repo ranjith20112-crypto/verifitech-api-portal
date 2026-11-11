@@ -173,19 +173,21 @@ function WalletModal({ user, onClose, onChanged }) {
         <h3>Add or deduct funds</h3>
         <form onSubmit={submit} className="wm-form">
           <div className="segmented" role="radiogroup" aria-label="Type">
-            <button type="button" role="radio" aria-checked={type === 'credit'} className={type === 'credit' ? 'on live' : ''} onClick={() => setType('credit')}>Add funds</button>
-            <button type="button" role="radio" aria-checked={type === 'debit'} className={type === 'debit' ? 'on debit' : ''} onClick={() => setType('debit')}>Deduct</button>
+            <button type="button" role="radio" aria-checked={type === 'credit'} className={type === 'credit' ? 'on live' : ''} onClick={() => setType('credit')}>＋ Add</button>
+            <button type="button" role="radio" aria-checked={type === 'debit'} className={type === 'debit' ? 'on debit' : ''} onClick={() => setType('debit')}>− Deduct</button>
           </div>
           <div className="amount-input">
             <span>₹</span>
             <input aria-label="Amount in rupees" inputMode="decimal" placeholder="500" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))} />
           </div>
           <input aria-label="Note" placeholder="Note (optional), e.g. UPI ref 12345" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
-          <button disabled={!valid || busy}>{busy ? 'Saving…' : type === 'credit' ? 'Add funds' : 'Deduct'}</button>
+          <button type="submit" disabled={!valid || busy}>{busy ? 'Saving…' : `${type === 'credit' ? 'Add' : 'Deduct'} ${valid ? inr(n) : 'funds'}`}</button>
         </form>
         <div className="quick-amts">
-          {[100, 500, 1000, 5000].map((v) => <button type="button" key={v} className="secondary sm" onClick={() => { setType('credit'); setAmount(String(v)); }}>+{inr(v).replace('.00', '')}</button>)}
+          <span className="muted small">Quick amount:</span>
+          {[100, 500, 1000, 5000].map((v) => <button type="button" key={v} className="secondary sm" onClick={() => setAmount(String(v))}>{inr(v).replace('.00', '')}</button>)}
         </div>
+        <p className="muted small" style={{ margin: '6px 0 0' }}>Enter an amount, then click the green <strong>{type === 'credit' ? 'Add' : 'Deduct'}</strong> button to save.</p>
         {error && <Alert>{error}</Alert>}
         {msg && <Alert kind="ok">{msg}</Alert>}
         <h3>History</h3>

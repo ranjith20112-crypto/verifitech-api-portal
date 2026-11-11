@@ -48,8 +48,17 @@ export function useWallet(enabled = true) {
   useEffect(() => {
     if (!enabled) return undefined;
     load();
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const timer = setInterval(onVisible, 30000);
     window.addEventListener('wallet:changed', load);
-    return () => window.removeEventListener('wallet:changed', load);
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('wallet:changed', load);
+      window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [enabled, load]);
   return wallet;
 }
