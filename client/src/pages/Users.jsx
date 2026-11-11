@@ -23,15 +23,15 @@ function CreateUser({ onCreated }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const ok = /^[a-zA-Z0-9._-]{3,30}$/.test(f.username) && f.password.length >= 6;
+  const ok = f.name.trim().length >= 2 && /^[a-zA-Z0-9._-]{3,30}$/.test(f.username) && f.password.length >= 6;
 
   async function submit(e) {
     e.preventDefault();
     if (!ok || busy) return;
     setBusy(true); setError(''); setDone(null);
     try {
-      const u = await api('/users', f);
-      setDone({ username: u.username, password: f.password });
+      const u = await api('/users', { ...f, name: f.name.trim() });
+      setDone({ name: u.name, username: u.username, password: f.password });
       setF(empty);
       onCreated();
     } catch (err) { setError(friendly(err)); }
@@ -41,19 +41,19 @@ function CreateUser({ onCreated }) {
   return (
     <section className="card">
       <h2>Create client account</h2>
-      <p className="muted small">Set a username and password for your client. They sign in with these to run PAN and Aadhaar checks.</p>
+      <p className="muted small">Enter the client's name and choose a username and password for them. All fields are required.</p>
       <form onSubmit={submit}>
         <div className="grid3">
-          <div><label htmlFor="cn">Full name</label><input id="cn" value={f.name} onChange={set('name')} placeholder="Optional" /></div>
-          <div><label htmlFor="cu">Username</label><input id="cu" value={f.username} autoComplete="off" onChange={set('username')} placeholder="e.g. ravi" /></div>
-          <div><label htmlFor="cp">Password</label><input id="cp" type="text" value={f.password} autoComplete="new-password" onChange={set('password')} placeholder="At least 6 characters" /></div>
+          <div><label htmlFor="cn">Client name <span className="req">*</span></label><input id="cn" required maxLength={60} value={f.name} onChange={set('name')} placeholder="e.g. Acme Finance Pvt Ltd" /></div>
+          <div><label htmlFor="cu">Username <span className="req">*</span></label><input id="cu" value={f.username} autoComplete="off" onChange={set('username')} placeholder="e.g. ravi" /></div>
+          <div><label htmlFor="cp">Password <span className="req">*</span></label><input id="cp" type="text" value={f.password} autoComplete="new-password" onChange={set('password')} placeholder="At least 6 characters" /></div>
         </div>
         {f.username && !/^[a-zA-Z0-9._-]{3,30}$/.test(f.username) && <div className="hint err">Username: 3–30 letters, numbers, . _ -</div>}
         <div className="form-actions"><button disabled={!ok || busy}>{busy ? 'Creating…' : 'Create account'}</button></div>
       </form>
       {error && <Alert>{error}</Alert>}
       {done && (() => {
-        const details = `Login: ${window.location.origin}/login\nUsername: ${done.username}\nPassword: ${done.password}`;
+        const details = `Client: ${done.name}\nLogin: ${window.location.origin}/login\nUsername: ${done.username}\nPassword: ${done.password}`;
         return (
           <div className="alert ok">
             <strong>Client account created.</strong> Send these login details to your client:

@@ -31,6 +31,7 @@ router.post('/', async (req, res) => {
   const username = String(req.body?.username || '').trim().toLowerCase();
   const { password } = req.body || {};
   const name = String(req.body?.name || '').trim().slice(0, 60);
+  if (name.length < 2) return fail(res, 'MISSING_NAME', 'Client name is required');
   if (!USER_RE.test(username)) return fail(res, 'BAD_USERNAME', 'Username: 3–30 characters, letters, numbers, . _ - only');
   if (username === String(process.env.ADMIN_USER || '').toLowerCase()) return fail(res, 'TAKEN', 'That username is reserved');
   const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
