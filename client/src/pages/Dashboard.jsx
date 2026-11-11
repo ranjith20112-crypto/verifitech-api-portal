@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, friendly, fmtDate, inr } from '../api.js';
 import { useWallet } from '../hooks.js';
+import { typeLabel } from './History.jsx';
 import { Alert, StatusPill } from '../components/ui.jsx';
 
 function Stat({ label, value, tone }) {
@@ -59,7 +60,7 @@ export default function Dashboard() {
               <ul className="activity">
                 {s.recent.map((v) => (
                   <li key={v._id}>
-                    <span className="type">{v.type}</span>
+                    <span className="type">{typeLabel(v)}</span>
                     <span className="who">{v.result?.name || v.reference || v.contact || '—'}</span>
                     <StatusPill status={v.status} />
                     <span className="muted small">{fmtDate(v.createdAt)}</span>

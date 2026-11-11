@@ -63,6 +63,37 @@ export function AadhaarVerified({ s }) {
   );
 }
 
+/** Full Aadhaar details (Aadhaar DigiLocker module). */
+export function AadhaarResult({ d, nameMatch }) {
+  const photo = d.photo_base64
+    ? (d.photo_base64.startsWith('data:') ? d.photo_base64 : `data:image/jpeg;base64,${d.photo_base64}`)
+    : null;
+  const addr = d.address && typeof d.address === 'object' ? Object.values(d.address).filter(Boolean).join(', ') : d.address;
+  const nm = nameMatch && NAME_MATCH[nameMatch];
+  return (
+    <div className="result ok">
+      <div className="badge">✔ Aadhaar verified {nm && <span className={`pill ${nm.tone}`} style={{ marginLeft: 8 }}>{nm.label}</span>}</div>
+      <div className="profile">
+        {photo && <img alt="Photo from Aadhaar" src={photo} />}
+        <dl>
+          <Field label="Name">{d.name}</Field>
+          <Field label="Aadhaar">{d.masked_aadhaar}</Field>
+          <Field label="Date of birth">{d.dob}</Field>
+          <Field label="Gender">{d.gender}</Field>
+          {d.care_of && <Field label="Care of">{d.care_of}</Field>}
+          <Field label="Address">{addr}</Field>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+/** Picks the card for a verified result: full details, or status only. r = response from /aadhaar/fetch */
+export function AadhaarOutcome({ r }) {
+  if (r?.view !== 'status' && r?.data) return <AadhaarResult d={r.data} nameMatch={r.summary?.name_match} />;
+  return <AadhaarVerified s={r?.summary} />;
+}
+
 export function AadhaarNotVerified({ reason }) {
   return (
     <div className="aadhaar-card bad">

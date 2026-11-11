@@ -4,6 +4,8 @@ import { Alert, Field, PanResult, StatusPill } from '../components/ui.jsx';
 import { StatusTracker } from './AadhaarPage.jsx';
 import { useAuth } from '../auth.jsx';
 
+export const typeLabel = (v) => (v.type === 'AADHAAR' && v.view === 'status' ? 'AADHAAR STATUS' : v.type);
+
 function Detail({ id, onClose, onChanged }) {
   const [v, setV] = useState(null);
   const [error, setError] = useState('');
@@ -23,7 +25,7 @@ function Detail({ id, onClose, onChanged }) {
         {v && (
           <>
             <dl>
-              <Field label="Type">{v.type}</Field>
+              <Field label="Type">{typeLabel(v)}</Field>
               <Field label="Status"><StatusPill status={v.status} /></Field>
               <Field label="Created">{fmtDate(v.createdAt)}</Field>
               {v.createdBy && <Field label="Run by">{v.createdBy}</Field>}
@@ -34,12 +36,12 @@ function Detail({ id, onClose, onChanged }) {
               {v.error?.code && <Field label="Error">{v.error.code}: {v.error.message}</Field>}
             </dl>
             {v.type === 'PAN' && v.result && <PanResult r={v.result} />}
-            {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} />}
+            {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} view={v.view} />}
             {v.type === 'AADHAAR' && v.status === 'PENDING' && (
               <>
                 <h3>Live status</h3>
                 {v.kycUrl && <p className="muted small">Customer link: <a href={v.kycUrl} target="_blank" rel="noreferrer">{v.kycUrl}</a></p>}
-                <StatusTracker txn={v.transactionId} key={v._id} />
+                <StatusTracker txn={v.transactionId} view={v.view} key={v._id} />
                 <button className="secondary sm" onClick={onChanged}>Refresh list</button>
               </>
             )}
@@ -97,7 +99,7 @@ export default function History() {
                     <tr key={v._id} className="clickable" tabIndex={0} onClick={() => setOpenId(v._id)}
                       onKeyDown={(e) => e.key === 'Enter' && setOpenId(v._id)}>
                       <td>{fmtDate(v.createdAt)}</td>
-                      <td>{v.type}{v.source === 'api' && <span className="src-tag" title="Made through the developer API">API</span>}</td>
+                      <td>{typeLabel(v)}{v.source === 'api' && <span className="src-tag" title="Made through the developer API">API</span>}</td>
                       <td className="mono">{v.reference || v.contact || '—'}</td>
                       <td>{v.result?.name || '—'}</td>
                       {isSuper && <td>{v.createdBy || '—'}</td>}

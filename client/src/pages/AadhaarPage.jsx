@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { api, friendly, inr, notifyWallet } from '../api.js';
 import { useAadhaarStatus, useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
-import { AadhaarVerified, AadhaarNotVerified, Alert, CopyButton, Spinner } from '../components/ui.jsx';
+import { AadhaarOutcome, AadhaarNotVerified, Alert, CopyButton, Spinner } from '../components/ui.jsx';
 
-export function StatusTracker({ txn }) {
-  const { state, data, error, polling, restart } = useAadhaarStatus(txn);
+export function StatusTracker({ txn, view }) {
+  const { state, data, error, polling, restart } = useAadhaarStatus(txn, { view });
   return (
     <div className="tracker">
       {state === 'PENDING' && <p className="muted"><Spinner /> Waiting for the customer to finish on DigiLocker…</p>}
@@ -16,12 +16,14 @@ export function StatusTracker({ txn }) {
         </div>
       )}
       {state === 'FAILED' && <AadhaarNotVerified reason={error} />}
-      {state === 'VERIFIED' && <AadhaarVerified s={data} />}
+      {state === 'VERIFIED' && <AadhaarOutcome r={data} />}
     </div>
   );
 }
 
-export default function AadhaarPage() {
+export default function AadhaarPage({ statusOnly = false }) {
+  const view = statusOnly ? 'status' : 'full';
+  const title = statusOnly ? 'Aadhaar Verify Status' : 'Aadhaar Verification';
   const empty = { firstName: '', lastName: '', mobile: '', emailId: '' };
   const [form, setForm] = useState(empty);
   const [loading, setLoading] = useState(false);
@@ -43,8 +45,8 @@ export default function AadhaarPage() {
     setLoading(true); setError('');
     const body = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
     try {
-      const data = await api('/aadhaar/init', testMode ? { ...body, test: true } : body);
-      try { sessionStorage.setItem('kyc_txn', data.transaction_id); } catch { /* ignore */ }
+      const data = await api('/aadhaar/init', { ...body, view, ...(testMode && { test: true }) });
+      try { sessionStorage.setItem('kyc_txn', data.transaction_id); sessionStorage.setItem('kyc_view', view); } catch { /* ignore */ }
       setLink(data);
     } catch (err) { setError(friendly(err)); }
     finally { setLoading(false); notifyWallet(); }
@@ -54,7 +56,7 @@ export default function AadhaarPage() {
     const share = link.short_url || link.kyc_url;
     return (
       <>
-        <div className="page-head"><h1>Aadhaar Verification</h1></div>
+        <div className="page-head"><h1>{title}</h1></div>
         <section className="card narrow">
           <h2>Link created</h2>
           <p className="muted">Send this link to the customer, or open it on this device. They verify with their Aadhaar number and OTP on DigiLocker. Your app never sees either.</p>
@@ -71,7 +73,7 @@ export default function AadhaarPage() {
           {link.billing && <p className="receipt">{inr(link.billing.charged)} charged · Wallet balance {inr(link.billing.balance)}</p>}
           <hr />
           <h3>Status</h3>
-          <StatusTracker txn={link.transaction_id} />
+          <StatusTracker txn={link.transaction_id} view={view} />
         </section>
       </>
     );
@@ -79,8 +81,11 @@ export default function AadhaarPage() {
 
   return (
     <>
-      <div className="page-head"><h1>Aadhaar Verification</h1></div>
+      <div className="page-head"><h1>{title}</h1></div>
       <section className="card narrow">
+        {statusOnly
+          ? <p className="muted">Checks whether the customer's Aadhaar card is <strong>verified or not</strong>. You only see the result, the masked Aadhaar number and whether the name matches; no address, date of birth or photo.</p>
+          : <p className="muted">Gets the customer's verified Aadhaar details (name, date of birth, gender, address, photo) through DigiLocker.</p>}
         <p className="muted">Creates a DigiLocker consent link for the customer. Fields marked <span className="req">*</span> are required. Enter a mobile number or an email.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · simulated DigiLocker</span><span>Mobile ending <code>0000</code> = declined, <code>1111</code> = pending</span></div>}
         {!testMode && wallet && (

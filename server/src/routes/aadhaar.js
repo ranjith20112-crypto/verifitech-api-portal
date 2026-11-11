@@ -10,8 +10,10 @@ const router = Router();
 router.post('/init', async (req, res) => {
   const { error, input } = validateAadhaarInit({ ...req.body, redirectionUrl: undefined });
   if (error) return res.status(error.status).json(error.body);
-  if (req.body?.test === true) return res.json({ mode: 'test', ...sandboxInit(input, { portal: true }) });
-  const r = await initAadhaar(input, { createdBy: req.user, source: 'portal' });
+  const view = req.body?.view === 'status' ? 'status' : 'full';
+  if (req.body?.test === true) return res.json({ mode: 'test', view, ...sandboxInit(input, { portal: true }) });
+  const r = await initAadhaar(input, { createdBy: req.user, source: 'portal', view });
+  if (r.status === 200) r.body.view = view;
   res.status(r.status).json(r.body);
 });
 
@@ -30,7 +32,10 @@ router.post('/fetch', optionalAuth, async (req, res) => {
   if (test) {
     const r = sandboxFetch(test);
     if (r.state !== 'VERIFIED') return res.json({ ...r, mode: 'test' });
-    return res.json(req.user ? { state: 'VERIFIED', mode: 'test', summary: aadhaarSummary(r.data, null) } : { state: 'VERIFIED', mode: 'test' });
+    if (!req.user) return res.json({ state: 'VERIFIED', mode: 'test' });
+    return res.json(req.body?.view === 'status'
+      ? { state: 'VERIFIED', mode: 'test', view: 'status', summary: aadhaarSummary(r.data, null) }
+      : { state: 'VERIFIED', mode: 'test', view: 'full', data: r.data });
   }
 
   let record = null;
@@ -46,8 +51,14 @@ router.post('/fetch', optionalAuth, async (req, res) => {
   const canSee = req.role === 'superadmin' || (req.user && record.createdBy === req.user);
   const r = await fetchAadhaar(record);
   // The portal only ever gets verified / not verified, the masked number and a name match: never the full Aadhaar
-  if (r.state === 'VERIFIED') return res.json(canSee ? { state: 'VERIFIED', summary: aadhaarSummary(r.data, record.inputName) } : { state: 'VERIFIED' });
-  res.json({ state: r.state, error: r.error, retryAfter: r.retryAfter });
+  if (r.state === 'VERIFIED') {
+    if (!canSee) return res.json({ state: 'VERIFIED' });
+    // "Aadhaar Verify Status" module: never send the full Aadhaar, only the result
+    return res.json(record.view === 'status'
+      ? { state: 'VERIFIED', view: 'status', summary: aadhaarSummary(r.data, record.inputName) }
+      : { state: 'VERIFIED', view: 'full', data: r.data, summary: aadhaarSummary(r.data, record.inputName) });
+  }
+  res.json({ state: r.state, view: record.view, error: r.error, retryAfter: r.retryAfter });
 });
 
 export default router;
