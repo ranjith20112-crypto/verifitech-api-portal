@@ -105,7 +105,8 @@ export async function initAadhaar(input, meta) {
   return {
     status: 200,
     body: {
-      id: String(record._id), transaction_id: data.transaction_id, kyc_url: data.kyc_url, short_url: data.short_url,
+      // apisathi's init 'verified' = the DigiLocker link was issued (NOT that the Aadhaar is verified)
+      id: String(record._id), verified: data.verified === true, transaction_id: data.transaction_id, kyc_url: data.kyc_url, short_url: data.short_url,
       billing: billing(charge.pricePaise, charge.balancePaise),
     },
   };

@@ -38,7 +38,7 @@ export function sandboxInit(input, { portal = false } = {}) {
   const contact = input.mobile || input.emailId.split('@')[0];
   const outcome = contact.endsWith('0000') ? '1' : contact.endsWith('1111') ? '0' : '2';
   const txn = '999' + String(randomInt(1e8, 1e9)) + String(randomInt(1e4, 1e5)) + outcome; // 18 digits
-  return { transaction_id: txn, kyc_url: `${apiBase()}/v1/sandbox/digilocker/${txn}${portal ? '?return=portal' : ''}`, short_url: null };
+  return { verified: true, transaction_id: txn, kyc_url: `${apiBase()}/v1/sandbox/digilocker/${txn}${portal ? '?return=portal' : ''}`, short_url: null };
 }
 
 /** Returns { state: 'PENDING'|'VERIFIED'|'FAILED', data?, error? } */
