@@ -59,6 +59,22 @@ export default function AadhaarPage({ statusOnly = false }) {
         <div className="page-head"><h1>{title}</h1></div>
         <section className="card narrow">
           <h2>Link created</h2>
+          <div className="step-status">
+            <div className="ss-row done">
+              <span className="ss-dot" aria-hidden>✔</span>
+              <div>
+                <div className="ss-title">Step 1 · DigiLocker link issued <code>verified: {String(link.verified !== false)}</code></div>
+                <div className="ss-sub">apisathi created the link. This is not the Aadhaar result yet.</div>
+              </div>
+            </div>
+            <div className="ss-row next">
+              <span className="ss-dot" aria-hidden>2</span>
+              <div>
+                <div className="ss-title">Step 2 · Candidate enters Aadhaar + OTP on DigiLocker and taps Allow</div>
+                <div className="ss-sub">The Aadhaar result appears under <strong>Status</strong> below as soon as they finish.</div>
+              </div>
+            </div>
+          </div>
           <p className="muted">Send this link to the customer, or open it on this device. They verify with their Aadhaar number and OTP on DigiLocker. Your app never sees either.</p>
           <div className="linkbox">
             <code>{share}</code>
@@ -68,11 +84,11 @@ export default function AadhaarPage({ statusOnly = false }) {
             <a className="btn" href={link.kyc_url || share}>Open DigiLocker here</a>
             <button className="secondary" onClick={() => { setLink(null); setForm(empty); }}>Start another</button>
           </div>
-          <p className="muted small">Transaction ID: <span className="mono">{link.transaction_id}</span></p>
+          <p className="muted small">Transaction ID: <span className="mono">{link.transaction_id}</span>{link.short_url && <> · Short link: <span className="mono">{link.short_url}</span></>}</p>
           {link.mode === 'test' && <TestNote what="The link opens a simulated DigiLocker page." />}
           {link.billing && <p className="receipt">{inr(link.billing.charged)} charged · Wallet balance {inr(link.billing.balance)}</p>}
           <hr />
-          <h3>Status</h3>
+          <h3>Status · Aadhaar result</h3>
           <StatusTracker txn={link.transaction_id} view={view} />
         </section>
       </>

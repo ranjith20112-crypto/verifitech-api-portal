@@ -376,3 +376,15 @@ table.compact .link-plain { font-size: 13px; }
 .aadhaar-card.bad .ac-title { color: var(--err); }
 .ac-sub { font-size: 14px; color: var(--text-2); margin-top: 2px; }
 .ac-meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+
+/* ---------- Aadhaar link steps ---------- */
+.step-status { display: grid; gap: 10px; margin: 12px 0 4px; }
+.ss-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.ss-row.done { background: var(--ok-bg); border-color: #bfe6d2; }
+.ss-row.next { background: var(--surface-2); }
+.ss-dot { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+.ss-row.done .ss-dot { background: var(--ok); color: #fff; }
+.ss-row.next .ss-dot { background: var(--border-strong); color: var(--text); }
+.ss-title { font-weight: 600; font-size: 14px; }
+.ss-title code { font-size: 12px; background: rgba(255,255,255,.7); border: 1px solid #bfe6d2; padding: 1px 6px; border-radius: 5px; margin-left: 6px; color: var(--ok); }
+.ss-sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
