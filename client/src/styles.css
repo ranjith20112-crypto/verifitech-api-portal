@@ -359,4 +359,7 @@ th code { text-transform: none; letter-spacing: 0; }
 .postman-dl { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
 .link-plain { background: none !important; border: 0; box-shadow: none; padding: 0; height: auto; color: var(--primary); font-weight: 600; font-size: 14px; }
 .link-plain:hover { text-decoration: underline; background: none !important; }
-.client-actions { flex-wrap: wrap; max-width: 230px; margin-left: auto; }
+.client-actions { display: grid; grid-template-columns: auto auto; gap: 6px; justify-content: end; }
+.client-actions button { width: 100%; }
+table.compact th, table.compact td { padding-left: 9px; padding-right: 9px; }
+table.compact .link-plain { font-size: 13px; }

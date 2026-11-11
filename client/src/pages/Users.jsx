@@ -230,11 +230,12 @@ export default function Users() {
         {users?.length > 0 && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Client</th><th>Status</th><th className="num">Wallet</th><th>Price / check</th><th>API keys</th><th>Checks</th><th></th></tr></thead>
+              <thead><tr><th>Client name</th><th>Username</th><th>Status</th><th className="num">Wallet</th><th>Price / check</th><th>API keys</th><th>Checks</th><th></th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u._id}>
-                    <td><div className="strong">{u.username}</div>{u.name && <div className="small muted">{u.name}</div>}<div className="small muted nowrap">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
+                    <td><div className="strong">{u.name || '—'}</div><div className="small muted">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
+                    <td className="mono small nowrap">{u.username}</td>
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
                     <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}{(u.customPrice?.PAN != null || u.customPrice?.AADHAAR != null) && <span className="src-tag">CUSTOM</span>}</td>
