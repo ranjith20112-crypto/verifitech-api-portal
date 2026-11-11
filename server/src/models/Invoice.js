@@ -26,6 +26,7 @@ const invoiceSchema = new mongoose.Schema(
     igstPaise: Number,
     totalPaise: Number,
     note: String,
+    emailLog: [{ to: String, cc: String, at: Date, by: String }], // every time the invoice was emailed
   },
   { timestamps: true }
 );

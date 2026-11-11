@@ -2,7 +2,8 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { Invoice, InvoiceSettings } from '../models/Invoice.js';
 import User from '../models/User.js';
-import { renderInvoicePdf, invoiceJSON, backfillInvoices, getSettings } from '../services/invoice.js';
+import { renderInvoicePdf, invoiceJSON, backfillInvoices, getSettings, invoicePdfBuffer } from '../services/invoice.js';
+import { sendMail, mailConfigured, mailFrom } from '../services/mail.js';
 import { requireSuperAdmin } from '../auth.js';
 
 const router = Router(); // mounted behind requireAuth
@@ -75,6 +76,56 @@ router.put('/settings/seller', requireSuperAdmin, async (req, res) => {
   }, { new: true, upsert: true });
   res.json(doc);
 });
+// Email status (is SMTP set up?) for the admin screen
+router.get('/settings/mail', requireSuperAdmin, (_req, res) => res.json({ configured: mailConfigured(), from: mailFrom() }));
+
+// POST /api/invoices/:id/email { to, cc?, message? } — sends the PDF as an attachment
+const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+const emailList = (v) => String(v || '').split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean);
+router.post('/:id/email', requireSuperAdmin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');
+  const inv = await Invoice.findById(req.params.id);
+  if (!inv) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');
+  const to = emailList(req.body?.to);
+  const cc = emailList(req.body?.cc);
+  if (!to.length) return fail(res, 400, 'MISSING_EMAIL', 'Enter at least one email address');
+  const bad = [...to, ...cc].find((e) => !EMAIL_RE.test(e));
+  if (bad) return fail(res, 400, 'BAD_EMAIL', `"${bad}" is not a valid email address`);
+  if (to.length + cc.length > 5) return fail(res, 400, 'TOO_MANY', 'Send to at most 5 addresses at a time');
+  if (!mailConfigured()) return fail(res, 400, 'MAIL_NOT_CONFIGURED', 'Email is not set up yet. Add the SMTP settings (SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM) on the server.');
+
+  const seller = inv.seller?.name || 'Verifitech';
+  const total = `₹${(inv.totalPaise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+  const date = new Date(inv.issuedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const note = String(req.body?.message || '').trim().slice(0, 1000);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lines = [
+    `Dear ${inv.buyer?.name || 'Customer'},`,
+    '',
+    note || `Please find attached invoice ${inv.number} dated ${date} for ${total}.`,
+    '',
+    `Invoice: ${inv.number}`, `Date: ${date}`, `Amount: ${total}`,
+    '',
+    'Thank you,', seller,
+  ];
+  try {
+    const pdf = await invoicePdfBuffer(inv.toObject());
+    await sendMail({
+      to: to.join(', '), cc: cc.length ? cc.join(', ') : undefined,
+      subject: `Invoice ${inv.number} from ${seller}`,
+      text: lines.join('\n'),
+      html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#102a2a">${lines.map((l) => (l ? esc(l) : '&nbsp;')).join('<br>')}</div>`,
+      attachments: [{ filename: `${inv.number.replace(/\//g, '-')}.pdf`, content: pdf, contentType: 'application/pdf' }],
+    });
+  } catch (e) {
+    console.error('[invoice email]', e.message);
+    return fail(res, 502, e.code === 'MAIL_NOT_CONFIGURED' ? 'MAIL_NOT_CONFIGURED' : 'MAIL_FAILED', e.code === 'MAIL_NOT_CONFIGURED' ? e.message : `The email could not be sent: ${e.message}`);
+  }
+  inv.emailLog.push({ to: to.join(', '), cc: cc.join(', ') || undefined, at: new Date(), by: req.user });
+  await inv.save();
+  res.json({ ok: true, invoice: invoiceJSON(inv.toObject()) });
+});
+
 router.post('/backfill', requireSuperAdmin, async (_req, res) => res.json({ created: await backfillInvoices() }));
 
 export default router;

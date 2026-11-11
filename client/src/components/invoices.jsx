@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { downloadFile, fmtDay, inr, friendly } from '../api.js';
+import { api, downloadFile, fmtDay, fmtDate, inr, friendly } from '../api.js';
 import { Alert } from './ui.jsx';
 
 export const INDIAN_STATES = [
@@ -44,7 +44,43 @@ export function PartyFields({ v, set, nameLabel = 'Name' }) {
   );
 }
 
-export function InvoiceTable({ items, showClient }) {
+function EmailInvoice({ inv, onClose, onSent }) {
+  const [to, setTo] = useState(inv.buyerEmail || '');
+  const [cc, setCc] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function send(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try { const r = await api(`/invoices/${inv._id}/email`, { to, cc, message }); onSent(r.invoice, to); }
+    catch (err) { setError(friendly(err)); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="em-title" onClick={(e) => e.stopPropagation()}>
+        <div className="card-head"><h2 id="em-title">Email invoice {inv.number}</h2><button className="ghost" aria-label="Close" onClick={onClose}>✕</button></div>
+        <p className="muted small">{inv.buyerName} · {inr(inv.total)} · the PDF is attached automatically.</p>
+        <form onSubmit={send}>
+          <label htmlFor="em-to">To</label>
+          <input id="em-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@example.com (separate several with commas)" autoFocus />
+          {!inv.buyerEmail && <div className="hint muted">This client has no billing email saved. Type one, or ask them to add it under Invoices → Billing details.</div>}
+          <label htmlFor="em-cc">CC <span className="muted small">(optional)</span></label>
+          <input id="em-cc" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="accounts@yourcompany.com" />
+          <label htmlFor="em-msg">Message <span className="muted small">(optional)</span></label>
+          <textarea id="em-msg" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)}
+            placeholder={`Please find attached invoice ${inv.number} for ${inr(inv.total)}.`} />
+          <div className="form-actions"><button disabled={busy || !to.trim()}>{busy ? 'Sending…' : '✉ Send email'}</button><button type="button" className="secondary" onClick={onClose}>Cancel</button></div>
+        </form>
+        {error && <Alert>{error}</Alert>}
+      </div>
+    </div>
+  );
+}
+
+export function InvoiceTable({ items, showClient, canEmail, onChanged }) {
+  const [emailing, setEmailing] = useState(null);
+  const [sentMsg, setSentMsg] = useState('');
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
   async function dl(inv) {
@@ -53,10 +89,12 @@ export function InvoiceTable({ items, showClient }) {
     catch (e) { setError(friendly(e)); }
     finally { setBusy(null); }
   }
+  const sent = (inv, to) => { setEmailing(null); setSentMsg(`Invoice ${inv.number} emailed to ${to}.`); onChanged?.(); };
   if (!items.length) return <p className="muted">No invoices yet. An invoice is created automatically each time funds are added to a wallet.</p>;
   return (
     <>
       {error && <Alert>{error}</Alert>}
+      {sentMsg && <Alert kind="ok">{sentMsg}</Alert>}
       <div className="table-wrap">
         <table>
           <thead><tr><th>Invoice no.</th><th>Date</th>{showClient && <th>Client</th>}<th className="num">Taxable</th><th className="num">GST</th><th className="num">Total</th><th></th></tr></thead>
@@ -69,12 +107,17 @@ export function InvoiceTable({ items, showClient }) {
                 <td className="num nowrap">{inr(i.taxable)}</td>
                 <td className="num nowrap"><div>{inr(i.gst)}</div><div className="small muted">{i.gstType}</div></td>
                 <td className="num nowrap strong">{inr(i.total)}</td>
-                <td className="row-actions"><button className="secondary sm" disabled={busy === i._id} onClick={() => dl(i)}>{busy === i._id ? 'Preparing…' : '⬇ PDF'}</button></td>
+                <td className="row-actions">
+                  <button className="secondary sm" disabled={busy === i._id} onClick={() => dl(i)}>{busy === i._id ? 'Preparing…' : '⬇ PDF'}</button>
+                  {canEmail && <button className="secondary sm" onClick={() => { setSentMsg(''); setEmailing(i); }}
+                    title={i.lastEmail ? `Last sent to ${i.lastEmail.to} on ${fmtDate(i.lastEmail.at)}` : 'Not emailed yet'}>✉ Email{i.emailCount ? ' ✓' : ''}</button>}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {emailing && <EmailInvoice inv={emailing} onClose={() => setEmailing(null)} onSent={sent} />}
     </>
   );
 }

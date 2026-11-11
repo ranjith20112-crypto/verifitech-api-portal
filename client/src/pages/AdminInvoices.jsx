@@ -55,9 +55,11 @@ export default function AdminInvoices() {
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mail, setMail] = useState(null);
 
   const load = () => api(`/invoices${owner ? `?owner=${encodeURIComponent(owner)}` : ''}`).then(setItems).catch((e) => setError(friendly(e)));
   useEffect(() => { load(); }, [owner]);
+  useEffect(() => { api('/invoices/settings/mail').then(setMail).catch(() => {}); }, []);
   useEffect(() => { api('/users').then((u) => setClients(u.map((x) => ({ username: x.username, name: x.name })))).catch(() => {}); }, []);
 
   async function backfill() {
@@ -87,7 +89,11 @@ export default function AdminInvoices() {
         {error && <Alert>{error}</Alert>}
         {msg && <Alert kind="ok">{msg}</Alert>}
         {!items && !error && <p className="muted">Loading…</p>}
-        {items && <InvoiceTable items={items} showClient />}
+        {mail && !mail.configured && (
+          <Alert kind="warn">Emailing invoices isn't set up yet. Add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and <code>MAIL_FROM</code> to the server settings (server/.env locally, Environment on Render), then restart.</Alert>
+        )}
+        {mail?.configured && <p className="muted small">Invoices are emailed from <strong>{mail.from}</strong>. ✓ on the Email button means it was already sent.</p>}
+        {items && <InvoiceTable items={items} showClient canEmail onChanged={load} />}
       </section>
     </>
   );

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PassThrough } from 'node:stream';
 import PDFDocument from 'pdfkit';
 import SVGtoPDF from 'svg-to-pdfkit';
 import { Invoice, Counter, InvoiceSettings } from '../models/Invoice.js';
@@ -179,8 +180,23 @@ export function renderInvoicePdf(inv, out) {
   doc.end();
 }
 
+/** Renders the invoice PDF into a Buffer (for email attachments). */
+export function invoicePdfBuffer(inv) {
+  return new Promise((resolve, reject) => {
+    const out = new PassThrough();
+    const chunks = [];
+    out.on('data', (c) => chunks.push(c));
+    out.on('end', () => resolve(Buffer.concat(chunks)));
+    out.on('error', reject);
+    renderInvoicePdf(inv, out);
+  });
+}
+
 export const invoiceJSON = (i) => ({
   _id: i._id, number: i.number, owner: i.owner, issuedAt: i.issuedAt, buyerName: i.buyer?.name,
   taxable: i.taxablePaise / 100, gst: (i.cgstPaise + i.sgstPaise + i.igstPaise) / 100, total: i.totalPaise / 100,
   gstType: i.igstPaise ? 'IGST' : 'CGST+SGST', description: i.description,
+  buyerEmail: i.buyer?.email || null,
+  lastEmail: i.emailLog?.length ? i.emailLog[i.emailLog.length - 1] : null,
+  emailCount: i.emailLog?.length || 0,
 });
