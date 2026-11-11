@@ -23,7 +23,6 @@ const CLIENT_NAV = [
     { to: '/', label: 'Dashboard', icon: I.dash, end: true },
     { to: '/pan', label: 'PAN Verification', icon: I.pan },
     { to: '/aadhaar', label: 'Aadhaar (DigiLocker)', icon: I.aadhaar, end: true },
-    { to: '/aadhaar-status', label: 'Aadhaar Verify Status', icon: I.aadhaar },
     { to: '/history', label: 'History', icon: I.history },
     { to: '/wallet', label: 'Wallet', icon: I.wallet },
   ] },

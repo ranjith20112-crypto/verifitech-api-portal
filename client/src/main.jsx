@@ -43,7 +43,6 @@ function AppRoutes() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/pan" element={<PanPage />} />
             <Route path="/aadhaar" element={<AadhaarPage key="full" />} />
-            <Route path="/aadhaar-status" element={<AadhaarPage key="status" statusOnly />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />
