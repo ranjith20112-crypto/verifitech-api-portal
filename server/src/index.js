@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './env.js'; // must stay first: loads server/.env before other modules read process.env
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +37,7 @@ app.get('/api/health', (req, res) => res.json({
   mode: String(process.env.APISATHI_KEY || '').startsWith('live_') ? 'live' : 'test',
   apiBase: publicBase(req),
 }));
-app.use('/api/auth', limiter(10), authRouter);
+app.use('/api/auth', limiter(20), authRouter); // 2 requests per login (challenge + login) → 10 logins/min
 
 // Paid calls need login
 app.use('/api/pan', requireClient, limiter(30), panRoutes);

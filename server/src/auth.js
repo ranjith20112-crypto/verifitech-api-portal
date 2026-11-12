@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { timingSafeEqual, createHash } from 'node:crypto';
+import { timingSafeEqual, createHash, generateKeyPairSync, privateDecrypt, createDecipheriv, randomBytes, constants } from 'node:crypto';
 import User from './models/User.js';
 
 const secret = () => {
@@ -16,10 +16,63 @@ const sign = (username, role) => jwt.sign({ sub: username, role }, secret(), { e
 
 export const authRouter = Router();
 
+// ---- Encrypted login ----
+// The browser never sends the username/password as readable JSON. It asks for a
+// one-time challenge, encrypts { u, p, n } with a fresh AES-GCM key, wraps that key
+// with this server's RSA public key, and posts only ciphertext. Each challenge works
+// once and expires after 2 minutes, so a copied payload cannot be replayed.
+const { publicKey: LOGIN_PUB, privateKey: LOGIN_PRIV } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const LOGIN_PUB_B64 = LOGIN_PUB.export({ type: 'spki', format: 'der' }).toString('base64');
+const CHALLENGE_TTL = 2 * 60_000;
+const MAX_CHALLENGES = 5000;
+const challenges = new Map(); // nonce -> expiresAt
+
+function newChallenge() {
+  const now = Date.now();
+  if (challenges.size >= MAX_CHALLENGES) {
+    for (const [n, exp] of challenges) if (exp <= now) challenges.delete(n);
+    while (challenges.size >= MAX_CHALLENGES) challenges.delete(challenges.keys().next().value);
+  }
+  const nonce = randomBytes(16).toString('hex');
+  challenges.set(nonce, now + CHALLENGE_TTL);
+  return nonce;
+}
+
+function useChallenge(nonce) {
+  const exp = challenges.get(nonce);
+  if (!exp) return false;
+  challenges.delete(nonce);
+  return exp > Date.now();
+}
+
+/** Returns { username, password } or null if the payload is invalid, expired or reused. */
+function openLogin(body) {
+  try {
+    const { k, iv, c } = body || {};
+    if (typeof k !== 'string' || typeof iv !== 'string' || typeof c !== 'string') return null;
+    const aesKey = privateDecrypt({ key: LOGIN_PRIV, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(k, 'base64'));
+    const data = Buffer.from(c, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm', aesKey, Buffer.from(iv, 'base64'));
+    decipher.setAuthTag(data.subarray(data.length - 16));
+    const plain = Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]);
+    const { u, p, n } = JSON.parse(plain.toString('utf8'));
+    if (typeof n !== 'string' || !useChallenge(n)) return null;
+    return { username: String(u || '').trim().toLowerCase(), password: String(p || '') };
+  } catch {
+    return null;
+  }
+}
+
+authRouter.get('/challenge', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ key: LOGIN_PUB_B64, nonce: newChallenge() });
+});
+
 authRouter.post('/login', async (req, res) => {
-  const username = String(req.body?.username || '').trim().toLowerCase();
-  const password = String(req.body?.password || '');
   const bad = () => res.status(401).json({ error: { code: 'BAD_LOGIN', message: 'Wrong username or password' } });
+  const creds = openLogin(req.body);
+  if (!creds) return res.status(400).json({ error: { code: 'LOGIN_EXPIRED', message: 'Login session expired. Please try again.' } });
+  const { username, password } = creds;
   if (!username || !password) return bad();
 
   // Super admin comes from server/.env
