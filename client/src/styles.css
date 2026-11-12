@@ -352,10 +352,11 @@ th code { text-transform: none; letter-spacing: 0; }
 /* ---------- Per-client pricing ---------- */
 .pricing-box { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 6px; }
 .pricing-box p { margin: 6px 0 4px; }
-.pricing-form { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 10px; align-items: end; }
+.pricing-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto auto; gap: 10px; align-items: end; }
 .pricing-form label { margin-top: 6px; }
 .pricing-form button { margin: 0; }
-@media (max-width: 900px) { .pricing-form { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 900px) { .pricing-form { grid-template-columns: 1fr 1fr 1fr; } }
+@media (max-width: 600px) { .pricing-form { grid-template-columns: 1fr; } }
 .postman-dl { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
 .link-plain { background: none !important; border: 0; box-shadow: none; padding: 0; height: auto; color: var(--primary); font-weight: 600; font-size: 14px; }
 .link-plain:hover { text-decoration: underline; background: none !important; }
@@ -424,3 +425,10 @@ label.check input { width: auto; height: auto; }
 .wallet-grid { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
 .small-callout { font-size: 13px !important; margin: 10px 0 0 !important; }
 @media (max-width: 900px) { .wallet-grid { grid-template-columns: 1fr; } }
+
+/* Wallet top-up requests: admin menu badge + top bar notice */
+.nav-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--err); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.req-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--warn); background: var(--warn-bg); padding: 5px 12px 5px 9px; border-radius: 99px; white-space: nowrap; }
+.req-pill .ico svg { width: 16px; height: 16px; fill: currentColor; }
+.req-pill:hover { text-decoration: none; filter: brightness(.97); }
+@media (max-width: 800px) { .req-pill { padding: 4px 9px; font-size: 12px; } }

@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing & wallet'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -176,7 +176,7 @@ def wait_for_aadhaar(transaction_id):
         <dl className="kv">
           <dt>Base URL</dt><dd><code>{B}</code></dd>
           <dt>Format</dt><dd>JSON request and response bodies, UTF-8</dd>
-          <dt>Rate limit</dt><dd>60 requests per minute per key (HTTP 429 above that)</dd>
+          <dt>Rate limit</dt><dd>60 requests per minute per key (HTTP 429 above that). See <a href="#limits">Rate limits</a></dd>
         </dl>
 
         <h2 id="auth">Authentication</h2>
@@ -200,7 +200,7 @@ Content-Type: application/json`}</Code>
           </table>
         </div>
         <p className="muted small">The endpoints, request fields and response shapes are identical in both modes, so the only change when you go live is the key.</p>
-        <div className="callout">New accounts start in <strong>Test mode</strong>. Your administrator enables <strong>Live mode</strong> once your wallet has funds; until then, live keys can't be created or used.</div>
+        <div className="callout">New accounts start in <strong>Test mode</strong>. The account switches to <strong>Live mode</strong> automatically when funds are first added to your wallet; until then, live keys can't be created or used. The sandbox test PANs below are refused in live mode (HTTP 400 <code>TEST_DATA_ON_LIVE</code>, not charged).</div>
 
         <h2 id="billing">Billing &amp; wallet</h2>
         <p>Live calls are paid from your prepaid <Link to="/wallet">wallet</Link>, the same wallet the portal uses. Ask your administrator to top it up.</p>
@@ -384,6 +384,33 @@ Content-Type: application/json`}</Code>
         </table></div>
         <p className="muted small">Sandbox <code>transaction_id</code>s start with <code>999</code>. The sandbox <code>kyc_url</code> opens a simulated DigiLocker page; you can call fetch straight away.</p>
 
+        <h2 id="limits">Rate limits</h2>
+        <p>To keep the service fast for everyone, each API key can make a limited number of requests per minute.</p>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Limit</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td className="strong">Requests per key</td><td>60 per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch)</td></tr>
+            <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
+            <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
+            <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>
+            <tr><td className="strong">Request body size</td><td>Up to 50 KB</td></tr>
+            <tr><td className="strong">Daily / monthly cap</td><td>None. Live usage is limited only by your wallet balance</td></tr>
+          </tbody>
+        </table></div>
+        <p>Every response includes these headers so you can see where you stand:</p>
+        <Code lang="http">{`RateLimit-Limit: 60          # requests allowed per window
+RateLimit-Remaining: 42      # requests left in this window
+RateLimit-Reset: 37          # seconds until the window resets`}</Code>
+        <p>If you go over the limit, the call is refused with HTTP <code>429</code> and is <strong>not charged</strong>. The response has a <code>Retry-After</code> header with the number of seconds to wait:</p>
+        <Code lang="json">{`{ "error": { "code": "RATE_LIMITED", "message": "Too many requests: 60 per minute per key. Retry after the Retry-After header." } }`}</Code>
+        <h4>Tips</h4>
+        <ul>
+          <li>When you get a <code>429</code>, wait for <code>Retry-After</code> seconds, then retry. Don't retry immediately in a loop.</li>
+          <li>When polling <code>/v1/aadhaar/fetch</code>, wait a few seconds between calls (for example every 5 seconds) instead of calling continuously.</li>
+          <li>For bulk checks, queue them on your server and send at most one per second.</li>
+          <li>Need a higher limit? Contact Verifitech with your expected volume.</li>
+        </ul>
+
         <h2 id="errors">Errors</h2>
         <p>Errors use standard HTTP status codes and this body:</p>
         <Code lang="json">{`{ "error": { "code": "INVALID_PAN", "message": "pan must be 5 letters, 4 digits, 1 letter", "request_id": "…" } }`}</Code>
@@ -391,6 +418,7 @@ Content-Type: application/json`}</Code>
           <thead><tr><th>HTTP</th><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead>
           <tbody>
             <tr><td>400</td><td><code>INVALID_PAN</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
+            <tr><td>400</td><td><code>TEST_DATA_ON_LIVE</code></td><td>A sandbox test PAN was sent with a live key</td><td>Use a real PAN, or switch to a test key. Not charged.</td></tr>
             <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, mistyped, or created on a different site</td><td>Copy the whole key; call the same site where it was created</td></tr>
             <tr><td>401</td><td><code>API_KEY_REVOKED</code></td><td>The key was revoked (or its account deleted)</td><td>Create a new key on the API Keys page</td></tr>
             <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Wallet balance is below the price of the call</td><td>Ask your administrator to top up. Not charged.</td></tr>
@@ -398,7 +426,7 @@ Content-Type: application/json`}</Code>
             <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>
             <tr><td>404</td><td><code>NOT_FOUND</code></td><td>Unknown transaction or endpoint</td><td>Check the id/path</td></tr>
             <tr><td>422</td><td><code>INVALID_INPUT</code></td><td>The source rejected the value</td><td>Check the details. Not billed.</td></tr>
-            <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>Over 60 requests/minute</td><td>Wait for <code>Retry-After</code> seconds</td></tr>
+            <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>Over 60 requests/minute for this key (see <a href="#limits">Rate limits</a>)</td><td>Wait for <code>Retry-After</code> seconds. Not charged.</td></tr>
             <tr><td>502 / 503 / 504</td><td><code>VENDOR_ERROR</code>, <code>ROUTER_NO_VENDOR</code>, <code>TIMEOUT</code></td><td>Temporary upstream problem</td><td>Retry with backoff (e.g. 2 s, 4 s, 8 s)</td></tr>
           </tbody>
         </table></div>

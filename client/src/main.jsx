@@ -18,6 +18,7 @@ import AdminKeys from './pages/AdminKeys.jsx';
 import Invoices from './pages/Invoices.jsx';
 import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
+import WalletRequests from './pages/WalletRequests.jsx';
 import './styles.css';
 
 function Protected({ children }) {
@@ -40,6 +41,7 @@ function AppRoutes() {
             <Route path="/users" element={<Users />} />
             <Route path="/admin-keys" element={<AdminKeys />} />
             <Route path="/admin-invoices" element={<AdminInvoices />} />
+            <Route path="/wallet-requests" element={<WalletRequests />} />
             <Route path="*" element={<Navigate to="/users" replace />} />
           </>
         ) : (

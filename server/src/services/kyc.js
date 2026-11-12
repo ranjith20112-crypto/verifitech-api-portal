@@ -4,6 +4,11 @@ import { callApiSathi, errorOf } from '../apisathi.js';
 import Verification from '../models/Verification.js';
 import WalletTxn from '../models/WalletTxn.js';
 import { chargeForCheck, refundCheck, toRupees } from './wallet.js';
+import { DUMMY_PANS, DUMMY_AADHAARS } from './sandbox.js';
+
+// Live mode: refuse the published test numbers before charging, so a client who types one by mistake isn't billed.
+const testDataOnLive = (what, value) => err(400, 'TEST_DATA_ON_LIVE',
+  `${value} is a test ${what} from the sandbox list, so it was not checked and you were not charged. Live mode checks real records only: enter a real ${what}. To try test data, use a test API key (vt_test_…) or ask your administrator to switch your account to Test mode.`);
 
 const billing = (charged, balancePaise) => ({ charged: toRupees(charged), balance: toRupees(balancePaise) });
 const linkTxn = (txn, record) => txn && WalletTxn.updateOne({ _id: txn._id }, { verificationId: record._id }).catch(() => {});
@@ -19,6 +24,7 @@ const err = (status, code, message) => ({ status, body: { error: { code, message
 export async function verifyPan(rawPan, meta) {
   const pan = String(rawPan || '').trim().toUpperCase();
   if (!PAN_RE.test(pan)) return err(400, 'INVALID_PAN', 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)');
+  if (DUMMY_PANS[pan]) return testDataOnLive('PAN', pan);
 
   const charge = await chargeForCheck(meta.createdBy, 'PAN', `PAN check ${maskPan(pan)}`);
   if (charge.error) return charge.error;
@@ -208,6 +214,7 @@ export async function aadhaarToMaskedPan(raw, meta) {
   const { aadhaar, error } = validateAadhaarNumber(raw);
   if (error) return error;
   const masked = maskAadhaar(aadhaar);
+  if (DUMMY_AADHAARS.includes(aadhaar)) return testDataOnLive('Aadhaar number', masked);
 
   const charge = await chargeForCheck(meta.createdBy, 'AADHAAR_PAN', `Aadhaar → PAN check ${masked}`);
   if (charge.error) return charge.error;

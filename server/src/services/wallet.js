@@ -5,7 +5,7 @@ const inr = (v, def) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : def;
 };
-/** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR). */
+/** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR / PRICE_AADHAAR_PAN_INR). */
 export const defaultPricePaise = (product) => {
   if (product === 'PAN') return inr(process.env.PRICE_PAN_INR, 400);
   if (product === 'AADHAAR_PAN') return inr(process.env.PRICE_AADHAAR_PAN_INR, 300);
@@ -14,7 +14,7 @@ export const defaultPricePaise = (product) => {
 
 /** Price for a specific client: their custom price if the super admin set one, else the default. */
 export const pricePaise = (product, user) => {
-  const custom = product === 'PAN' ? user?.pricePanPaise : product === 'AADHAAR' ? user?.priceAadhaarPaise : null;
+  const custom = { PAN: user?.pricePanPaise, AADHAAR: user?.priceAadhaarPaise, AADHAAR_PAN: user?.priceAadhaarPanPaise }[product];
   return custom == null ? defaultPricePaise(product) : custom;
 };
 
@@ -78,7 +78,20 @@ export async function adjustWallet(username, type, amountPaise, note, by) {
     owner: username, type, amountPaise, balanceAfterPaise: user.walletPaise,
     description: note || (type === 'credit' ? 'Funds added by administrator' : 'Funds deducted by administrator'), by,
   });
-  return { user, txn };
+  const switchedToLive = type === 'credit' ? await autoEnableLive(username) : false;
+  return { user, txn, switchedToLive };
+}
+
+/**
+ * The first time funds are added to a Test-mode account, switch it to Live automatically.
+ * Only once per account (liveSince is set): if the admin later switches it back to Test, top-ups don't override that.
+ */
+export async function autoEnableLive(username) {
+  const r = await User.updateOne(
+    { username, liveEnabled: false, liveSince: { $exists: false }, walletPaise: { $gt: 0 } },
+    { $set: { liveEnabled: true, liveSince: new Date() } }
+  );
+  return r.modifiedCount === 1;
 }
 
 export const txnJSON = (t) => ({

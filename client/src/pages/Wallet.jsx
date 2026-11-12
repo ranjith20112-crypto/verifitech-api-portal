@@ -1,6 +1,53 @@
 import { useEffect, useState } from 'react';
 import { api, friendly, fmtDate, inr } from '../api.js';
 import { Alert } from '../components/ui.jsx';
+import { MyRequests } from '../components/walletRequests.jsx';
+
+const MAX_PENDING = 5;
+
+function RequestTopup() {
+  const [items, setItems] = useState(null);
+  const [f, setF] = useState({ amount: '', reference: '', note: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  const load = () => api('/wallet/requests').then(setItems).catch((e) => setError(friendly(e)));
+  useEffect(() => { load(); }, []);
+  const pending = items ? items.filter((r) => r.status === 'pending').length : 0;
+
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setError(''); setMsg('');
+    try {
+      const r = await api('/wallet/requests', f);
+      setMsg(`Request for ${inr(r.amount)} sent. Your administrator will review it, and the money is added once it's approved.`);
+      setF({ amount: '', reference: '', note: '' });
+      load();
+    } catch (err) { setError(friendly(err)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <h2>Request a top-up</h2>
+      <p className="muted small">Ask your administrator to add funds. If you've already paid, enter the payment reference (UTR / transaction ID) so it can be matched quickly. Money is added only after approval.</p>
+      <form onSubmit={submit}>
+        <div className="grid3">
+          <div><label htmlFor="tu-amt">Amount (₹) *</label><input id="tu-amt" inputMode="decimal" placeholder="e.g. 500" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^0-9.]/g, '') })} required /></div>
+          <div><label htmlFor="tu-ref">Payment reference</label><input id="tu-ref" maxLength={60} placeholder="UTR / transaction ID" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></div>
+          <div><label htmlFor="tu-note">Note</label><input id="tu-note" maxLength={200} placeholder="Optional" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+        </div>
+        <div className="form-actions">
+          <button disabled={busy || !f.amount || pending >= MAX_PENDING}>{busy ? 'Sending…' : 'Send request'}</button>
+          {pending >= MAX_PENDING && <span className="muted small" style={{ alignSelf: 'center' }}>You have {pending} requests waiting for review.</span>}
+        </div>
+      </form>
+      {error && <Alert>{error}</Alert>}
+      {msg && <Alert kind="ok">{msg}</Alert>}
+      <h3 style={{ marginTop: 20 }}>Your requests</h3>
+      {items ? <MyRequests items={items} /> : <p className="muted">Loading…</p>}
+    </section>
+  );
+}
 
 const TYPE = {
   credit: { label: 'Added', sign: '+', tone: 'pos' },
@@ -50,7 +97,7 @@ export default function Wallet() {
             <div className={`wallet-hero ${w.balance < Math.max(w.prices.PAN, w.prices.AADHAAR) ? 'low' : ''}`}>
               <div className="wb-label">Available balance</div>
               <div className="wh-value">{inr(w.balance)}</div>
-              <div className="wh-note">To add funds, contact your Verifitech administrator.</div>
+              <div className="wh-note">To add funds, send a top-up request below.</div>
             </div>
             <div className="price-card">
               <div className="wb-label">PAN verification</div>
@@ -71,6 +118,7 @@ export default function Wallet() {
           <div className="callout">
             Charges apply to the portal and to <strong>live</strong> API keys. Test keys are free. If a check fails because of a problem on the verification service's side, the charge is refunded automatically. Total spent so far: <strong>{inr(w.totalSpent)}</strong>.
           </div>
+          <RequestTopup />
           <section className="card" style={{ marginTop: 16 }}>
             <h2>Transactions</h2>
             <TxnTable txns={w.txns} />

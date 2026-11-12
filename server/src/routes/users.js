@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import User from '../models/User.js';
+import User, { customPriceOf } from '../models/User.js';
 import Verification from '../models/Verification.js';
 import ApiKey from '../models/ApiKey.js';
 import { hashPassword } from '../auth.js';
 import WalletTxn from '../models/WalletTxn.js';
+import WalletRequest from '../models/WalletRequest.js';
 import { adjustWallet, toRupees, txnJSON, prices, defaultPrices } from '../services/wallet.js';
 import { createInvoiceForTopup } from '../services/invoice.js';
 
@@ -50,6 +51,7 @@ router.patch('/:id', async (req, res) => {
   if (typeof liveEnabled === 'boolean') {
     if (liveEnabled && !(user.walletPaise > 0)) return fail(res, 'NO_FUNDS', 'Add funds to this client\'s wallet before enabling Live mode');
     user.liveEnabled = liveEnabled;
+    if (liveEnabled && !user.liveSince) user.liveSince = new Date();
   }
   if (password !== undefined) {
     const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
@@ -70,7 +72,7 @@ router.get('/:id/wallet', async (req, res) => {
   res.json({
     username: user.username, balance: toRupees(user.walletPaise || 0), liveEnabled: user.liveEnabled !== false,
     prices: prices(user), defaultPrices: defaultPrices(),
-    customPrice: { PAN: user.pricePanPaise == null ? null : toRupees(user.pricePanPaise), AADHAAR: user.priceAadhaarPaise == null ? null : toRupees(user.priceAadhaarPaise) },
+    customPrice: customPriceOf(user),
     txns: txns.map(txnJSON),
   });
 });
@@ -92,10 +94,10 @@ router.post('/:id/wallet', async (req, res) => {
   if (type === 'credit') {
     try { invoice = await createInvoiceForTopup(r.txn); } catch (e) { console.error('[invoice] create failed:', e.message); }
   }
-  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn), invoice: invoice && { _id: invoice._id, number: invoice.number } });
+  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn), invoice: invoice && { _id: invoice._id, number: invoice.number }, switchedToLive: !!r.switchedToLive });
 });
 
-// PUT /api/users/:id/pricing { PAN: number|null, AADHAAR: number|null } — custom ₹ per check; null = default
+// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
 router.put('/:id/pricing', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
@@ -106,11 +108,15 @@ router.put('/:id/pricing', async (req, res) => {
     if (!Number.isFinite(n) || n < 0 || n > 10000 || !/^\d+(\.\d{1,2})?$/.test(String(v).trim())) return { error: true };
     return { value: Math.round(n * 100) };
   };
-  const pan = parse(req.body?.PAN);
-  const aad = parse(req.body?.AADHAAR);
-  if (pan.error || aad.error) return fail(res, 'BAD_PRICE', 'Price must be between ₹0 and ₹10,000 with at most 2 decimals');
-  user.pricePanPaise = pan.value;
-  user.priceAadhaarPaise = aad.value;
+  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise' };
+  const updates = {};
+  for (const [product, field] of Object.entries(FIELDS)) {
+    if (!(product in (req.body || {}))) continue;
+    const p = parse(req.body[product]);
+    if (p.error) return fail(res, 'BAD_PRICE', 'Price must be between ₹0 and ₹10,000 with at most 2 decimals');
+    updates[field] = p.value;
+  }
+  Object.assign(user, updates);
   await user.save();
   res.json({ prices: prices(user), customPrice: user.toJSON().customPrice });
 });
@@ -121,6 +127,7 @@ router.delete('/:id', async (req, res) => {
   const user = await User.findByIdAndDelete(req.params.id);
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
   await ApiKey.updateMany({ owner: user.username, revokedAt: null }, { revokedAt: new Date() });
+  await WalletRequest.updateMany({ owner: user.username, status: 'pending' }, { status: 'rejected', reason: 'Client account deleted', reviewedBy: req.user, reviewedAt: new Date() });
   res.json({ ok: true });
 });
 

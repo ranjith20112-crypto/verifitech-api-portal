@@ -22,6 +22,9 @@ export const DUMMY_PANS = {
   AAAAA0000A: { verified: false },
 };
 
+// Dummy Aadhaar numbers shown in the portal for Test mode (Aadhaar → PAN check)
+export const DUMMY_AADHAARS = ['499118665246', '234567900000'];
+
 export const isSandboxTxn = (t) => /^999\d{15}$/.test(String(t || ''));
 /** Public address of this server: PUBLIC_API_URL if set, else the address the request came in on. */
 export function publicBase(req) {

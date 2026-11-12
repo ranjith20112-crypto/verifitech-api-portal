@@ -37,14 +37,32 @@ const CLIENT_NAV = [
 const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/users', label: 'Client accounts', icon: I.users },
   { to: '/admin-keys', label: 'API keys', icon: I.key },
+  { to: '/wallet-requests', label: 'Wallet requests', icon: I.wallet, badge: 'walletRequests' },
   { to: '/admin-invoices', label: 'Invoices', icon: I.invoice },
 ] }];
+
+/** Super admin: number of pending wallet top-up requests, refreshed every 30 s and after a review. */
+function usePendingRequests(enabled) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const load = () => api('/admin/wallet-requests/count').then((r) => setN(r.pending)).catch(() => {});
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    window.addEventListener('walletreq:changed', load);
+    window.addEventListener('focus', load);
+    return () => { clearInterval(t); window.removeEventListener('walletreq:changed', load); window.removeEventListener('focus', load); };
+  }, [enabled]);
+  return n;
+}
 
 export default function Layout() {
   const { logout, user, isSuper } = useAuth();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(null);
   const wallet = useWallet(!isSuper);
+  const pendingRequests = usePendingRequests(isSuper);
+  const badges = { walletRequests: pendingRequests };
   const { testMode, ready: modeReady } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
@@ -64,6 +82,7 @@ export default function Layout() {
               {sec.links.map((l) => (
                 <NavLink key={l.to} to={l.to} end={l.end} onClick={() => setOpen(false)}>
                   <span className="ico" aria-hidden>{l.icon}</span>{l.label}
+                  {l.badge && badges[l.badge] > 0 && <span className="nav-badge" aria-label={`${badges[l.badge]} pending`}>{badges[l.badge]}</span>}
                 </NavLink>
               ))}
             </div>
@@ -86,7 +105,7 @@ export default function Layout() {
           </button>
           <div className="crumb"><span className="muted">API Portal</span><span className="sep">/</span>{current}</div>
           {!isSuper && modeReady && (
-            <span className={`mode-badge ${testMode ? 'test' : 'live'}`} title={testMode ? 'Sample data, nothing is charged. Your administrator can enable Live mode.' : 'Real checks, charged to your wallet'}>
+            <span className={`mode-badge ${testMode ? 'test' : 'live'}`} title={testMode ? 'Sample data, nothing is charged. Request a wallet top-up to go live.' : 'Real checks, charged to your wallet'}>
               ● {testMode ? 'Test mode' : 'Live mode'}
             </span>
           )}
@@ -95,11 +114,16 @@ export default function Layout() {
               <span className="ico" aria-hidden>{I.wallet}</span>{inr(wallet.balance)}
             </Link>
           )}
+          {isSuper && pendingRequests > 0 && (
+            <Link to="/wallet-requests" className="req-pill" title="Wallet top-up requests waiting for review">
+              <span className="ico" aria-hidden>{I.wallet}</span>{pendingRequests} wallet request{pendingRequests > 1 ? 's' : ''}
+            </Link>
+          )}
           {isSuper && mode && <div className={`env-pill ${mode}`} title="Verification provider key mode">● {mode === 'live' ? 'Live' : 'Test'}</div>}
         </header>
         {!isSuper && testMode && (
           <div className="test-banner" role="status">
-            <strong>Your account is in Test mode.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked. Contact your administrator to enable Live mode.
+            <strong>Your account is in Test mode.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked. To go live, <Link to="/wallet">request a wallet top-up</Link> or contact your administrator.
           </div>
         )}
         <main className="content"><Outlet /></main>

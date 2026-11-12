@@ -87,6 +87,7 @@ function ResetPassword({ user, onDone, onCancel }) {
 function PricingForm({ user, w, onSaved }) {
   const [pan, setPan] = useState(w.customPrice.PAN ?? '');
   const [aad, setAad] = useState(w.customPrice.AADHAAR ?? '');
+  const [ap, setAp] = useState(w.customPrice.AADHAAR_PAN ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ok = (v) => v === '' || /^\d+(\.\d{1,2})?$/.test(String(v));
@@ -103,10 +104,10 @@ function PricingForm({ user, w, onSaved }) {
     <div className="pricing-box">
       <div className="card-head">
         <h3 style={{ margin: 0 }}>Price per check for this client</h3>
-        {(w.customPrice.PAN != null || w.customPrice.AADHAAR != null) && <span className="pill pending">Custom</span>}
+        {Object.values(w.customPrice).some((v) => v != null) && <span className="pill pending">Custom</span>}
       </div>
-      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}).</p>
-      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad)) save({ PAN: clean(pan), AADHAAR: clean(aad) }); }}>
+      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}).</p>
+      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap) }); }}>
         <div>
           <label htmlFor="pp">PAN verification</label>
           <div className="amount-input"><span>₹</span><input id="pp" inputMode="decimal" placeholder={String(w.defaultPrices.PAN)} value={pan} onChange={(e) => setPan(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
@@ -115,8 +116,12 @@ function PricingForm({ user, w, onSaved }) {
           <label htmlFor="pa">Aadhaar verification</label>
           <div className="amount-input"><span>₹</span><input id="pa" inputMode="decimal" placeholder={String(w.defaultPrices.AADHAAR)} value={aad} onChange={(e) => setAad(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
         </div>
-        <button disabled={busy || !ok(pan) || !ok(aad)}>{busy ? 'Saving…' : 'Save prices'}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); save({ PAN: null, AADHAAR: null }); }}>Use default</button>
+        <div>
+          <label htmlFor="pap">Aadhaar → PAN check</label>
+          <div className="amount-input"><span>₹</span><input id="pap" inputMode="decimal" placeholder={String(w.defaultPrices.AADHAAR_PAN)} value={ap} onChange={(e) => setAp(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap)}>{busy ? 'Saving…' : 'Save prices'}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null }); }}>Use default</button>
       </form>
       {error && <Alert>{error}</Alert>}
     </div>
@@ -159,7 +164,7 @@ function WalletModal({ user, onClose, onChanged }) {
     setBusy(true); setError(''); setMsg('');
     try {
       const r = await api(`/users/${user._id}/wallet`, { type, amount: n, note });
-      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.${r.invoice ? ` Invoice ${r.invoice.number} created.` : ''}`);
+      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.${r.invoice ? ` Invoice ${r.invoice.number} created.` : ''}${r.switchedToLive ? ' The account was switched to Live mode automatically (first top-up).' : ''}`);
       setAmount(''); setNote('');
       load(); onChanged();
     } catch (err) { setError(friendly(err)); }
@@ -185,7 +190,7 @@ function WalletModal({ user, onClose, onChanged }) {
               <div className="strong">Account mode: <span className={`pill ${w.liveEnabled ? 'live-pill' : 'pending'}`}>{w.liveEnabled ? 'Live' : 'Test'}</span></div>
               <div className="muted small">{w.liveEnabled
                 ? 'Real checks, charged to this wallet. Live API keys work.'
-                : w.balance > 0 ? 'Sample data only, nothing charged. You can enable Live mode now.' : 'Sample data only. Add funds below to enable Live mode.'}</div>
+                : w.balance > 0 ? 'Sample data only, nothing charged. You can enable Live mode now.' : 'Sample data only. The first top-up switches this account to Live automatically.'}</div>
             </div>
             <div className="segmented" role="radiogroup" aria-label="Account mode">
               <button type="button" role="radio" aria-checked={!w.liveEnabled} className={!w.liveEnabled ? 'on test' : ''} disabled={busy}
@@ -267,7 +272,7 @@ export default function Users() {
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span>
                       <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
-                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}{(u.customPrice?.PAN != null || u.customPrice?.AADHAAR != null) && <span className="src-tag">CUSTOM</span>}</td>
+                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
                     <td className="small nowrap">
                       <Link to={`/admin-keys?owner=${encodeURIComponent(u.username)}`} title="View this client's API keys">
                         {u.keys.live} live · {u.keys.test} test
