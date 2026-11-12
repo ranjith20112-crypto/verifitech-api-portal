@@ -1,6 +1,6 @@
-# KYC Verify (MERN + apisathi)
+# KYC Verify (MERN)
 
-PAN verification and Aadhaar (DigiLocker) verification using apisathi.in APIs.
+PAN verification and Aadhaar (DigiLocker) verification using  APIs.
 
 ## Setup
 1. Start MongoDB: `docker start kyc-mongo` (first time: `docker run -d --name kyc-mongo -p 27017:27017 mongo:7`)
