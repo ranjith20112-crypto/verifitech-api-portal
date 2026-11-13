@@ -33,9 +33,12 @@ function RequestTopup() {
       <form onSubmit={submit}>
         <div className="grid3">
           <div><label htmlFor="tu-amt">Amount (₹) *</label><input id="tu-amt" inputMode="decimal" placeholder="e.g. 500" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/[^0-9.]/g, '') })} required /></div>
-          <div><label htmlFor="tu-ref">Payment reference</label><input id="tu-ref" maxLength={60} placeholder="UTR / transaction ID" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></div>
+          {/* <div><label htmlFor="tu-ref">Payment reference</label><input id="tu-ref" maxLength={60} placeholder="UTR / transaction ID" value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} /></div>
+       */}
+          
           <div><label htmlFor="tu-note">Note</label><input id="tu-note" maxLength={200} placeholder="Optional" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
         </div>
+        
         <div className="form-actions">
           <button disabled={busy || !f.amount || pending >= MAX_PENDING}>{busy ? 'Sending…' : 'Send request'}</button>
           {pending >= MAX_PENDING && <span className="muted small" style={{ alignSelf: 'center' }}>You have {pending} requests waiting for review.</span>}
