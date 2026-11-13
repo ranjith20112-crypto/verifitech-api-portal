@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing & wallet'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -152,6 +152,31 @@ def wait_for_aadhaar(transaction_id):
     raise Exception("Customer has not completed DigiLocker yet")`,
   };
 
+  const aadhaarPan = {
+    curl: `curl -X POST ${B}/v1/aadhaar-pan/check \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"aadhaar":"499118665246"}'`,
+    node: `const res = await fetch('${B}/v1/aadhaar-pan/check', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ aadhaar: '499118665246' }), // 12 digits, spaces allowed
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.verified ? \`PAN linked: \${data.masked_pan}\` : 'No PAN linked to this Aadhaar');`,
+    python: `res = requests.post(
+    "${B}/v1/aadhaar-pan/check",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"aadhaar": "499118665246"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print("PAN linked:", data["masked_pan"]) if data["verified"] else print("No PAN linked to this Aadhaar")`,
+  };
+
   const tabs = (o) => [
     { label: 'cURL', lang: 'bash', code: o.curl },
     { label: 'Node.js', lang: 'javascript', code: o.node },
@@ -167,7 +192,7 @@ def wait_for_aadhaar(transaction_id):
 
       <article className="docs-body">
         <h1 id="overview">Integration guide</h1>
-        <p className="lead">Add PAN and Aadhaar verification to your own website, app or back office with a few HTTPS calls.</p>
+        <p className="lead">Add PAN, Aadhaar and Aadhaar → PAN verification to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
           <div><span>2</span><p>Build against the free sandbox</p></div>
@@ -200,7 +225,7 @@ Content-Type: application/json`}</Code>
           </table>
         </div>
         <p className="muted small">The endpoints, request fields and response shapes are identical in both modes, so the only change when you go live is the key.</p>
-        <div className="callout">New accounts start in <strong>Test mode</strong>. The account switches to <strong>Live mode</strong> automatically when funds are first added to your wallet; until then, live keys can't be created or used. The sandbox test PANs below are refused in live mode (HTTP 400 <code>TEST_DATA_ON_LIVE</code>, not charged).</div>
+        <div className="callout">New accounts start in <strong>Test mode</strong>. The account switches to <strong>Live mode</strong> automatically when funds are first added to your wallet; until then, live keys can't be created or used. The sandbox test PANs and Aadhaar numbers below are refused in live mode (HTTP 400 <code>TEST_DATA_ON_LIVE</code>, not charged).</div>
 
         <h2 id="billing">Billing &amp; wallet</h2>
         <p>Live calls are paid from your prepaid <Link to="/wallet">wallet</Link>, the same wallet the portal uses. Ask your administrator to top it up.</p>
@@ -209,6 +234,7 @@ Content-Type: application/json`}</Code>
           <tbody>
             <tr><td><code>/v1/pan/verify</code></td><td>Yes, per completed check (also when <code>verified</code> is <code>false</code>)</td></tr>
             <tr><td><code>/v1/aadhaar/init</code></td><td>Yes, one charge per Aadhaar verification</td></tr>
+            <tr><td><code>/v1/aadhaar-pan/check</code></td><td>Yes, per completed check (also when <code>verified</code> is <code>false</code>)</td></tr>
             <tr><td><code>/v1/aadhaar/fetch</code></td><td>No, poll as often as needed (within the rate limit)</td></tr>
             <tr><td>Invalid input (HTTP 400)</td><td>No, rejected before charging</td></tr>
             <tr><td>Upstream failure (422 / 5xx)</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error)</td></tr>
@@ -316,6 +342,39 @@ Content-Type: application/json`}</Code>
           <strong>Good to know:</strong> <code>photo_base64</code> and <code>documents</code> are only returned the first time a result is fetched. Save what you need then. Documents links are time-limited. A live transaction can only be fetched with a key from the account that started it.
         </div>
 
+        <h2 id="aadhaar-pan">Aadhaar → PAN check</h2>
+        <p>Checks whether a PAN is linked to an Aadhaar number and returns the linked PAN in masked form. One call, no customer action needed.</p>
+        <Endpoint method="POST" path="/v1/aadhaar-pan/check" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody><tr><td><code>aadhaar</code></td><td>string</td><td>Yes</td><td>12-digit Aadhaar number. Spaces and dashes are ignored, e.g. <code>4991 1866 5246</code>. The number must pass the Aadhaar check digit.</td></tr></tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(aadhaarPan)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// PAN linked
+{
+  "request_id": "5f1c…",
+  "mode": "live",
+  "verified": true,
+  "masked_aadhaar": "XXXXXXXX5246",
+  "masked_pan": "ABCXXXX34F",
+  "billing": { "charged": 3, "balance": 489 }
+}
+
+// No PAN linked to this Aadhaar
+{
+  "request_id": "…", "mode": "live",
+  "verified": false,
+  "masked_aadhaar": "XXXXXXXX0000",
+  "masked_pan": null,
+  "billing": { "charged": 3, "balance": 486 }
+}`}</Code>
+        <div className="callout">
+          <strong>Good to know:</strong> <code>verified: true</code> means a PAN is linked to this Aadhaar. Only the masked PAN is returned; the full PAN and the holder's name are not. To get those, run <a href="#pan">PAN verification</a> with the full PAN from your customer. A well-formed Aadhaar with no linked PAN returns <code>verified: false</code> and, in live mode, is still billed. The Aadhaar number is never stored in full: History shows only the masked number.
+        </div>
+
         <h2 id="postman">Test with Postman</h2>
         <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
         <div className="postman-dl">
@@ -328,6 +387,7 @@ Content-Type: application/json`}</Code>
           <li>Open <strong>Environments → Verifitech TEST</strong> and paste your <code>vt_test_…</code> key into <code>api_key</code>. Do the same for <strong>LIVE</strong> with a <code>vt_live_…</code> key. Create keys on <Link to="/keys">API Keys</Link>.</li>
           <li>Pick <strong>Verifitech TEST</strong> in the environment menu (top right) and send <strong>PAN → Verify PAN</strong>. You should get <code>"mode": "test"</code> and sample data. Nothing is charged.</li>
           <li>For Aadhaar, send <strong>1. Start</strong> (it saves the <code>transaction_id</code> for you), then <strong>2. Fetch result</strong>.</li>
+          <li>For Aadhaar → PAN, send <strong>Aadhaar → PAN check → Check PAN linked to Aadhaar</strong>. With a live key, duplicate it and enter a real Aadhaar number.</li>
           <li>Switch to <strong>Verifitech LIVE</strong> and send again with real details. The response shows <code>"mode": "live"</code> and <code>billing.charged</code>, and the check appears in your History and Wallet.</li>
         </ol>
         <p className="muted small">To run everything at once, right-click the collection → <strong>Run collection</strong>. The <strong>Test Results</strong> tab shows pass/fail for each request; the Postman <strong>Console</strong> shows charges and saved IDs.</p>
@@ -370,6 +430,20 @@ Content-Type: application/json`}</Code>
   "aadhaar_number": null
 }`}</Code>
 
+        <h3 id="dummy-aadhaar">Dummy Aadhaar numbers (Aadhaar → PAN check)</h3>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Dummy Aadhaar</th><th>Result</th><th>Masked PAN</th></tr></thead>
+          <tbody>
+            {[['499118665246', true], ['234567900000', false]].map(([a, ok]) => (
+              <tr key={a}>
+                <td className="nowrap"><code>{a}</code> <CopyButton text={a} label="Copy" /></td>
+                <td>{ok ? <span className="pill verified">PAN linked</span> : <span className="pill failed">no PAN linked</span>}</td>
+                <td>{ok ? <code>ABCXXXX34F</code> : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+
         <h3>All sandbox rules</h3>
         <div className="table-wrap"><table>
           <thead><tr><th>Endpoint</th><th>Input</th><th>Result</th></tr></thead>
@@ -377,6 +451,9 @@ Content-Type: application/json`}</Code>
             <tr><td>PAN verify</td><td>A dummy PAN from the table above</td><td>That PAN's result</td></tr>
             <tr><td>PAN verify</td><td>Any other valid PAN</td><td><code>verified: true</code> with the <code>ABCDE1234F</code> sample</td></tr>
             <tr><td>PAN verify</td><td>PAN whose digits are <code>0000</code>, e.g. <code>AAAAA0000A</code></td><td><code>verified: false</code> (no record)</td></tr>
+            <tr><td>Aadhaar → PAN check</td><td>Any valid Aadhaar number</td><td><code>verified: true</code>, <code>masked_pan: "ABCXXXX34F"</code></td></tr>
+            <tr><td>Aadhaar → PAN check</td><td>Valid Aadhaar ending <code>0000</code>, e.g. <code>234567900000</code></td><td><code>verified: false</code> (no PAN linked)</td></tr>
+            <tr><td>Aadhaar → PAN check</td><td>Not 12 digits, or check digit wrong</td><td><code>400 INVALID_AADHAAR</code></td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>1111</code></td><td><code>status: pending</code> (always)</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>0000</code></td><td><code>status: failed</code> (customer declined)</td></tr>
@@ -389,7 +466,7 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Limit</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td className="strong">Requests per key</td><td>60 per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch)</td></tr>
+            <tr><td className="strong">Requests per key</td><td>60 per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN)</td></tr>
             <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>
@@ -417,8 +494,8 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>HTTP</th><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead>
           <tbody>
-            <tr><td>400</td><td><code>INVALID_PAN</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
-            <tr><td>400</td><td><code>TEST_DATA_ON_LIVE</code></td><td>A sandbox test PAN was sent with a live key</td><td>Use a real PAN, or switch to a test key. Not charged.</td></tr>
+            <tr><td>400</td><td><code>INVALID_PAN</code>, <code>INVALID_AADHAAR</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
+            <tr><td>400</td><td><code>TEST_DATA_ON_LIVE</code></td><td>A sandbox test PAN or Aadhaar was sent with a live key</td><td>Use real details, or switch to a test key. Not charged.</td></tr>
             <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, mistyped, or created on a different site</td><td>Copy the whole key; call the same site where it was created</td></tr>
             <tr><td>401</td><td><code>API_KEY_REVOKED</code></td><td>The key was revoked (or its account deleted)</td><td>Create a new key on the API Keys page</td></tr>
             <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Wallet balance is below the price of the call</td><td>Ask your administrator to top up. Not charged.</td></tr>
