@@ -1,7 +1,7 @@
 // Verifitech portal service worker: makes the portal installable and shows push notifications.
 // It does not cache API data: everything is always loaded fresh from the server.
 const OFFLINE = '/offline.html';
-const CACHE = 'vt-shell-v2';
+const CACHE = 'vt-shell-v3';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -19,14 +19,21 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Verifitech', {
-    body: d.body || '',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/badge-96.png',
-    tag: d.tag,
-    renotify: !!d.tag,
-    data: { url: d.url || '/' },
-  }));
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'Verifitech', {
+      body: d.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      tag: d.tag,
+      renotify: !!d.tag,
+      silent: false, // the system's notification sound; the open portal also plays a coin sound
+      vibrate: [80, 40, 80],
+      data: { url: d.url || '/' },
+    }),
+    // Open portal windows play the coin sound and refresh their badge
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((wins) => wins.forEach((w) => w.postMessage({ type: 'vt-push', payload: d }))),
+  ]));
 });
 
 // Clicking a notification opens (or focuses) the portal on the right page

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, friendly, fmtDate, inr, notifyWallet } from '../api.js';
 import { Alert } from '../components/ui.jsx';
 import { MyRequests } from '../components/walletRequests.jsx';
+import { playCoin } from '../sound.js';
 
 const MAX_PENDING = 5;
 
@@ -41,7 +42,7 @@ function PayOnline({ cfg, onPaid }) {
           try {
             const r = await api('/wallet/razorpay/verify', resp);
             setMsg(`Payment successful. ${inr(r.amount)} added to your wallet. New balance ${inr(r.balance)}.${r.switchedToLive ? ' Your account is now in Live mode.' : ''}`);
-            setAmount(''); notifyWallet(); onPaid();
+            playCoin(); setAmount(''); notifyWallet(); onPaid();
           } catch (err) { setError(friendly(err)); }
           finally { setBusy(false); }
         },
@@ -89,7 +90,7 @@ function RequestTopup({ online, postpaid, onAdded }) {
       setMsg(r.credited
         ? `${inr(r.amount)} added to your wallet. New balance ${inr(r.balance)}.${r.switchedToLive ? ' Your account is now in Live mode.' : ''} Your administrator will bill you for it.`
         : `Request for ${inr(r.amount)} sent. Your administrator will review it, and the money is added once it's approved.`);
-      if (r.credited) { onAdded?.(); notifyWallet(); }
+      if (r.credited) { playCoin(); onAdded?.(); notifyWallet(); }
       setF({ amount: '', reference: '', note: '' });
       load();
     } catch (err) { setError(friendly(err)); }

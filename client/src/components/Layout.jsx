@@ -6,6 +6,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { Brand } from './ui.jsx';
 import { useInstallPrompt, usePush, unsubscribeOnLogout, installHelp } from '../pwa.js';
+import { playCoin, soundOn, setSoundOn } from '../sound.js';
 
 const I = {
   dash: <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>,
@@ -119,6 +120,14 @@ export default function Layout() {
       else { await push.enable(); setBellOpen(true); await sendTest(); }
     } catch (e) { setPushErr(e.message); }
   };
+  const [coin, setCoin] = useState(soundOn);
+  // A push arrived while the portal is open: coin sound + refresh the wallet-request badge
+  useEffect(() => {
+    if (!isSuper || !('serviceWorker' in navigator)) return undefined;
+    const onMsg = (e) => { if (e.data?.type === 'vt-push') { playCoin(); window.dispatchEvent(new Event('walletreq:changed')); } };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, [isSuper]);
   const os = /Windows/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : /Android|iPhone|iPad/.test(navigator.userAgent) ? 'mobile' : 'linux';
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(null);
@@ -215,6 +224,15 @@ export default function Layout() {
                     <button className="sm" onClick={sendTest} disabled={test?.sending}>{test?.sending ? 'Sending…' : 'Send test notification'}</button>
                     <button className="secondary sm" onClick={togglePush} disabled={push.busy}>Turn off</button>
                   </div>
+                  <div className="coin-row">
+                    <label className={`test-toggle pay-toggle${coin ? ' on' : ''}`}>
+                      <input type="checkbox" checked={coin} onChange={(e) => { setSoundOn(e.target.checked); setCoin(e.target.checked); if (e.target.checked) playCoin({ force: true }); }} />
+                      <span className="switch" aria-hidden="true" />
+                      Coin sound
+                    </label>
+                    <button className="ghost sm" onClick={() => playCoin({ force: true })}>▶ Test sound</button>
+                  </div>
+                  <p className="muted small" style={{ margin: '0 0 8px' }}>The coin sound plays while the portal is open. When it's closed, your computer's normal notification sound plays.</p>
                   {test && !test.sending && (
                     test.error ? <div className="alert err small">{test.error}</div>
                     : test.devices === 0 ? <div className="alert err small">This device isn't registered on the server. Click <strong>Turn off</strong>, then turn notifications on again.</div>

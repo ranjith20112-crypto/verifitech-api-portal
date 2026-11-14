@@ -508,3 +508,6 @@ label.check input { width: auto; height: auto; }
 .bell-actions button { margin: 0; }
 .bell-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--text-2); }
 .bell-panel .alert { margin: 6px 0 0; }
+
+.coin-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 4px; border-top: 1px solid var(--border); }
+.coin-row .ghost { margin: 0; }

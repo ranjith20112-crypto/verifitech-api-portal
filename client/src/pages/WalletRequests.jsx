@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, friendly, fmtDate, inr } from '../api.js';
 import { Alert } from '../components/ui.jsx';
 import { RequestStatus } from '../components/walletRequests.jsx';
+import { playCoin } from '../sound.js';
 
 const FILTERS = [['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All']];
 const notifyBadge = () => window.dispatchEvent(new Event('walletreq:changed'));
@@ -14,7 +15,7 @@ function Row({ r, onDone }) {
 
   async function act(path, body, okMsg) {
     setBusy(true); setError('');
-    try { const res = await api(`/admin/wallet-requests/${r._id}/${path}`, body); onDone(res.switchedToLive ? `${okMsg} The account was switched to Live mode automatically (first top-up).` : okMsg); }
+    try { const res = await api(`/admin/wallet-requests/${r._id}/${path}`, body); if (path === 'approve') playCoin(); onDone(res.switchedToLive ? `${okMsg} The account was switched to Live mode automatically (first top-up).` : okMsg); }
     catch (e) { setError(friendly(e)); if (e.code === 'ALREADY_REVIEWED') onDone(); }
     finally { setBusy(false); }
   }
