@@ -1,4 +1,5 @@
 import React from 'react';
+import { registerServiceWorker } from './pwa.js';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth.jsx';
@@ -17,6 +18,8 @@ import Wallet from './pages/Wallet.jsx';
 import AdminKeys from './pages/AdminKeys.jsx';
 import Invoices from './pages/Invoices.jsx';
 import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
+import SanctionsPage from './pages/SanctionsPage.jsx';
+import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
 import './styles.css';
@@ -38,11 +41,13 @@ function AppRoutes() {
       <Route element={<Protected><Layout /></Protected>}>
         {isSuper ? (
           <>
+            <Route path="/dashboard" element={<AdminDashboard />} />
             <Route path="/users" element={<Users />} />
+            <Route path="/history" element={<History />} />
             <Route path="/admin-keys" element={<AdminKeys />} />
             <Route path="/admin-invoices" element={<AdminInvoices />} />
             <Route path="/wallet-requests" element={<WalletRequests />} />
-            <Route path="*" element={<Navigate to="/users" replace />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </>
         ) : (
           <>
@@ -50,6 +55,7 @@ function AppRoutes() {
             <Route path="/pan" element={<PanPage />} />
             <Route path="/aadhaar" element={<AadhaarPage key="full" />} />
             <Route path="/aadhaar-pan" element={<AadhaarPanPage />} />
+            <Route path="/sanctions" element={<SanctionsPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />
@@ -62,6 +68,8 @@ function AppRoutes() {
     </Routes>
   );
 }
+
+registerServiceWorker(); // installable app + push notifications
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <AuthProvider>

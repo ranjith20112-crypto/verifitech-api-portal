@@ -237,3 +237,65 @@ export async function aadhaarToMaskedPan(raw, meta) {
   linkTxn(charge.txn, record);
   return { status: 200, body: { id: String(record._id), verified: linked, masked_aadhaar: masked, masked_pan: maskedPan, billing: billing(charge.pricePaise, charge.balancePaise) } };
 }
+
+// ---------- Sanctions screening (UN, OFAC, EU lists) ----------
+const DOB_RE = /^\d{4}(-\d{2}-\d{2})?$/;
+/** Validates { name, type?, dob?, threshold? }. Returns { input } or { error }. */
+export function validateSanctions(b = {}) {
+  const name = String(b.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name.length < 3 || name.length > 200) return { error: err(400, 'INVALID_NAME', 'name must be 3 to 200 characters') };
+  const input = { name };
+  if (b.type != null && b.type !== '') {
+    if (!['individual', 'entity'].includes(b.type)) return { error: err(400, 'INVALID_TYPE', 'type must be "individual" or "entity" (leave it out to search both)') };
+    input.type = b.type;
+  }
+  if (b.dob != null && b.dob !== '') {
+    const dob = String(b.dob).trim();
+    if (!DOB_RE.test(dob) || Number.isNaN(Date.parse(dob.length === 4 ? `${dob}-01-01` : dob))) return { error: err(400, 'INVALID_DOB', 'dob must be a year (1975) or a date (1975-05-12)') };
+    input.dob = dob;
+  }
+  if (b.threshold != null && b.threshold !== '') {
+    const t = Number(b.threshold);
+    if (!Number.isFinite(t) || t < 50 || t > 100) return { error: err(400, 'INVALID_THRESHOLD', 'threshold must be a number from 50 to 100 (default 85)') };
+    input.threshold = t;
+  }
+  return { input };
+}
+
+const HIT_FIELDS = ['source', 'reference', 'type', 'listed_name', 'matched_name', 'score', 'dob_match', 'dob', 'nationality', 'programme', 'listed_on'];
+/** Keeps only the documented fields so nothing unexpected reaches clients. */
+export function sanctionsResult(d = {}) {
+  const hits = (Array.isArray(d.hits) ? d.hits : []).slice(0, 50)
+    .map((h) => Object.fromEntries(HIT_FIELDS.filter((k) => h?.[k] !== undefined).map((k) => [k, h[k]])));
+  const result = d.result === 'possible_match' ? 'possible_match' : 'clear';
+  // Which lists were checked: { UN: { generated, count }, OFAC: …, EU: … }
+  const lists = Object.fromEntries(['UN', 'OFAC', 'EU'].filter((k) => d.lists?.[k])
+    .map((k) => [k, { generated: d.lists[k].generated ?? null, count: Number.isFinite(d.lists[k].count) ? d.lists[k].count : null }]));
+  return { name: d.name, result, hit_count: Number.isInteger(d.hit_count) ? d.hit_count : hits.length, hits, threshold: d.threshold, lists, lists_as_of: d.lists_as_of || null };
+}
+
+/** Screens a name against sanctions lists. Billed per completed screening (clear or possible match). */
+export async function screenSanctions(body, meta) {
+  const { input, error } = validateSanctions(body);
+  if (error) return error;
+
+  const charge = await chargeForCheck(meta.createdBy, 'SANCTIONS', `Sanctions screening: ${input.name.slice(0, 60)}`);
+  if (charge.error) return charge.error;
+
+  const { ok, status, data } = await callApiSathi('sanctions-screening-v1', input);
+  if (!ok) {
+    const e = errorOf(data);
+    const record = await Verification.create({ type: 'SANCTIONS', status: 'FAILED', reference: input.name, inputName: input.name, error: { code: e.code, message: e.message }, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: sanctions screening "${input.name.slice(0, 60)}" failed (${e.code})`);
+    return { status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+  const result = { ...sanctionsResult(data), query: input };
+  const record = await Verification.create({
+    type: 'SANCTIONS', status: result.result === 'clear' ? 'VERIFIED' : 'NOT_VERIFIED', reference: input.name, inputName: input.name,
+    result, chargedPaise: charge.pricePaise, ...meta,
+  });
+  linkTxn(charge.txn, record);
+  const { query: _q, ...out } = result;
+  return { status: 200, body: { id: String(record._id), ...out, billing: billing(charge.pricePaise, charge.balancePaise) } };
+}

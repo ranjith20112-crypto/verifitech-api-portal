@@ -2,9 +2,10 @@ import mongoose from 'mongoose';
 
 const verificationSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN'], required: true },
+    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS'], required: true },
+    // SANCTIONS: VERIFIED = clear (no match), NOT_VERIFIED = possible match (needs manual review)
     status: { type: String, enum: ['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'], required: true },
-    // PAN: masked PAN (e.g. ABCXXXX34F). AADHAAR: masked aadhaar from DigiLocker.
+    // PAN: masked PAN (e.g. ABCXXXX34F). AADHAAR: masked aadhaar from DigiLocker. SANCTIONS: the name screened.
     reference: String,
     uid: String,              // our unique reference sent to DigiLocker init
     transactionId: { type: String, index: true },

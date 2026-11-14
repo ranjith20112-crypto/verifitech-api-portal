@@ -22,9 +22,27 @@ function parseParty(b = {}) {
   return { party: p };
 }
 
+// Clients see their invoices only when the super admin switches it on (Admin → Invoices). Hidden by default.
+const clientsCanSee = async () => !!(await InvoiceSettings.findById('default', { clientVisible: 1 }).lean())?.clientVisible;
+const hiddenFromClient = async (req, res) => {
+  if (req.role === 'superadmin' || await clientsCanSee()) return false;
+  fail(res, 403, 'INVOICES_HIDDEN', 'Invoices are not available. Contact your administrator for a copy.');
+  return true;
+};
+
+// GET /api/invoices/visibility → { visible }  (any logged-in user; drives the client menu)
+router.get('/visibility', async (_req, res) => res.json({ visible: await clientsCanSee() }));
+// PUT /api/invoices/visibility { visible }  (super admin)
+router.put('/visibility', requireSuperAdmin, async (req, res) => {
+  if (typeof req.body?.visible !== 'boolean') return fail(res, 400, 'BAD_INPUT', 'visible must be true or false');
+  await InvoiceSettings.updateOne({ _id: 'default' }, { clientVisible: req.body.visible }, { upsert: true });
+  res.json({ visible: req.body.visible });
+});
+
 // ----- Client & admin: list -----
 // GET /api/invoices?owner=  (clients see only their own)
 router.get('/', async (req, res) => {
+  if (await hiddenFromClient(req, res)) return;
   const filter = req.role === 'superadmin' ? (req.query.owner ? { owner: String(req.query.owner).toLowerCase() } : {}) : { owner: req.user };
   const items = await Invoice.find(filter).sort({ issuedAt: -1 }).limit(500).lean();
   res.json(items.map(invoiceJSON));
@@ -32,6 +50,7 @@ router.get('/', async (req, res) => {
 
 // GET /api/invoices/:id/pdf
 router.get('/:id/pdf', async (req, res) => {
+  if (await hiddenFromClient(req, res)) return;
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');
   const inv = await Invoice.findById(req.params.id).lean();
   if (!inv || (req.role !== 'superadmin' && inv.owner !== req.user)) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');

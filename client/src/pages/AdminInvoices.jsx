@@ -50,6 +50,42 @@ function SellerSettings({ onSaved }) {
   );
 }
 
+// Whether clients can see the Invoices page in their portal. Hidden by default.
+function ClientVisibility() {
+  const [visible, setVisible] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { api('/invoices/visibility').then((r) => setVisible(r.visible)).catch((e) => setError(friendly(e))); }, []);
+
+  async function toggle(on) {
+    setBusy(true); setError('');
+    try { setVisible((await api('/invoices/visibility', { visible: on }, 'PUT')).visible); }
+    catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card" style={{ marginBottom: 16 }}>
+      <div className="pay-method">
+        <div>
+          <div className="strong">Show invoices to clients</div>
+          <div className="muted small">
+            {visible
+              ? 'Clients see an Invoices page in their menu and can download their own invoices.'
+              : 'Hidden: clients don\'t see the Invoices page. Invoices are still created for every top-up, and you can download them here.'}
+          </div>
+        </div>
+        <label className={`test-toggle pay-toggle${visible ? ' on' : ''}`}>
+          <input type="checkbox" checked={!!visible} disabled={visible === null || busy} onChange={(e) => toggle(e.target.checked)} />
+          <span className="switch" aria-hidden="true" />
+          {visible ? 'Visible' : 'Hidden'}
+        </label>
+      </div>
+      {error && <Alert>{error}</Alert>}
+    </section>
+  );
+}
+
 // Super admin: all invoices, settings, and creating invoices for past top-ups
 export default function AdminInvoices() {
   const [items, setItems] = useState(null);
@@ -81,6 +117,7 @@ export default function AdminInvoices() {
         </div>
         <button className="secondary" onClick={backfill} disabled={busy}>{busy ? 'Working…' : 'Create for past top-ups'}</button>
       </div>
+      <ClientVisibility />
       <SellerSettings />
       <section className="card">
         <div className="filters" style={{ gridTemplateColumns: '1fr' }}>

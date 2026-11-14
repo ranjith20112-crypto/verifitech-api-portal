@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, friendly, fmtDate } from '../api.js';
 import { Alert, Field, PanResult, StatusPill } from '../components/ui.jsx';
 import { StatusTracker } from './AadhaarPage.jsx';
 import { useAuth } from '../auth.jsx';
+import { SanctionDetails } from './SanctionsPage.jsx';
 
 export const typeLabel = (v) => (v.type === 'AADHAAR_PAN' ? 'AADHAAR → PAN' : v.type === 'AADHAAR' && v.view === 'status' ? 'AADHAAR STATUS' : v.type);
+const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened' }[t] || 'Aadhaar');
 
 function Detail({ id, onClose, onChanged }) {
   const [v, setV] = useState(null);
@@ -26,11 +29,11 @@ function Detail({ id, onClose, onChanged }) {
           <>
             <dl>
               <Field label="Type">{typeLabel(v)}</Field>
-              <Field label="Status"><StatusPill status={v.status} /></Field>
+              <Field label="Status"><StatusPill status={v.status} type={v.type} /></Field>
               <Field label="Created">{fmtDate(v.createdAt)}</Field>
               {v.createdBy && <Field label="Run by">{v.createdBy}</Field>}
               <Field label="Source">{v.source === 'api' ? 'Developer API' : 'Portal'}</Field>
-              <Field label={v.type === 'PAN' ? 'PAN' : 'Aadhaar'}>{v.reference}</Field>
+              <Field label={refLabel(v.type)}>{v.reference}</Field>
               {v.contact && <Field label="Contact">{v.contact}</Field>}
               {v.uid && <Field label="Reference ID (uid)"><span className="mono">{v.uid}</span></Field>}
               {v.transactionId && <Field label="Transaction ID"><span className="mono">{v.transactionId}</span></Field>}
@@ -38,6 +41,7 @@ function Detail({ id, onClose, onChanged }) {
             </dl>
             {v.type === 'PAN' && v.result && <PanResult r={v.result} />}
             {v.type === 'AADHAAR_PAN' && v.result && <Field label="Linked PAN">{v.result.verified ? (v.result.masked_pan || 'Linked') : 'No PAN found'}</Field>}
+            {v.type === 'SANCTIONS' && v.result && <SanctionDetails r={v.result} query={v.result.query} />}
             {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} view={v.view} />}
             {v.type === 'AADHAAR' && v.status === 'PENDING' && (
               <>
@@ -56,7 +60,16 @@ function Detail({ id, onClose, onChanged }) {
 
 export default function History() {
   const { isSuper } = useAuth();
-  const [filters, setFilters] = useState({ type: '', status: '', q: '' });
+  const [params] = useSearchParams(); // admin links from Client accounts: /history?owner=…&type=…
+  const [filters, setFilters] = useState({ type: params.get('type') || '', status: params.get('status') || '', q: '', owner: isSuper ? params.get('owner') || '' : '' });
+  const [clients, setClients] = useState([]);
+  useEffect(() => { if (isSuper) api('/users').then((u) => setClients(u.map((x) => ({ username: x.username, name: x.name })))).catch(() => {}); }, [isSuper]);
+  const clientName = (u) => clients.find((c) => c.username === u)?.name;
+  // Clicking another client's link while this page is open: apply the new filters
+  useEffect(() => {
+    setFilters((f) => ({ ...f, type: params.get('type') || '', status: params.get('status') || '', owner: isSuper ? params.get('owner') || '' : '' }));
+    setPage(1);
+  }, [params, isSuper]);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [res, setRes] = useState(null);
@@ -76,12 +89,23 @@ export default function History() {
 
   return (
     <>
-      <div className="page-head"><h1>History</h1></div>
+      <div className="page-head">
+        <div>
+          <h1>{isSuper ? 'Verifications' : 'History'}</h1>
+          {isSuper && <p className="muted page-sub">Every live check run by your clients, from the portal and the API. Click a row for the full result.</p>}
+        </div>
+      </div>
       <section className="card">
-        <div className="filters">
+        <div className={`filters${isSuper ? ' filters-4' : ''}`}>
+          {isSuper && (
+            <select value={filters.owner} onChange={setF('owner')} aria-label="Client">
+              <option value="">All clients</option>
+              {clients.map((c) => <option key={c.username} value={c.username}>{c.name ? `${c.name} (${c.username})` : c.username}</option>)}
+            </select>
+          )}
           <input type="search" placeholder={isSuper ? 'Search name, PAN, contact, transaction, user…' : 'Search name, PAN, contact, transaction…'} value={q} onChange={(e) => setQ(e.target.value)} />
           <select value={filters.type} onChange={setF('type')} aria-label="Type">
-            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option>
+            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option>
           </select>
           <select value={filters.status} onChange={setF('status')} aria-label="Status">
             <option value="">All statuses</option><option value="VERIFIED">Verified</option><option value="PENDING">Pending</option>
@@ -95,7 +119,7 @@ export default function History() {
           <>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>When</th><th>Type</th><th>Reference</th><th>Name</th>{isSuper && <th>By</th>}<th>Status</th></tr></thead>
+                <thead><tr><th>When</th><th>Type</th><th>Reference</th><th>Name</th>{isSuper && <th>Client</th>}<th>Status</th></tr></thead>
                 <tbody>
                   {res.items.map((v) => (
                     <tr key={v._id} className="clickable" tabIndex={0} onClick={() => setOpenId(v._id)}
@@ -104,8 +128,8 @@ export default function History() {
                       <td>{typeLabel(v)}{v.source === 'api' && <span className="src-tag" title="Made through the developer API">API</span>}</td>
                       <td className="mono">{v.reference || v.contact || '—'}</td>
                       <td>{v.result?.name || '—'}</td>
-                      {isSuper && <td>{v.createdBy || '—'}</td>}
-                      <td><StatusPill status={v.status} />{v.error?.code && <div className="small muted">{v.error.code}</div>}</td>
+                      {isSuper && <td>{clientName(v.createdBy) || v.createdBy || '—'}{clientName(v.createdBy) && <div className="muted small">{v.createdBy}</div>}</td>}
+                      <td><StatusPill status={v.status} type={v.type} />{v.error?.code && <div className="small muted">{v.error.code}</div>}</td>
                     </tr>
                   ))}
                 </tbody>

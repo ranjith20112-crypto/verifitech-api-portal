@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { randomBytes, createHash } from 'node:crypto';
 import ApiKey from '../models/ApiKey.js';
 import User, { isLive } from '../models/User.js';
+import { rateLimitFor } from '../services/rateLimit.js';
 
 const router = Router();
 const MAX_ACTIVE = 10;
@@ -14,6 +15,11 @@ export const hashKey = (k) => createHash('sha256').update(k).digest('hex');
 router.get('/', async (req, res) => {
   const keys = await ApiKey.find({ owner: req.user }).sort({ createdAt: -1 });
   res.json(keys.map((k) => k.toJSON()));
+});
+
+// GET /api/keys/limit → { perMin }  — this client's API rate limit (shown in the integration guide)
+router.get('/limit', async (req, res) => {
+  res.json({ perMin: await rateLimitFor(await User.findOne({ username: req.user }).lean()) });
 });
 
 // POST /api/keys { name, mode: 'test'|'live' } — returns the full key ONCE

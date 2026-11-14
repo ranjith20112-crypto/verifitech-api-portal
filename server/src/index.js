@@ -14,14 +14,22 @@ import keysRoutes from './routes/keys.js';
 import walletRoutes from './routes/wallet.js';
 import adminKeysRoutes from './routes/adminKeys.js';
 import adminWalletRequestRoutes from './routes/adminWalletRequests.js';
+import adminPaymentSettingsRoutes from './routes/adminPaymentSettings.js';
+import adminStatsRoutes from './routes/adminStats.js';
+import adminApiSettingsRoutes from './routes/adminApiSettings.js';
+import pushRoutes from './routes/push.js';
+import razorpayWebhook from './routes/razorpayWebhook.js';
 import invoiceRoutes from './routes/invoices.js';
 import aadhaarPanRoutes from './routes/aadhaarPan.js';
+import sanctionsRoutes from './routes/sanctions.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireAuth, requireClient, requireSuperAdmin } from './auth.js';
 import { publicBase } from './services/sandbox.js';
 
 const app = express();
 app.set('trust proxy', 1);
+// Razorpay webhook needs the raw body to check its signature, so it comes before express.json()
+app.use('/api/razorpay/webhook', razorpayWebhook);
 app.use(express.json({ limit: '50kb' }));
 
 // Public developer API: server-to-server, authenticated by API key (no browser CORS)
@@ -44,15 +52,21 @@ app.use('/api/auth', limiter(20), authRouter); // 2 requests per login (challeng
 app.use('/api/pan', requireClient, limiter(30), panRoutes);
 app.use('/api/aadhaar/init', requireClient, limiter(30));
 app.use('/api/aadhaar-pan', requireClient, limiter(30), aadhaarPanRoutes);
+app.use('/api/sanctions', requireClient, limiter(30), sanctionsRoutes);
 // /api/aadhaar/fetch is public so the customer's return page works; it only returns details to logged-in users
 app.use('/api/aadhaar/fetch', limiter(40));
 app.use('/api/aadhaar', aadhaarRoutes);
-app.use('/api/verifications', requireClient, verificationRoutes);
+app.use('/api/verifications', requireAuth, verificationRoutes); // clients see their own; the super admin sees all (filter by ?owner=)
 app.use('/api/users', requireSuperAdmin, usersRoutes);
 app.use('/api/admin/keys', requireSuperAdmin, adminKeysRoutes);
 app.use('/api/admin/wallet-requests', requireSuperAdmin, adminWalletRequestRoutes);
+app.use('/api/admin/payment-settings', requireSuperAdmin, adminPaymentSettingsRoutes);
+app.use('/api/admin/stats', requireSuperAdmin, adminStatsRoutes);
+app.use('/api/admin/api-settings', requireSuperAdmin, adminApiSettingsRoutes);
 app.use('/api/invoices', requireAuth, invoiceRoutes);
+app.use('/api/push', requireAuth, limiter(30), pushRoutes);
 app.use('/api/keys', requireClient, keysRoutes);
+app.use('/api/wallet/razorpay', requireClient, limiter(20));
 app.use('/api/wallet', requireClient, walletRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown API endpoint' } }));
 

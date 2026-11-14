@@ -88,6 +88,7 @@ function PricingForm({ user, w, onSaved }) {
   const [pan, setPan] = useState(w.customPrice.PAN ?? '');
   const [aad, setAad] = useState(w.customPrice.AADHAAR ?? '');
   const [ap, setAp] = useState(w.customPrice.AADHAAR_PAN ?? '');
+  const [sc, setSc] = useState(w.customPrice.SANCTIONS ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ok = (v) => v === '' || /^\d+(\.\d{1,2})?$/.test(String(v));
@@ -106,8 +107,8 @@ function PricingForm({ user, w, onSaved }) {
         <h3 style={{ margin: 0 }}>Price per check for this client</h3>
         {Object.values(w.customPrice).some((v) => v != null) && <span className="pill pending">Custom</span>}
       </div>
-      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}).</p>
-      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap) }); }}>
+      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}, Sanctions {inr(w.defaultPrices.SANCTIONS)}).</p>
+      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap) && ok(sc)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap), SANCTIONS: clean(sc) }); }}>
         <div>
           <label htmlFor="pp">PAN verification</label>
           <div className="amount-input"><span>₹</span><input id="pp" inputMode="decimal" placeholder={String(w.defaultPrices.PAN)} value={pan} onChange={(e) => setPan(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
@@ -120,8 +121,79 @@ function PricingForm({ user, w, onSaved }) {
           <label htmlFor="pap">Aadhaar → PAN check</label>
           <div className="amount-input"><span>₹</span><input id="pap" inputMode="decimal" placeholder={String(w.defaultPrices.AADHAAR_PAN)} value={ap} onChange={(e) => setAp(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
         </div>
-        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap)}>{busy ? 'Saving…' : 'Save prices'}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null }); }}>Use default</button>
+        <div>
+          <label htmlFor="psc">Sanctions screening</label>
+          <div className="amount-input"><span>₹</span><input id="psc" inputMode="decimal" placeholder={String(w.defaultPrices.SANCTIONS)} value={sc} onChange={(e) => setSc(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap) || !ok(sc)}>{busy ? 'Saving…' : 'Save prices'}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); setSc(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null, SANCTIONS: null }); }}>Use default</button>
+      </form>
+      {error && <Alert>{error}</Alert>}
+    </div>
+  );
+}
+
+// Default API rate limit for every client (requests per minute per API key, all endpoints together)
+function DefaultRateLimit({ onSaved }) {
+  const [cfg, setCfg] = useState(null);
+  const [v, setV] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => { api('/admin/api-settings').then((c) => { setCfg(c); setV(String(c.rateLimitPerMin)); }).catch((e) => setError(friendly(e))); }, []);
+  const n = Number(v);
+  const valid = cfg && /^\d+$/.test(v) && n >= cfg.min && n <= cfg.max;
+
+  async function save(e) {
+    e.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true); setError(''); setMsg('');
+    try { const c = await api('/admin/api-settings', { rateLimitPerMin: n }, 'PUT'); setCfg(c); setMsg(`Saved. Clients without their own limit can now make ${c.rateLimitPerMin} API requests per minute per key.`); onSaved?.(); }
+    catch (err) { setError(friendly(err)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <h2>API rate limit</h2>
+      <p className="muted small">How many developer-API requests each API key can make per minute, across all verifications together. Applies to every client unless you set a different limit for them (Manage → Rate limit). Extra requests get HTTP 429 and are not charged. Takes effect within a few seconds.</p>
+      <form className="rate-form" onSubmit={save}>
+        <div className="amount-input rate-input"><input aria-label="Requests per minute" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, '').slice(0, 4))} /><span>/ min</span></div>
+        <button disabled={!valid || busy || n === cfg?.rateLimitPerMin}>{busy ? 'Saving…' : 'Save default'}</button>
+        {cfg && v !== '' && !valid && <span className="hint err">Enter {cfg.min} to {cfg.max}</span>}
+      </form>
+      {error && <Alert>{error}</Alert>}
+      {msg && <Alert kind="ok">{msg}</Alert>}
+    </section>
+  );
+}
+
+// This client's own API rate limit (overrides the default)
+function RateLimitForm({ user, rl, onSaved }) {
+  const [v, setV] = useState(rl.custom == null ? '' : String(rl.custom));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const valid = v === '' || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 1000);
+
+  async function save(perMin) {
+    setBusy(true); setError('');
+    try { await api(`/users/${user._id}/rate-limit`, { perMin }, 'PUT'); onSaved(); }
+    catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="pricing-box">
+      <div className="card-head">
+        <h3 style={{ margin: 0 }}>API rate limit for this client</h3>
+        {rl.custom != null && <span className="pill pending">Custom</span>}
+      </div>
+      <p className="muted small">Requests per minute per API key, all verifications together. Now: <strong>{rl.effective}/min</strong>{rl.custom == null ? ' (default)' : ''}. Leave empty to use the default ({rl.default}/min).</p>
+      <form className="rate-form" onSubmit={(e) => { e.preventDefault(); if (valid) save(v === '' ? null : Number(v)); }}>
+        <div className="amount-input rate-input"><input aria-label="Requests per minute" inputMode="numeric" placeholder={String(rl.default)} value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, '').slice(0, 4))} /><span>/ min</span></div>
+        <button disabled={busy || !valid}>{busy ? 'Saving…' : 'Save limit'}</button>
+        <button type="button" className="secondary" disabled={busy || rl.custom == null} onClick={() => { setV(''); save(null); }}>Use default</button>
+        {!valid && <span className="hint err">Enter 1 to 1000</span>}
       </form>
       {error && <Alert>{error}</Alert>}
     </div>
@@ -201,6 +273,7 @@ function WalletModal({ user, onClose, onChanged }) {
           </div>
         )}
         {w && <PricingForm key={JSON.stringify(w.customPrice)} user={user} w={w} onSaved={() => { setMsg('Prices saved. They apply to this client\'s next check.'); load(); onChanged(); }} />}
+        {w?.rateLimit && <RateLimitForm key={String(w.rateLimit.custom)} user={user} rl={w.rateLimit} onSaved={() => { setMsg('Rate limit saved. It applies to this client\'s API keys within a few seconds.'); load(); onChanged(); }} />}
         <h3>Add or deduct funds</h3>
         <form onSubmit={submit} className="wm-form">
           <div className="segmented" role="radiogroup" aria-label="Type">
@@ -254,6 +327,7 @@ export default function Users() {
     <>
       <div className="page-head"><h1>Client accounts</h1></div>
       <CreateUser onCreated={load} />
+      <DefaultRateLimit onSaved={load} />
       <section className="card" style={{ marginTop: 16 }}>
         <h2>All clients</h2>
         {error && <Alert>{error}</Alert>}
@@ -272,13 +346,20 @@ export default function Users() {
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span>
                       <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
-                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
+                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
                     <td className="small nowrap">
                       <Link to={`/admin-keys?owner=${encodeURIComponent(u.username)}`} title="View this client's API keys">
                         {u.keys.live} live · {u.keys.test} test
                       </Link>
+                      {u.rateLimit && <div className="muted" title="API requests per minute per key">{u.rateLimit.effective}/min{u.rateLimit.custom != null && <span className="src-tag">CUSTOM</span>}</div>}
                     </td>
-                    <td>{u.verifications}</td>
+                    <td className="small nowrap">
+                      {u.checks?.total ? (
+                        <>{[['PAN', 'PAN'], ['AADHAAR', 'Aadhaar'], ['AADHAAR_PAN', 'Aadhaar → PAN'], ['SANCTIONS', 'Sanctions']].map(([t, label]) => (
+                          <div key={t}>{u.checks[t] ? <Link to={`/history?owner=${encodeURIComponent(u.username)}&type=${t}`} title={`View ${label} checks`}>{label} {u.checks[t]}</Link> : <span className="muted">{label} 0</span>}</div>
+                        ))}<div className="strong" style={{ marginTop: 2 }}><Link to={`/history?owner=${encodeURIComponent(u.username)}`}>Total {u.checks.total} →</Link></div></>
+                      ) : <span className="muted">None yet</span>}
+                    </td>
                     <td>
                       {resetId === u._id ? (
                         <ResetPassword user={u} onCancel={() => setResetId(null)} onDone={(m) => { setResetId(null); setMsg(m); }} />

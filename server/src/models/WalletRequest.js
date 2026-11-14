@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-// A client's request to add funds. Money is only added when a super admin approves it.
+// A client's request to add funds. Prepaid: added when a super admin approves it. Postpaid: added immediately.
 const walletRequestSchema = new mongoose.Schema(
   {
     owner: { type: String, required: true, index: true },     // client username
@@ -13,6 +13,7 @@ const walletRequestSchema = new mongoose.Schema(
     reviewedAt: Date,
     txnId: { type: mongoose.Schema.Types.ObjectId, ref: 'WalletTxn' },
     invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' },
+    postpaid: { type: Boolean, default: false },               // added instantly because Postpaid was on (payment collected later)
   },
   { timestamps: true }
 );

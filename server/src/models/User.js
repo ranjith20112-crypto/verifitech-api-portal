@@ -15,6 +15,9 @@ const userSchema = new mongoose.Schema(
     pricePanPaise: { type: Number, default: null, min: 0 },
     priceAadhaarPaise: { type: Number, default: null, min: 0 },
     priceAadhaarPanPaise: { type: Number, default: null, min: 0 },
+    priceSanctionsPaise: { type: Number, default: null, min: 0 },
+    // API requests per minute per key for this client. null = the default set on the Client accounts page
+    rateLimitPerMin: { type: Number, default: null, min: 1, max: 1000 },
     // Billing details printed on invoices (filled by the client or the super admin)
     billing: { name: String, address: String, gstin: String, state: String, stateCode: String, email: String, phone: String },
     createdBy: String,
@@ -29,6 +32,7 @@ export const customPriceOf = (u) => ({
   PAN: rupeesOrNull(u.pricePanPaise),
   AADHAAR: rupeesOrNull(u.priceAadhaarPaise),
   AADHAAR_PAN: rupeesOrNull(u.priceAadhaarPanPaise),
+  SANCTIONS: rupeesOrNull(u.priceSanctionsPaise),
 });
 
 userSchema.set('toJSON', {
@@ -37,7 +41,7 @@ userSchema.set('toJSON', {
     r.wallet = (r.walletPaise || 0) / 100;
     r.liveEnabled = r.liveEnabled !== false;
     r.customPrice = customPriceOf(r);
-    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise;
+    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise;
     return r;
   },
 });

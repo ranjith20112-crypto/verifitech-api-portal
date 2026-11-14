@@ -11,8 +11,10 @@ export default function Invoices() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [hidden, setHidden] = useState(false);
+
   useEffect(() => {
-    api('/invoices').then(setItems).catch((e) => setError(friendly(e)));
+    api('/invoices').then(setItems).catch((e) => (e.code === 'INVOICES_HIDDEN' ? setHidden(true) : setError(friendly(e))));
     api('/invoices/billing/me').then(setBilling).catch(() => setBilling({}));
   }, []);
 
@@ -21,6 +23,15 @@ export default function Invoices() {
     try { setBilling(await api('/invoices/billing/me', billing, 'PUT')); setMsg('Billing details saved. They will appear on your next invoices.'); }
     catch (err) { setError(friendly(err)); }
     finally { setBusy(false); }
+  }
+
+  if (hidden) {
+    return (
+      <section className="card">
+        <h1>Invoices</h1>
+        <p className="muted">Invoices are not available in your portal. Contact your administrator if you need a copy.</p>
+      </section>
+    );
   }
 
   return (

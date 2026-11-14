@@ -33,13 +33,15 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing & wallet'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
   const [base, setBase] = useState('http://localhost:5000');
   useEffect(() => { api('/health').then((h) => h.apiBase && setBase(h.apiBase)).catch(() => {}); }, []);
   const B = base.replace(/\/$/, '');
+  const [L, setL] = useState(65); // this client's API rate limit (set by the administrator)
+  useEffect(() => { api('/keys/limit').then((r) => r.perMin && setL(r.perMin)).catch(() => {}); }, []);
 
   const pan = {
     curl: `curl -X POST ${B}/v1/pan/verify \\
@@ -177,6 +179,44 @@ if not res.ok:
 print("PAN linked:", data["masked_pan"]) if data["verified"] else print("No PAN linked to this Aadhaar")`,
   };
 
+  const sanctions = {
+    curl: `curl -X POST ${B}/v1/sanctions/screen \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"Hafiz Muhammad Saeed","type":"individual","dob":"1950"}'`,
+    node: `const res = await fetch('${B}/v1/sanctions/screen', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    name: 'Hafiz Muhammad Saeed', // person or company name
+    type: 'individual',           // optional: individual | entity
+    dob: '1950',                  // optional: year or YYYY-MM-DD, cuts false alarms
+  }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+if (data.result === 'possible_match') {
+  // Send for manual review: a hit is not proof on its own
+  console.log(\`\${data.hit_count} possible match(es):\`, data.hits.map((h) => \`\${h.source} \${h.listed_name} (\${h.score})\`));
+} else {
+  console.log('Clear: not on UN, OFAC or EU lists');
+}`,
+    python: `res = requests.post(
+    "${B}/v1/sanctions/screen",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"name": "Hafiz Muhammad Saeed", "type": "individual", "dob": "1950"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+if data["result"] == "possible_match":
+    for h in data["hits"]:  # send for manual review
+        print(h["source"], h["listed_name"], h["score"])
+else:
+    print("Clear: not on UN, OFAC or EU lists")`,
+  };
+
   const tabs = (o) => [
     { label: 'cURL', lang: 'bash', code: o.curl },
     { label: 'Node.js', lang: 'javascript', code: o.node },
@@ -192,7 +232,7 @@ print("PAN linked:", data["masked_pan"]) if data["verified"] else print("No PAN 
 
       <article className="docs-body">
         <h1 id="overview">Integration guide</h1>
-        <p className="lead">Add PAN, Aadhaar and Aadhaar → PAN verification to your own website, app or back office with a few HTTPS calls.</p>
+        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN and sanctions screening to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
           <div><span>2</span><p>Build against the free sandbox</p></div>
@@ -201,7 +241,7 @@ print("PAN linked:", data["masked_pan"]) if data["verified"] else print("No PAN 
         <dl className="kv">
           <dt>Base URL</dt><dd><code>{B}</code></dd>
           <dt>Format</dt><dd>JSON request and response bodies, UTF-8</dd>
-          <dt>Rate limit</dt><dd>60 requests per minute per key (HTTP 429 above that). See <a href="#limits">Rate limits</a></dd>
+          <dt>Rate limit</dt><dd>{L} requests per minute per key (HTTP 429 above that). See <a href="#limits">Rate limits</a></dd>
         </dl>
 
         <h2 id="auth">Authentication</h2>
@@ -235,6 +275,7 @@ Content-Type: application/json`}</Code>
             <tr><td><code>/v1/pan/verify</code></td><td>Yes, per completed check (also when <code>verified</code> is <code>false</code>)</td></tr>
             <tr><td><code>/v1/aadhaar/init</code></td><td>Yes, one charge per Aadhaar verification</td></tr>
             <tr><td><code>/v1/aadhaar-pan/check</code></td><td>Yes, per completed check (also when <code>verified</code> is <code>false</code>)</td></tr>
+            <tr><td><code>/v1/sanctions/screen</code></td><td>Yes, per completed screening (clear or possible match)</td></tr>
             <tr><td><code>/v1/aadhaar/fetch</code></td><td>No, poll as often as needed (within the rate limit)</td></tr>
             <tr><td>Invalid input (HTTP 400)</td><td>No, rejected before charging</td></tr>
             <tr><td>Upstream failure (422 / 5xx)</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error)</td></tr>
@@ -375,6 +416,83 @@ Content-Type: application/json`}</Code>
           <strong>Good to know:</strong> <code>verified: true</code> means a PAN is linked to this Aadhaar. Only the masked PAN is returned; the full PAN and the holder's name are not. To get those, run <a href="#pan">PAN verification</a> with the full PAN from your customer. A well-formed Aadhaar with no linked PAN returns <code>verified: false</code> and, in live mode, is still billed. The Aadhaar number is never stored in full: History shows only the masked number.
         </div>
 
+        <h2 id="sanctions">Sanctions screening</h2>
+        <p>Checks a person or company name against the <strong>UN Security Council</strong> consolidated list, the <strong>US OFAC SDN</strong> list and the <strong>EU</strong> consolidated financial sanctions list. Lists are refreshed every 6 hours. Matching handles spelling variants, initials, word order and aliases. One call, no customer action needed.</p>
+        <Endpoint method="POST" path="/v1/sanctions/screen" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Full name of the person or company, 3 to 200 characters</td></tr>
+            <tr><td><code>type</code></td><td>string</td><td>No</td><td><code>individual</code> or <code>entity</code> (company / organisation). Leave out to search both.</td></tr>
+            <tr><td><code>dob</code></td><td>string</td><td>No</td><td>Date of birth <code>1975-05-12</code> or just the year <code>1975</code>. Recommended: same-name entries with a different birth year are set aside, so you get fewer false alarms.</td></tr>
+            <tr><td><code>threshold</code></td><td>number</td><td>No</td><td>Minimum name-match score, 50 to 100. Default <code>85</code>. Lower finds more possible matches.</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(sanctions)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Possible match
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "name": "Hafiz Muhammad Saeed",
+  "result": "possible_match",
+  "hit_count": 2,
+  "hits": [
+    {
+      "source": "UN",
+      "reference": "QDi.263",
+      "type": "individual",
+      "listed_name": "HAFIZ MUHAMMAD SAEED",
+      "matched_name": "HAFIZ MUHAMMAD SAEED",
+      "score": 100,
+      "dob_match": true,
+      "dob": ["1950-06-05"],
+      "nationality": ["Pakistan"],
+      "programme": "Al-Qaida",
+      "listed_on": "2008-12-10"
+    },
+    { "source": "EU", "reference": "5419", "listed_name": "Hafiz Muhammad Saeed", "score": 100, "…": "…" }
+  ],
+  "threshold": 85,
+  "lists": {
+    "UN":   { "generated": "2026-10-17T23:00:01.054Z", "count": 1010 },
+    "OFAC": { "generated": null, "count": 17556 },
+    "EU":   { "generated": "15/10/2026", "count": 6234 }
+  },
+  "lists_as_of": "2026-10-18T03:00:00.000Z",
+  "billing": { "charged": 5, "balance": 481 }
+}
+
+// Clear
+{
+  "request_id": "…", "mode": "live",
+  "name": "Rahul Kumar Sharma",
+  "result": "clear",
+  "hit_count": 0,
+  "hits": [],
+  "threshold": 85,
+  "lists": { "UN": { "…": "…" }, "OFAC": { "…": "…" }, "EU": { "…": "…" } },
+  "lists_as_of": "2026-10-18T03:00:00.000Z",
+  "billing": { "charged": 5, "balance": 476 }
+}`}</Code>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Hit field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>source</code></td><td>Which list: <code>UN</code>, <code>OFAC</code> or <code>EU</code></td></tr>
+            <tr><td><code>reference</code></td><td>The entry's id on that list</td></tr>
+            <tr><td><code>listed_name</code> / <code>matched_name</code></td><td>The listed name, and the name or alias on the entry that matched yours</td></tr>
+            <tr><td><code>score</code></td><td>Name similarity, 0 to 100</td></tr>
+            <tr><td><code>dob_match</code></td><td><code>true</code> when the birth year you sent matches the entry</td></tr>
+            <tr><td><code>dob</code>, <code>nationality</code>, <code>programme</code>, <code>listed_on</code></td><td>Details from the list entry, to help you decide</td></tr>
+            <tr><td><code>lists</code> (top level)</td><td>Each list checked (<code>UN</code>, <code>OFAC</code>, <code>EU</code>): number of entries (<code>count</code>) and when the source published it (<code>generated</code>; format varies by list, may be <code>null</code>)</td></tr>
+          </tbody>
+        </table></div>
+        <div className="callout warn">
+          <strong>A hit is not proof.</strong> <code>possible_match</code> means at least one listed name is similar enough and wasn't ruled out by date of birth. Send it for manual review and compare the details (date of birth, nationality) before refusing anyone. <code>clear</code> means no entry matched at the chosen threshold. Both results are billed in live mode.
+        </div>
+
         <h2 id="postman">Test with Postman</h2>
         <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
         <div className="postman-dl">
@@ -387,6 +505,7 @@ Content-Type: application/json`}</Code>
           <li>Open <strong>Environments → Verifitech TEST</strong> and paste your <code>vt_test_…</code> key into <code>api_key</code>. Do the same for <strong>LIVE</strong> with a <code>vt_live_…</code> key. Create keys on <Link to="/keys">API Keys</Link>.</li>
           <li>Pick <strong>Verifitech TEST</strong> in the environment menu (top right) and send <strong>PAN → Verify PAN</strong>. You should get <code>"mode": "test"</code> and sample data. Nothing is charged.</li>
           <li>For Aadhaar, send <strong>1. Start</strong> (it saves the <code>transaction_id</code> for you), then <strong>2. Fetch result</strong>.</li>
+          <li>For sanctions, send <strong>Sanctions screening → Screen a name</strong>.</li>
           <li>For Aadhaar → PAN, send <strong>Aadhaar → PAN check → Check PAN linked to Aadhaar</strong>. With a live key, duplicate it and enter a real Aadhaar number.</li>
           <li>Switch to <strong>Verifitech LIVE</strong> and send again with real details. The response shows <code>"mode": "live"</code> and <code>billing.charged</code>, and the check appears in your History and Wallet.</li>
         </ol>
@@ -444,6 +563,9 @@ Content-Type: application/json`}</Code>
           </tbody>
         </table></div>
 
+        <h3 id="dummy-sanctions">Sanctions screening</h3>
+        <p className="muted small">With a test key, the name <code>Hafiz Muhammad Saeed</code> <CopyButton text="Hafiz Muhammad Saeed" label="Copy" /> returns <code>possible_match</code> with 2 sample hits (UN and EU). Any other valid name returns <code>clear</code>. Names are real list data in live mode, so they are never refused there.</p>
+
         <h3>All sandbox rules</h3>
         <div className="table-wrap"><table>
           <thead><tr><th>Endpoint</th><th>Input</th><th>Result</th></tr></thead>
@@ -454,6 +576,8 @@ Content-Type: application/json`}</Code>
             <tr><td>Aadhaar → PAN check</td><td>Any valid Aadhaar number</td><td><code>verified: true</code>, <code>masked_pan: "ABCXXXX34F"</code></td></tr>
             <tr><td>Aadhaar → PAN check</td><td>Valid Aadhaar ending <code>0000</code>, e.g. <code>234567900000</code></td><td><code>verified: false</code> (no PAN linked)</td></tr>
             <tr><td>Aadhaar → PAN check</td><td>Not 12 digits, or check digit wrong</td><td><code>400 INVALID_AADHAAR</code></td></tr>
+            <tr><td>Sanctions screen</td><td><code>Hafiz Muhammad Saeed</code> (type left out or <code>individual</code>)</td><td><code>result: possible_match</code>, 2 hits</td></tr>
+            <tr><td>Sanctions screen</td><td>Any other name, 3–200 characters</td><td><code>result: clear</code>, no hits</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>1111</code></td><td><code>status: pending</code> (always)</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>0000</code></td><td><code>status: failed</code> (customer declined)</td></tr>
@@ -466,7 +590,7 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Limit</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td className="strong">Requests per key</td><td>60 per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN)</td></tr>
+            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions)</td></tr>
             <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>
@@ -475,11 +599,11 @@ Content-Type: application/json`}</Code>
           </tbody>
         </table></div>
         <p>Every response includes these headers so you can see where you stand:</p>
-        <Code lang="http">{`RateLimit-Limit: 60          # requests allowed per window
+        <Code lang="http">{`RateLimit-Limit: ${L}          # requests allowed per window
 RateLimit-Remaining: 42      # requests left in this window
 RateLimit-Reset: 37          # seconds until the window resets`}</Code>
         <p>If you go over the limit, the call is refused with HTTP <code>429</code> and is <strong>not charged</strong>. The response has a <code>Retry-After</code> header with the number of seconds to wait:</p>
-        <Code lang="json">{`{ "error": { "code": "RATE_LIMITED", "message": "Too many requests: 60 per minute per key. Retry after the Retry-After header." } }`}</Code>
+        <Code lang="json">{`{ "error": { "code": "RATE_LIMITED", "message": "Too many requests: ${L} per minute per key. Retry after the Retry-After header." } }`}</Code>
         <h4>Tips</h4>
         <ul>
           <li>When you get a <code>429</code>, wait for <code>Retry-After</code> seconds, then retry. Don't retry immediately in a loop.</li>
@@ -494,7 +618,7 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>HTTP</th><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead>
           <tbody>
-            <tr><td>400</td><td><code>INVALID_PAN</code>, <code>INVALID_AADHAAR</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
+            <tr><td>400</td><td><code>INVALID_PAN</code>, <code>INVALID_AADHAAR</code>, <code>INVALID_NAME</code>, <code>INVALID_TYPE</code>, <code>INVALID_DOB</code>, <code>INVALID_THRESHOLD</code>, <code>MISSING_NAME</code>, <code>MISSING_CONTACT</code>, <code>INVALID_MOBILE</code>, <code>INVALID_EMAIL</code>, <code>INVALID_REDIRECT</code>, <code>INVALID_TXN</code>, <code>INVALID_JSON</code></td><td>Request is invalid</td><td>Fix the input. Don't retry as-is.</td></tr>
             <tr><td>400</td><td><code>TEST_DATA_ON_LIVE</code></td><td>A sandbox test PAN or Aadhaar was sent with a live key</td><td>Use real details, or switch to a test key. Not charged.</td></tr>
             <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, mistyped, or created on a different site</td><td>Copy the whole key; call the same site where it was created</td></tr>
             <tr><td>401</td><td><code>API_KEY_REVOKED</code></td><td>The key was revoked (or its account deleted)</td><td>Create a new key on the API Keys page</td></tr>
@@ -503,7 +627,7 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
             <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>
             <tr><td>404</td><td><code>NOT_FOUND</code></td><td>Unknown transaction or endpoint</td><td>Check the id/path</td></tr>
             <tr><td>422</td><td><code>INVALID_INPUT</code></td><td>The source rejected the value</td><td>Check the details. Not billed.</td></tr>
-            <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>Over 60 requests/minute for this key (see <a href="#limits">Rate limits</a>)</td><td>Wait for <code>Retry-After</code> seconds. Not charged.</td></tr>
+            <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>Over {L} requests/minute for this key (see <a href="#limits">Rate limits</a>)</td><td>Wait for <code>Retry-After</code> seconds. Not charged.</td></tr>
             <tr><td>502 / 503 / 504</td><td><code>VENDOR_ERROR</code>, <code>ROUTER_NO_VENDOR</code>, <code>TIMEOUT</code></td><td>Temporary upstream problem</td><td>Retry with backoff (e.g. 2 s, 4 s, 8 s)</td></tr>
           </tbody>
         </table></div>
@@ -512,7 +636,7 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
         <h2 id="checklist">Go-live checklist</h2>
         <ul className="checklist">
           <li>Calls are made from your server, and the key is in an environment variable (not in code or git).</li>
-          <li>You handle <code>verified: false</code>, <code>pending</code> and <code>failed</code>, not just success.</li>
+          <li>You handle <code>verified: false</code>, <code>pending</code> and <code>failed</code>, not just success. Sanctions <code>possible_match</code> results go to manual review.</li>
           <li>Temporary errors (429, 5xx) are retried with backoff; 4xx errors are not.</li>
           <li>Your <code>redirectionUrl</code> page reads the saved <code>transaction_id</code> and calls fetch.</li>
           <li>Your wallet has enough balance, and you handle <code>402 WALLET_LOW</code> (e.g. alert your team).</li>

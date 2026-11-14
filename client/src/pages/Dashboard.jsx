@@ -50,9 +50,11 @@ export default function Dashboard() {
             <Stat label="Total verifications" value={s.total} />
             <Stat label="PAN checks" value={sum(s.PAN)} />
             <Stat label="Aadhaar checks" value={sum(s.AADHAAR) + sum(s.AADHAAR_PAN)} />
+            <Stat label="Sanctions screenings" value={sum(s.SANCTIONS)} />
+            <Stat label="Possible sanctions matches" value={s.SANCTIONS?.NOT_VERIFIED} tone={s.SANCTIONS?.NOT_VERIFIED ? 'err' : ''} />
             <Stat label="Verified" value={(s.PAN.VERIFIED || 0) + (s.AADHAAR.VERIFIED || 0) + (s.AADHAAR_PAN?.VERIFIED || 0)} tone="ok" />
             <Stat label="Waiting on customer" value={s.AADHAAR.PENDING} tone="warn" />
-            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0)} tone="err" />
+            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0) + (s.SANCTIONS?.FAILED || 0)} tone="err" />
           </div>
           <section className="card">
             <div className="card-head"><h2>Recent activity</h2><Link to="/history">View all →</Link></div>
@@ -62,7 +64,7 @@ export default function Dashboard() {
                   <li key={v._id}>
                     <span className="type">{typeLabel(v)}</span>
                     <span className="who">{v.result?.name || v.reference || v.contact || '—'}</span>
-                    <StatusPill status={v.status} />
+                    <StatusPill status={v.status} type={v.type} />
                     <span className="muted small">{fmtDate(v.createdAt)}</span>
                   </li>
                 ))}

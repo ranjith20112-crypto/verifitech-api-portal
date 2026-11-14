@@ -16,6 +16,7 @@
     "mongoose": "^8.8.1",
     "nodemailer": "^10.5.0",
     "pdfkit": "^0.15.2",
-    "svg-to-pdfkit": "^0.1.8"
+    "svg-to-pdfkit": "^0.1.8",
+    "web-push": "3.6.7"
   }
 }

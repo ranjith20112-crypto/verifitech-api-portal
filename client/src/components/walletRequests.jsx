@@ -6,7 +6,8 @@ export const REQ_STATUS = {
   rejected: { label: 'Rejected', pill: 'failed' },
 };
 
-export function RequestStatus({ status }) {
+export function RequestStatus({ status, postpaid }) {
+  if (postpaid && status === 'approved') return <span className="pill live-pill" title="Added instantly because Postpaid is on">Added (postpaid)</span>;
   const s = REQ_STATUS[status] || REQ_STATUS.pending;
   return <span className={`pill ${s.pill}`}>{s.label}</span>;
 }
@@ -24,10 +25,10 @@ export function MyRequests({ items }) {
               <td className="small nowrap">{fmtDate(r.createdAt)}</td>
               <td className="num nowrap">{inr(r.amount)}</td>
               <td className="small">{r.reference || '—'}</td>
-              <td><RequestStatus status={r.status} /></td>
+              <td><RequestStatus status={r.status} postpaid={r.postpaid} /></td>
               <td className="small">
                 {r.status === 'pending' && <span className="muted">Waiting for administrator</span>}
-                {r.status === 'approved' && <>Added to wallet on {fmtDate(r.reviewedAt)}</>}
+                {r.status === 'approved' && <>Added to wallet on {fmtDate(r.reviewedAt)}{r.postpaid && <span className="muted"> · to be billed</span>}</>}
                 {r.status === 'rejected' && <>Reason: {r.reason || '—'}</>}
               </td>
             </tr>

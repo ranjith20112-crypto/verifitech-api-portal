@@ -352,10 +352,10 @@ th code { text-transform: none; letter-spacing: 0; }
 /* ---------- Per-client pricing ---------- */
 .pricing-box { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 6px; }
 .pricing-box p { margin: 6px 0 4px; }
-.pricing-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto auto; gap: 10px; align-items: end; }
+.pricing-form { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto auto; gap: 10px; align-items: end; }
 .pricing-form label { margin-top: 6px; }
 .pricing-form button { margin: 0; }
-@media (max-width: 900px) { .pricing-form { grid-template-columns: 1fr 1fr 1fr; } }
+@media (max-width: 1100px) { .pricing-form { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .pricing-form { grid-template-columns: 1fr; } }
 .postman-dl { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
 .link-plain { background: none !important; border: 0; box-shadow: none; padding: 0; height: auto; color: var(--primary); font-weight: 600; font-size: 14px; }
@@ -432,3 +432,79 @@ label.check input { width: auto; height: auto; }
 .req-pill .ico svg { width: 16px; height: 16px; fill: currentColor; }
 .req-pill:hover { text-decoration: none; filter: brightness(.97); }
 @media (max-width: 800px) { .req-pill { padding: 4px 9px; font-size: 12px; } }
+
+/* Razorpay online top-up */
+.pay-form { display: grid; grid-template-columns: minmax(0, 280px) auto; gap: 10px; align-items: center; margin-top: 10px; }
+.pay-form button { margin: 0; }
+.quick-amts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+@media (max-width: 600px) { .pay-form { grid-template-columns: 1fr; } }
+
+/* Admin: payment methods */
+.pay-methods { display: grid; gap: 10px; margin-top: 8px; }
+.pay-method { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.pay-toggle.on { color: var(--primary); }
+.pay-toggle.on .switch { background: var(--primary); }
+.pay-toggle input:disabled + .switch { opacity: .5; }
+@media (max-width: 800px) { .pay-toggle { font-size: 13px; gap: 8px; } .pay-method { flex-wrap: wrap; } }
+
+/* Admin dashboard */
+.stats.stats-4 { grid-template-columns: repeat(4, 1fr); }
+.period-select { width: auto; min-width: 160px; }
+.type-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.type-card { border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tc-total { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tc-rows { display: grid; gap: 4px; font-size: 13px; }
+.tc-rows > div { display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); }
+.tc-rows > div span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tc-foot { border-top: 1px solid var(--border); padding-top: 8px; margin-top: auto; }
+.ok-text { color: var(--ok); } .err-text { color: var(--err); }
+@media (max-width: 1100px) { .type-grid { grid-template-columns: 1fr 1fr; } .stats.stats-4 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .type-grid { grid-template-columns: 1fr; } }
+
+/* Sanctions screening details */
+.sanction-details { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+.sanction-details h3 { margin: 0 0 8px; }
+.sanction-details h4 { margin: 18px 0 8px; }
+.sanction-details .ghost { margin-top: 14px; padding-left: 0; }
+.hit-list { display: grid; gap: 10px; }
+.hit-card { border: 1px solid var(--err-bg); border-left: 3px solid var(--err); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.hit-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hit-src { font-weight: 700; }
+.hit-score { font-size: 12px; font-weight: 700; color: var(--err); background: var(--err-bg); padding: 2px 8px; border-radius: 99px; }
+.hit-name { font-size: 16px; font-weight: 700; margin: 6px 0 4px; }
+.hit-kv { margin: 0; }
+.raw-json { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 12px; max-height: 420px; overflow: auto; margin-top: 8px; white-space: pre; }
+.hit-kv { border: 0; padding: 0; background: none; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 13px; }
+.sanction-details dl.kv:not(.hit-kv) { grid-template-columns: 160px 1fr; }
+@media (max-width: 600px) { .hit-kv, .sanction-details dl.kv:not(.hit-kv) { grid-template-columns: 1fr; } }
+
+/* Rate limit forms */
+.rate-form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rate-form button { margin: 0; }
+.rate-input { width: 150px; }
+.rate-input span { order: 2; padding: 0 10px 0 0; white-space: nowrap; }
+
+.filters.filters-4 { grid-template-columns: 1.2fr 2fr 1fr 1fr; }
+@media (max-width: 800px) { .filters.filters-4 { grid-template-columns: 1fr; } }
+
+/* PWA: install button, notifications */
+.install-btn { display: flex; align-items: center; gap: 10px; margin: 8px 12px; background: var(--surface-2) !important; color: var(--text) !important; border: 1px solid var(--border) !important; font-weight: 600; justify-content: center; }
+.install-btn .ico svg { width: 18px; height: 18px; fill: currentColor; display: block; }
+.icon-btn.bell svg { fill: var(--muted); }
+.icon-btn.bell.on svg { fill: var(--primary); }
+.push-nudge, .push-err { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 24px; font-size: 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.push-nudge .ico svg { width: 18px; height: 18px; fill: var(--primary); display: block; }
+.push-nudge > span:nth-child(2) { flex: 1; min-width: 200px; }
+.push-nudge button { margin: 0; }
+.push-err { background: var(--err-bg); color: var(--err); }
+@media (max-width: 800px) { .push-nudge, .push-err { padding: 10px 16px; } }
+
+/* Notification bell panel */
+.bell-wrap { position: relative; }
+.bell-panel { position: absolute; right: 0; top: calc(100% + 8px); width: min(360px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 14px; z-index: 50; }
+.bell-panel p { margin: 4px 0 10px; }
+.bell-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.bell-actions button { margin: 0; }
+.bell-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--text-2); }
+.bell-panel .alert { margin: 6px 0 0; }

@@ -2,9 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import WalletRequest from '../models/WalletRequest.js';
-import { adjustWallet } from '../services/wallet.js';
-import { createInvoiceForTopup } from '../services/invoice.js';
-import { requestJSON } from '../services/walletRequests.js';
+import { requestJSON, creditRequest } from '../services/walletRequests.js';
 
 // Super admin: review clients' wallet top-up requests
 const router = Router();
@@ -34,18 +32,8 @@ router.post('/:id/approve', async (req, res) => {
     { new: true }
   );
   if (!r) return fail(res, 'ALREADY_REVIEWED', 'This request was already approved or rejected. Refresh the list.', 409);
-  const desc = `Top-up request approved${r.reference ? ` (Ref: ${r.reference})` : ''}`;
-  const done = await adjustWallet(r.owner, 'credit', r.amountPaise, desc, req.user);
-  if (!done) {
-    r.status = 'rejected'; r.reason = 'Client account no longer exists'; await r.save();
-    return fail(res, 'NOT_FOUND', 'The client account no longer exists. The request was closed.', 404);
-  }
-  r.txnId = done.txn._id;
-  try {
-    const inv = await createInvoiceForTopup(done.txn);
-    if (inv) r.invoiceId = inv._id;
-  } catch (e) { console.error('[invoice] create failed:', e.message); }
-  await r.save();
+  const { done, gone } = await creditRequest(r, req.user);
+  if (gone) return fail(res, 'NOT_FOUND', 'The client account no longer exists. The request was closed.', 404);
   res.json({ request: requestJSON(r), balance: done.user.walletPaise / 100, switchedToLive: !!done.switchedToLive });
 });
 

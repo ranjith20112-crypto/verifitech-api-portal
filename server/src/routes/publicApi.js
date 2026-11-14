@@ -6,8 +6,9 @@ import ApiKey from '../models/ApiKey.js';
 import User, { isLive } from '../models/User.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
-import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar } from '../services/kyc.js';
-import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn } from '../services/sandbox.js';
+import { rateLimitFor } from '../services/rateLimit.js';
+import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions } from '../services/kyc.js';
+import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions } from '../services/sandbox.js';
 
 const router = Router();
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message, request_id: res.locals.requestId } });
@@ -32,6 +33,7 @@ async function apiKeyAuth(req, res, next) {
     if (!owner) return fail(res, 403, 'ACCOUNT_DISABLED', 'The account that owns this key is disabled.');
     if (k.mode === 'live' && !isLive(owner)) return fail(res, 403, 'LIVE_NOT_ENABLED', 'Live mode is not enabled for this account. Use a test key, or ask your administrator to enable Live mode.');
     req.apiKey = k;
+    req.apiOwner = owner;
     req.apiMode = k.mode;
     req.apiUser = k.owner;
     // Record usage at most once a minute per key
@@ -44,11 +46,11 @@ async function apiKeyAuth(req, res, next) {
 
 const perKeyLimit = rateLimit({
   windowMs: 60_000,
-  limit: 60,
+  limit: (req) => rateLimitFor(req.apiOwner), // admin-set: the client's own limit, else the default
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => String(req.apiKey?._id),
-  handler: (_req, res) => fail(res, 429, 'RATE_LIMITED', 'Too many requests: 60 per minute per key. Retry after the Retry-After header.'),
+  handler: (req, res) => fail(res, 429, 'RATE_LIMITED', `Too many requests: ${req.rateLimit?.limit} per minute per key. Retry after the Retry-After header.`),
 });
 
 router.use(apiKeyAuth, perKeyLimit);
@@ -104,6 +106,34 @@ router.post('/aadhaar/fetch', async (req, res) => {
   if (r.state === 'PENDING') { body.message = 'Customer has not finished DigiLocker yet. Poll again.'; if (r.retryAfter) body.retry_after = r.retryAfter; }
   if (r.state === 'FAILED') body.error = r.error;
   res.json(body);
+});
+
+// POST /v1/aadhaar-pan/check { aadhaar }  → is a PAN linked to this Aadhaar? (masked PAN only)
+router.post('/aadhaar-pan/check', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxAadhaarPan(req.body?.aadhaar);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await aadhaarToMaskedPan(req.body?.aadhaar, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/sanctions/screen { name, type?, dob?, threshold? } → UN / OFAC / EU sanctions lists
+router.post('/sanctions/screen', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxSanctions(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await screenSanctions(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
 });
 
 router.use((_req, res) => fail(res, 404, 'NOT_FOUND', 'Unknown endpoint. See the integration guide in the API Portal.'));

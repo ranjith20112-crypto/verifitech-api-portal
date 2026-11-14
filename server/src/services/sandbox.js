@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE, validateAadhaarNumber, maskAadhaar } from './kyc.js';
+import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions } from './kyc.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -63,4 +63,19 @@ export function sandboxAadhaarPan(raw) {
   const masked = maskAadhaar(aadhaar);
   if (aadhaar.endsWith('0000')) return { data: { verified: false, masked_aadhaar: masked, masked_pan: null } };
   return { data: { verified: true, masked_aadhaar: masked, masked_pan: 'ABCXXXX34F' } };
+}
+
+// Sanctions screening sample: this name returns a possible match, any other name is clear.
+export const DUMMY_SANCTIONS_MATCH = 'Hafiz Muhammad Saeed';
+const SANCTION_HITS = [
+  { source: 'UN', reference: 'QDi.263', type: 'individual', listed_name: 'HAFIZ MUHAMMAD SAEED', matched_name: 'HAFIZ MUHAMMAD SAEED', score: 100, dob_match: true, dob: ['1950-06-05'], nationality: ['Pakistan'], programme: 'Al-Qaida', listed_on: '2008-12-10' },
+  { source: 'EU', reference: '5419', type: 'individual', listed_name: 'Hafiz Muhammad Saeed', matched_name: 'Hafiz Muhammad Saeed', score: 100, dob_match: true, dob: ['1950-06-05'], nationality: [], programme: 'TAQA', listed_on: '2008-12-10' },
+];
+const SAMPLE_LISTS = { UN: { generated: '2026-10-17T23:00:01.054Z', count: 1010 }, OFAC: { generated: null, count: 17556 }, EU: { generated: '15/10/2026', count: 6234 } };
+export function sandboxSanctions(body) {
+  const { input, error } = validateSanctions(body);
+  if (error) return { error };
+  const match = input.name.toLowerCase() === DUMMY_SANCTIONS_MATCH.toLowerCase() && input.type !== 'entity';
+  const hits = match ? SANCTION_HITS : [];
+  return { data: { name: input.name, result: match ? 'possible_match' : 'clear', hit_count: hits.length, hits, threshold: input.threshold ?? 85, lists: SAMPLE_LISTS, lists_as_of: new Date().toISOString() } };
 }

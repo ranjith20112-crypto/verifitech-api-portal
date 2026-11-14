@@ -9,6 +9,8 @@ import WalletRequest from '../models/WalletRequest.js';
 import { adjustWallet, toRupees, txnJSON, prices, defaultPrices } from '../services/wallet.js';
 import { createInvoiceForTopup } from '../services/invoice.js';
 
+import { rateLimitFor, defaultRateLimit, parseRateLimit } from '../services/rateLimit.js';
+
 const router = Router();
 const USER_RE = /^[a-z0-9._-]{3,30}$/;
 const pwError = (p) => (typeof p !== 'string' || p.length < 6 ? 'Password must be at least 6 characters' : null);
@@ -17,15 +19,22 @@ const fail = (res, code, message, status = 400) => res.status(status).json({ err
 // GET /api/users
 router.get('/', async (_req, res) => {
   const users = await User.find().sort({ createdAt: -1 });
-  const counts = await Verification.aggregate([{ $group: { _id: '$createdBy', n: { $sum: 1 } } }]);
-  const byUser = Object.fromEntries(counts.map((c) => [c._id, c.n]));
+  // Live checks per client, split by type (PAN, AADHAAR, AADHAAR_PAN, SANCTIONS)
+  const counts = await Verification.aggregate([{ $group: { _id: { owner: '$createdBy', type: '$type' }, n: { $sum: 1 } } }]);
+  const byUser = {};
+  for (const c of counts) {
+    const u = byUser[c._id.owner] ||= { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0 };
+    u[c._id.type] = (u[c._id.type] || 0) + c.n;
+    u.total += c.n;
+  }
   const keyCounts = await ApiKey.aggregate([
     { $match: { revokedAt: null } },
     { $group: { _id: { owner: '$owner', mode: '$mode' }, n: { $sum: 1 } } },
   ]);
   const keys = {};
   for (const k of keyCounts) (keys[k._id.owner] ||= { test: 0, live: 0 })[k._id.mode] = k.n;
-  res.json(users.map((u) => ({ ...u.toJSON(), prices: prices(u), verifications: byUser[u.username] || 0, keys: keys[u.username] || { test: 0, live: 0 } })));
+  const defLimit = await defaultRateLimit();
+  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0 }, keys: keys[u.username] || { test: 0, live: 0 } })));
 });
 
 // POST /api/users { username, password, name? }
@@ -73,6 +82,7 @@ router.get('/:id/wallet', async (req, res) => {
     username: user.username, balance: toRupees(user.walletPaise || 0), liveEnabled: user.liveEnabled !== false,
     prices: prices(user), defaultPrices: defaultPrices(),
     customPrice: customPriceOf(user),
+    rateLimit: { custom: user.rateLimitPerMin ?? null, effective: await rateLimitFor(user), default: await defaultRateLimit() },
     txns: txns.map(txnJSON),
   });
 });
@@ -97,7 +107,17 @@ router.post('/:id/wallet', async (req, res) => {
   res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn), invoice: invoice && { _id: invoice._id, number: invoice.number }, switchedToLive: !!r.switchedToLive });
 });
 
-// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
+// PUT /api/users/:id/rate-limit { perMin }  — API requests per minute per key; null/empty = use the default
+router.put('/:id/rate-limit', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  const { value, error } = parseRateLimit(req.body?.perMin, { allowNull: true });
+  if (error) return fail(res, 'BAD_RATE_LIMIT', error);
+  const user = await User.findByIdAndUpdate(req.params.id, { rateLimitPerMin: value }, { new: true }).lean();
+  if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
+  res.json({ custom: user.rateLimitPerMin ?? null, effective: await rateLimitFor(user), default: await defaultRateLimit() });
+});
+
+// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
 router.put('/:id/pricing', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
@@ -108,7 +128,7 @@ router.put('/:id/pricing', async (req, res) => {
     if (!Number.isFinite(n) || n < 0 || n > 10000 || !/^\d+(\.\d{1,2})?$/.test(String(v).trim())) return { error: true };
     return { value: Math.round(n * 100) };
   };
-  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise' };
+  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise' };
   const updates = {};
   for (const [product, field] of Object.entries(FIELDS)) {
     if (!(product in (req.body || {}))) continue;

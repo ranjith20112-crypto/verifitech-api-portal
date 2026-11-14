@@ -1,7 +1,10 @@
 import { useState } from 'react';
 
-export function StatusPill({ status }) {
-  return <span className={`pill ${String(status).toLowerCase()}`}>{String(status).replace('_', ' ')}</span>;
+// Sanctions results read differently: VERIFIED = clear, NOT_VERIFIED = possible match
+const SANCTION_LABEL = { VERIFIED: ['verified', 'CLEAR'], NOT_VERIFIED: ['failed', 'POSSIBLE MATCH'] };
+export function StatusPill({ status, type }) {
+  const [cls, label] = (type === 'SANCTIONS' && SANCTION_LABEL[status]) || [String(status).toLowerCase(), String(status).replace('_', ' ')];
+  return <span className={`pill ${cls}`}>{label}</span>;
 }
 
 export function Alert({ kind = 'err', children }) {
