@@ -3,7 +3,7 @@ import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
-import { Alert } from '../components/ui.jsx';
+import { Alert, PriceTag } from '../components/ui.jsx';
 
 // Shows the Aadhaar as "1234 5678 9012" while typing; only digits are sent.
 const group = (d) => d.replace(/(\d{4})(?=\d)/g, '$1 ');
@@ -29,7 +29,7 @@ export default function AadhaarPanPage() {
 
   return (
     <>
-      <div className="page-head"><h1>Aadhaar → PAN check</h1></div>
+      <div className="page-head"><h1>Aadhaar → PAN check</h1><PriceTag wallet={wallet} type="AADHAAR_PAN" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Instantly checks whether an Aadhaar number is <strong>linked to a PAN</strong> and shows the masked PAN. No OTP or customer action needed.</p>
         <div className="callout small-callout">

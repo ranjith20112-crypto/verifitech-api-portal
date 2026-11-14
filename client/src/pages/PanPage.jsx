@@ -3,7 +3,7 @@ import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
-import { Alert, PanResult } from '../components/ui.jsx';
+import { Alert, PanResult, PriceTag } from '../components/ui.jsx';
 
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
@@ -28,7 +28,7 @@ export default function PanPage() {
 
   return (
     <>
-      <div className="page-head"><h1>PAN Verification</h1></div>
+      <div className="page-head"><h1>PAN Verification</h1><PriceTag wallet={wallet} type="PAN" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Check a PAN against Income Tax records.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>ABCDE1234F</code>, <code>AAACV1234C</code> (company), <code>CQRPK7788L</code> (no Aadhaar) or <code>AAAAA0000A</code> (not found)</span></div>}

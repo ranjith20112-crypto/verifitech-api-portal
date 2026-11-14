@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
-import SVGtoPDF from 'svg-to-pdfkit';
 import Statement from '../models/Statement.js';
 import Verification from '../models/Verification.js';
 import User from '../models/User.js';
@@ -132,9 +131,9 @@ export function statementCsv(st, items) {
 }
 
 // ---------- PDF ----------
-const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../client/public/verifitech-logo.svg');
-let logoSvg = null;
-try { logoSvg = fs.readFileSync(logoPath, 'utf8'); } catch { /* logo optional */ }
+const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../client/public/veverify-logo.png');
+let logoPng = null;
+try { logoPng = fs.readFileSync(logoPath); } catch { /* logo optional */ }
 const fmtDay = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
 const pdfText = (s) => String(s ?? '').replace(/→/g, '->'); // built-in PDF fonts have no arrow glyph
 
@@ -146,7 +145,7 @@ export function renderStatementPdf(st, items, seller, out) {
   const teal = '#0d8b8a'; const grey = '#5b6b6b'; const line = '#d9e3e3'; const ink = '#102a2a';
   const bottom = doc.page.height - 70;
 
-  if (logoSvg) { try { SVGtoPDF(doc, logoSvg, L, 40, { width: 150, height: 64, preserveAspectRatio: 'xMinYMid meet' }); } catch { /* ignore */ } }
+  if (logoPng) { try { doc.image(logoPng, L, 48, { fit: [160, 34] }); } catch { /* ignore */ } }
   doc.fillColor(teal).font('Helvetica-Bold').fontSize(18).text('USAGE STATEMENT', L, 48, { width: W, align: 'right' });
   doc.fillColor(ink).font('Helvetica').fontSize(10)
     .text(`Statement No: ${st.number}`, L, 74, { width: W, align: 'right' })
@@ -208,7 +207,7 @@ export function renderStatementPdf(st, items, seller, out) {
   for (let p = pages.start; p < pages.start + pages.count; p += 1) {
     doc.switchToPage(p);
     doc.page.margins.bottom = 0; // footer sits in the margin; don't let it start a new page
-    doc.fontSize(8).fillColor(grey).text(`${st.number} · Page ${p + 1} of ${pages.count} · Counts only; this is not a tax invoice.`, L, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
+    doc.fontSize(8).fillColor(grey).text(`${st.number} · Page ${p + 1} of ${pages.count} · Counts only; this is not a tax invoice. · VeVerify, a product of Verifitech.`, L, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
   }
   doc.end();
 }

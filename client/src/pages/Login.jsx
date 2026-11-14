@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { friendly } from '../api.js';
-import { Alert, Brand } from '../components/ui.jsx';
+import { Alert, Brand, ProductOf } from '../components/ui.jsx';
 
 export default function Login() {
   const { loggedIn, login, isSuper } = useAuth();
@@ -46,6 +46,7 @@ export default function Login() {
         <input id="p" type="password" autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} />
         <button className="block" disabled={!u || !p || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         {error && <Alert>{error}</Alert>}
+        <ProductOf />
       </form>
       </div>
     </div>

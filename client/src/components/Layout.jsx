@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
-import { Brand } from './ui.jsx';
+import { Brand, ProductOf } from './ui.jsx';
 import { useInstallPrompt, usePush, unsubscribeOnLogout, installHelp } from '../pwa.js';
 import { playCoin, soundOn, setSoundOn } from '../sound.js';
 
@@ -243,6 +243,7 @@ export default function Layout() {
         {pushErr && <div className="push-err" role="alert">{pushErr} <button className="ghost sm" onClick={() => setPushErr('')}>✕</button></div>}
         {isSuper && push.supported && !push.on && push.permission !== 'denied' && <PushNudge onEnable={togglePush} busy={push.busy} />}
         <main className="content"><Outlet /></main>
+        <footer className="app-footer"><ProductOf /></footer>
       </div>
     </div>
   );

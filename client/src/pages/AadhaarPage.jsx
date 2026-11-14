@@ -3,7 +3,7 @@ import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useAadhaarStatus, useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
-import { AadhaarOutcome, AadhaarNotVerified, Alert, CopyButton, Spinner } from '../components/ui.jsx';
+import { AadhaarOutcome, AadhaarNotVerified, Alert, CopyButton, Spinner, PriceTag } from '../components/ui.jsx';
 
 export function StatusTracker({ txn, view }) {
   const { state, data, error, polling, restart } = useAadhaarStatus(txn, { view });
@@ -56,7 +56,7 @@ export default function AadhaarPage({ statusOnly = false }) {
     const share = link.short_url || link.kyc_url;
     return (
       <>
-        <div className="page-head"><h1>{title}</h1></div>
+        <div className="page-head"><h1>{title}</h1><PriceTag wallet={wallet} type="AADHAAR" testMode={testMode} /></div>
         <section className="card narrow">
           <h2>Link created</h2>
           <div className="step-status">
@@ -96,7 +96,7 @@ export default function AadhaarPage({ statusOnly = false }) {
 
   return (
     <>
-      <div className="page-head"><h1>{title}</h1></div>
+      <div className="page-head"><h1>{title}</h1><PriceTag wallet={wallet} type="AADHAAR" testMode={testMode} /></div>
       <section className="card narrow">
         {statusOnly
           ? <p className="muted">Checks whether the customer's Aadhaar card is <strong>verified or not</strong>. You only see the result, the masked Aadhaar number and whether the name matches; no address, date of birth or photo.</p>

@@ -1,6 +1,6 @@
 {
-  "name": "Verifitech API Portal",
-  "short_name": "Verifitech",
+  "name": "VeVerify API Portal",
+  "short_name": "VeVerify",
   "description": "PAN, Aadhaar and sanctions verification portal",
   "id": "/",
   "start_url": "/",

@@ -112,8 +112,30 @@ export function AadhaarNotVerified({ reason }) {
 export function Brand({ size = 'md' }) {
   return (
     <div className={`brandmark ${size}`}>
-      <img src="/verifitech-logo.svg" alt="Verifitech" />
+      <img src="/veverify-logo.png" alt="VeVerify" />
       <span className="portal-tag">API Portal</span>
     </div>
+  );
+}
+
+/** "VeVerify · A product of Verifitech" credit line. */
+export function ProductOf({ className = '' }) {
+  return (
+    <p className={`product-of ${className}`}>
+      <strong>VeVerify</strong> · A product of{' '}
+      <a href="https://verifitech.com" target="_blank" rel="noopener noreferrer">Verifitech</a> © {new Date().getFullYear()}
+    </p>
+  );
+}
+
+/** "₹6 per check" badge for a verification page. Free in test mode; hidden until the price is known. */
+export function PriceTag({ wallet, type, testMode }) {
+  if (testMode) return <span className="price-tag test">Free in test mode</span>;
+  const p = wallet?.prices?.[type];
+  if (p == null) return null;
+  return (
+    <span className="price-tag" title="Charged from your account for each completed check. Failed checks are refunded.">
+      <strong>{p === 0 ? 'Free' : `₹${p.toLocaleString('en-IN', { minimumFractionDigits: p % 1 ? 2 : 0, maximumFractionDigits: 2 })}`}</strong>{p === 0 ? '' : ' per check'}
+    </span>
   );
 }

@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PassThrough } from 'node:stream';
 import PDFDocument from 'pdfkit';
-import SVGtoPDF from 'svg-to-pdfkit';
 import { Invoice, Counter, InvoiceSettings } from '../models/Invoice.js';
 import User from '../models/User.js';
 import WalletTxn from '../models/WalletTxn.js';
@@ -102,9 +101,9 @@ export function inWords(paise) {
 // ---------- PDF ----------
 const money = (p) => `Rs. ${(p / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDay = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../client/public/verifitech-logo.svg');
-let logoSvg = null;
-try { logoSvg = fs.readFileSync(logoPath, 'utf8'); } catch { /* logo optional */ }
+const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../client/public/veverify-logo.png');
+let logoPng = null;
+try { logoPng = fs.readFileSync(logoPath); } catch { /* logo optional */ }
 
 /** Streams the invoice as a PDF into `out` (an HTTP response or any writable stream). */
 const SERVICE = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar -> PAN check', SANCTIONS: 'Sanctions screening' };
@@ -117,7 +116,7 @@ export function renderInvoicePdf(inv, out, usage) {
   const teal = '#0d8b8a'; const grey = '#5b6b6b'; const line = '#d9e3e3';
 
   // Header
-  if (logoSvg) { try { SVGtoPDF(doc, logoSvg, 48, 40, { width: 150, height: 64, preserveAspectRatio: 'xMinYMid meet' }); } catch { /* ignore */ } }
+  if (logoPng) { try { doc.image(logoPng, 48, 48, { fit: [160, 34] }); } catch { /* ignore */ } }
   const title = inv.seller?.gstin ? 'TAX INVOICE' : 'INVOICE';
   doc.fillColor(teal).font('Helvetica-Bold').fontSize(20).text(title, 48, 48, { width: W, align: 'right' });
   doc.fillColor('#102a2a').font('Helvetica').fontSize(10)
@@ -206,7 +205,7 @@ export function renderInvoicePdf(inv, out, usage) {
 
   // Footer
   doc.page.margins.bottom = 0;
-  doc.fontSize(8).fillColor(grey).text('This is a computer-generated invoice and does not require a signature.', 48, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
+  doc.fontSize(8).fillColor(grey).text('This is a computer-generated invoice and does not require a signature.  ·  VeVerify, a product of Verifitech.', 48, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
   doc.end();
 }
 

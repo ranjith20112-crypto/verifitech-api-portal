@@ -3,7 +3,7 @@ import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
-import { Alert } from '../components/ui.jsx';
+import { Alert, PriceTag } from '../components/ui.jsx';
 
 const SOURCES = { UN: 'UN Security Council', OFAC: 'US OFAC (SDN)', EU: 'EU Consolidated' };
 
@@ -117,7 +117,7 @@ export default function SanctionsPage() {
 
   return (
     <>
-      <div className="page-head"><h1>Sanctions screening</h1></div>
+      <div className="page-head"><h1>Sanctions screening</h1><PriceTag wallet={wallet} type="SANCTIONS" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Checks a person or company name against the <strong>UN Security Council</strong>, <strong>US OFAC (SDN)</strong> and <strong>EU</strong> sanctions lists. Lists are refreshed every 6 hours. Handles spelling variants, initials, word order and aliases.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>Hafiz Muhammad Saeed</code> (match) or any other name (clear)</span></div>}

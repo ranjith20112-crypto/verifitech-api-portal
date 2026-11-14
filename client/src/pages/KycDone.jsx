@@ -2,7 +2,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { useAadhaarStatus } from '../hooks.js';
 import { TestNote } from '../testmode.jsx';
-import { AadhaarOutcome, AadhaarNotVerified, Alert, Brand, Spinner } from '../components/ui.jsx';
+import { AadhaarOutcome, AadhaarNotVerified, Alert, Brand, ProductOf, Spinner } from '../components/ui.jsx';
 
 // Public page: DigiLocker redirects the customer here with ?txnId=...&success=true (or error_code/errMsg)
 export default function KycDone() {
@@ -38,6 +38,7 @@ export default function KycDone() {
         {body}
         {/^999\d{15}$/.test(txn || '') && <TestNote what="This was a simulated DigiLocker check." />}
         {loggedIn && <p><Link to="/history">← Back to dashboard</Link></p>}
+        <ProductOf />
       </section>
     </div>
   );

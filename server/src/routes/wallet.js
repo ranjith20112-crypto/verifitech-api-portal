@@ -3,14 +3,15 @@ import User from '../models/User.js';
 import WalletRequest from '../models/WalletRequest.js';
 import { requestJSON } from '../services/walletRequests.js';
 import { notifyAdmins } from '../services/push.js';
-import { PRODUCTS, pricePaise } from '../services/wallet.js';
+import { PRODUCTS, pricePaise, prices } from '../services/wallet.js';
 
-// Client side of the wallet. Clients never see their balance, prices or transactions:
+// Client side of the wallet. Clients see their own price per check, but never their balance or transactions:
 // the super admin adds funds and every check is deducted in the background.
 const router = Router();
 const clientLabel = (u, username) => (u?.name ? `${u.name} (${username})` : username);
 
-// GET /api/wallet → { liveEnabled, blocked: { PAN: bool, … }, empty, recharge }
+// GET /api/wallet → { liveEnabled, prices: { PAN: ₹, … }, blocked: { PAN: bool, … }, empty, recharge }
+// prices = this client's own ₹ per check (custom price if set, else the default from .env).
 // blocked[type] = the balance can't cover the next check of that type. Only yes/no is shared, never amounts.
 router.get('/', async (req, res) => {
   const user = await User.findOne({ username: req.user }).lean();
@@ -19,6 +20,7 @@ router.get('/', async (req, res) => {
   const pending = await WalletRequest.findOne({ owner: req.user, status: 'pending' }).sort({ createdAt: -1 }).lean();
   res.json({
     liveEnabled: user?.liveEnabled !== false,
+    prices: prices(user),
     blocked,
     empty: Object.values(blocked).some(Boolean),
     recharge: pending ? requestJSON(pending, { forClient: true }) : null,

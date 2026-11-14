@@ -46,9 +46,9 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0 4px; }
 .req { color: var(--err); }
 
 /* ---------- Brand ---------- */
-.brandmark { display: flex; align-items: center; gap: 10px; }
-.brandmark img { height: 46px; width: auto; display: block; }
-.brandmark.lg img { height: 64px; }
+.brandmark { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.brandmark img { height: 32px; width: auto; max-width: 100%; display: block; }
+.brandmark.lg img { height: 48px; }
 .portal-tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--primary); background: var(--primary-soft); padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
 
 /* ---------- App shell ---------- */
@@ -539,3 +539,17 @@ label.check input { width: auto; height: auto; }
 .inv-stat small { font-size: 11px; color: var(--muted, #5b6b6b); }
 .inv-stat.accent { border-color: #0d8b8a; background: rgba(13, 139, 138, .07); }
 .inv-stat strong .inv-amt { font-size: 13px; font-weight: 600; color: #0d8b8a; margin-left: 4px; }
+
+/* Price per check on each verification page */
+.price-tag { display: inline-flex; align-items: baseline; gap: 4px; padding: 6px 12px; border-radius: 999px; background: var(--brand-bg, #e7f8f7); color: var(--brand, #0d8b8a); border: 1px solid rgba(13, 139, 138, .25); font-size: 13px; white-space: nowrap; }
+.price-tag strong { font-size: 15px; }
+.price-tag.test { background: var(--warn-bg); color: var(--warn); border-color: #f3e0a6; font-weight: 600; }
+
+/* VeVerify · A product of Verifitech */
+.product-of { font-size: 12px; color: var(--text-2); margin: 18px 0 0; text-align: center; }
+.product-of strong { color: var(--text); font-weight: 600; }
+.app-footer { border-top: 1px solid var(--border); padding: 14px 32px 18px; max-width: 1160px; width: 100%; }
+.app-footer .product-of { margin: 0; text-align: left; }
+@media (max-width: 900px) { .app-footer { padding: 14px 16px 18px; } .app-footer .product-of { text-align: center; } }
+.product-of a { color: var(--primary); font-weight: 600; }
+.product-of a:hover { text-decoration: underline; }
