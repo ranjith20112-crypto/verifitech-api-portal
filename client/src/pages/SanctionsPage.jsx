@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api, friendly, inr, notifyWallet } from '../api.js';
+import { api, friendly, notifyWallet } from '../api.js';
+import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
 import { Alert } from '../components/ui.jsx';
@@ -93,9 +94,8 @@ export default function SanctionsPage() {
   const [query, setQuery] = useState(null);
   const [error, setError] = useState('');
   const wallet = useWallet();
-  const price = wallet?.prices.SANCTIONS;
   const { testMode } = useTestMode();
-  const low = !testMode && wallet && wallet.balance < price;
+  const low = !testMode && !!wallet?.blocked?.SANCTIONS;
   const name = f.name.replace(/\s+/g, ' ').trim();
   const dobOk = !f.dob || /^\d{4}(-\d{2}-\d{2})?$/.test(f.dob.trim());
   const thrOk = f.threshold === '' || (Number(f.threshold) >= 50 && Number(f.threshold) <= 100);
@@ -121,13 +121,7 @@ export default function SanctionsPage() {
       <section className="card narrow">
         <p className="muted">Checks a person or company name against the <strong>UN Security Council</strong>, <strong>US OFAC (SDN)</strong> and <strong>EU</strong> sanctions lists. Lists are refreshed every 6 hours. Handles spelling variants, initials, word order and aliases.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>Hafiz Muhammad Saeed</code> (match) or any other name (clear)</span></div>}
-        {!testMode && wallet && (
-          <div className={`cost-line ${low ? 'low' : ''}`}>
-            <span>Cost per screening: <strong>{inr(price)}</strong></span>
-            <span>Wallet: <strong>{inr(wallet.balance)}</strong></span>
-          </div>
-        )}
-        {low && <Alert kind="warn">Your wallet balance is too low for this check. Contact your administrator to top up.</Alert>}
+        {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="sn">Full name</label>
           <input id="sn" autoComplete="off" maxLength={200} placeholder="e.g. Rahul Kumar Sharma or Acme Trading LLC" value={f.name} onChange={set('name')} />
@@ -157,7 +151,7 @@ export default function SanctionsPage() {
             {(result || error) && <button type="button" className="secondary" onClick={() => { setResult(null); setError(''); setF({ name: '', type: '', dob: '', threshold: '' }); }}>New check</button>}
           </div>
         </form>
-        {error && <Alert>{error}</Alert>}
+        {error && !low && <Alert>{error}</Alert>}
         {result && (
           result.result === 'clear' ? (
             <div className="aadhaar-card ok">
@@ -181,7 +175,6 @@ export default function SanctionsPage() {
         )}
         {result && <SanctionDetails r={result} query={query} />}
         {result?.mode === 'test' && <TestNote what="This is sample data, not a real sanctions check." />}
-        {result?.billing && <p className="receipt">{inr(result.billing.charged)} charged · Wallet balance {inr(result.billing.balance)}</p>}
       </section>
     </>
   );

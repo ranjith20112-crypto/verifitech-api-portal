@@ -5,6 +5,7 @@ import User from '../models/User.js';
 import { renderInvoicePdf, invoiceJSON, backfillInvoices, getSettings, invoicePdfBuffer } from '../services/invoice.js';
 import { sendMail, mailConfigured, mailFrom } from '../services/mail.js';
 import { requireSuperAdmin } from '../auth.js';
+import { dayStart, countChecks, TYPE_NAMES } from '../services/statement.js';
 
 const router = Router(); // mounted behind requireAuth
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } });
@@ -22,41 +23,68 @@ function parseParty(b = {}) {
   return { party: p };
 }
 
-// Clients see their invoices only when the super admin switches it on (Admin → Invoices). Hidden by default.
-const clientsCanSee = async () => !!(await InvoiceSettings.findById('default', { clientVisible: 1 }).lean())?.clientVisible;
-const hiddenFromClient = async (req, res) => {
-  if (req.role === 'superadmin' || await clientsCanSee()) return false;
-  fail(res, 403, 'INVOICES_HIDDEN', 'Invoices are not available. Contact your administrator for a copy.');
+// Top-up invoices carry rupee amounts, so only the super admin sees them. Clients get usage statements (/api/statements).
+const hiddenFromClient = (req, res) => {
+  if (req.role === 'superadmin') return false;
+  fail(res, 403, 'INVOICES_HIDDEN', 'Invoices are not available. See Usage statements, or contact your administrator.');
   return true;
 };
 
-// GET /api/invoices/visibility → { visible }  (any logged-in user; drives the client menu)
-router.get('/visibility', async (_req, res) => res.json({ visible: await clientsCanSee() }));
-// PUT /api/invoices/visibility { visible }  (super admin)
-router.put('/visibility', requireSuperAdmin, async (req, res) => {
-  if (typeof req.body?.visible !== 'boolean') return fail(res, 400, 'BAD_INPUT', 'visible must be true or false');
-  await InvoiceSettings.updateOne({ _id: 'default' }, { clientVisible: req.body.visible }, { upsert: true });
-  res.json({ visible: req.body.visible });
-});
+// ----- Super admin: list -----
+/** ?owner=&from=&to= → { owner, from, to (exclusive) } or { error }. Dates inclusive, India time. */
+function periodQuery(q) {
+  const owner = q.owner ? String(q.owner).toLowerCase() : null;
+  const from = q.from ? dayStart(String(q.from)) : null; const toDay = q.to ? dayStart(String(q.to)) : null;
+  if (q.from && !from) return { error: 'Pick a valid From date' };
+  if (q.to && !toDay) return { error: 'Pick a valid To date' };
+  return { owner, from, to: toDay ? new Date(toDay.getTime() + 86_400_000) : null };
+}
 
-// ----- Client & admin: list -----
-// GET /api/invoices?owner=  (clients see only their own)
+// GET /api/invoices?owner=&from=YYYY-MM-DD&to=YYYY-MM-DD
 router.get('/', async (req, res) => {
-  if (await hiddenFromClient(req, res)) return;
-  const filter = req.role === 'superadmin' ? (req.query.owner ? { owner: String(req.query.owner).toLowerCase() } : {}) : { owner: req.user };
+  if (hiddenFromClient(req, res)) return;
+  const pq = periodQuery(req.query);
+  if (pq.error) return fail(res, 400, 'BAD_PERIOD', pq.error);
+  const filter = pq.owner ? { owner: pq.owner } : {};
+  if (pq.from || pq.to) filter.issuedAt = { ...(pq.from ? { $gte: pq.from } : {}), ...(pq.to ? { $lt: pq.to } : {}) };
   const items = await Invoice.find(filter).sort({ issuedAt: -1 }).limit(500).lean();
   res.json(items.map(invoiceJSON));
 });
 
+/** Checks paid from this recharge: from the invoice date until the client's next top-up invoice (or now). */
+async function invoiceUsage(inv) {
+  const next = await Invoice.findOne({ owner: inv.owner, issuedAt: { $gt: inv.issuedAt } }, { issuedAt: 1 }).sort({ issuedAt: 1 }).lean();
+  const to = next?.issuedAt || new Date();
+  const u = await countChecks(inv.owner, inv.issuedAt, to);
+  return { ...u, from: inv.issuedAt, to, untilNext: !!next };
+}
+
+// GET /api/invoices/summary?owner=&from=&to= → total recharged (from invoices) + checks per verification type
+router.get('/summary', async (req, res) => {
+  if (hiddenFromClient(req, res)) return;
+  const pq = periodQuery(req.query);
+  if (pq.error) return fail(res, 400, 'BAD_PERIOD', pq.error);
+  const match = { ...(pq.owner ? { owner: pq.owner } : {}), ...(pq.from || pq.to ? { issuedAt: { ...(pq.from ? { $gte: pq.from } : {}), ...(pq.to ? { $lt: pq.to } : {}) } } : {}) };
+  const [agg, checks] = await Promise.all([
+    Invoice.aggregate([{ $match: match }, { $group: { _id: null, n: { $sum: 1 }, total: { $sum: '$totalPaise' }, taxable: { $sum: '$taxablePaise' }, gst: { $sum: { $add: [{ $ifNull: ['$cgstPaise', 0] }, { $ifNull: ['$sgstPaise', 0] }, { $ifNull: ['$igstPaise', 0] }] } } } }]),
+    countChecks(pq.owner, pq.from, pq.to),
+  ]);
+  const a = agg[0] || { n: 0, total: 0, taxable: 0, gst: 0 };
+  res.json({
+    invoices: a.n, recharged: a.total / 100, taxable: a.taxable / 100, gst: a.gst / 100,
+    checks: checks.counts.map(({ paise, ...c }) => ({ ...c, name: TYPE_NAMES[c.type], amount: paise / 100 })), totalChecks: checks.total, used: checks.paise / 100,
+  });
+});
+
 // GET /api/invoices/:id/pdf
 router.get('/:id/pdf', async (req, res) => {
-  if (await hiddenFromClient(req, res)) return;
+  if (hiddenFromClient(req, res)) return;
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');
   const inv = await Invoice.findById(req.params.id).lean();
-  if (!inv || (req.role !== 'superadmin' && inv.owner !== req.user)) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');
+  if (!inv) return fail(res, 404, 'NOT_FOUND', 'Invoice not found');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${inv.number.replace(/\//g, '-')}.pdf"`);
-  renderInvoicePdf(inv, res);
+  renderInvoicePdf(inv, res, await invoiceUsage(inv));
 });
 
 // ----- Client billing details -----
@@ -128,7 +156,7 @@ router.post('/:id/email', requireSuperAdmin, async (req, res) => {
     'Thank you,', seller,
   ];
   try {
-    const pdf = await invoicePdfBuffer(inv.toObject());
+    const pdf = await invoicePdfBuffer(inv.toObject(), await invoiceUsage(inv));
     await sendMail({
       to: to.join(', '), cc: cc.length ? cc.join(', ') : undefined,
       subject: `Invoice ${inv.number} from ${seller}`,

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, friendly, fmtDate, inr } from '../api.js';
+import { api, friendly, fmtDate } from '../api.js';
+import { useTestMode } from '../testmode.jsx';
+import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { typeLabel } from './History.jsx';
 import { Alert, StatusPill } from '../components/ui.jsx';
@@ -13,6 +15,7 @@ export default function Dashboard() {
   const [s, setS] = useState(null);
   const [error, setError] = useState('');
   const wallet = useWallet();
+  const { testMode } = useTestMode();
   useEffect(() => { api('/verifications/stats').then(setS).catch((e) => setError(friendly(e))); }, []);
 
   const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
@@ -27,23 +30,9 @@ export default function Dashboard() {
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
-      {wallet && (() => {
-        const p = Math.max(wallet.prices.PAN, wallet.prices.AADHAAR) || 1;
-        const left = Math.floor(wallet.balance / p);
-        return (
-          <div className={`wallet-banner ${left === 0 ? 'low' : ''}`}>
-            <div>
-              <div className="wb-label">Wallet balance</div>
-              <div className="wb-value">{inr(wallet.balance)}</div>
-            </div>
-            <div className="wb-meta">
-              <div>About <strong>{left}</strong> check{left === 1 ? '' : 's'} left</div>
-              <div className="muted small">PAN {inr(wallet.prices.PAN)} · Aadhaar {inr(wallet.prices.AADHAAR)} per check</div>
-            </div>
-            <Link className="btn secondary" to="/wallet">View wallet</Link>
-          </div>
-        );
-      })()}
+      {!testMode && wallet?.empty && (
+        <RechargePanel wallet={wallet} text={Object.values(wallet.blocked).every(Boolean) ? 'Your account balance is used up.' : 'Your account balance is too low for some checks.'} />
+      )}
       {s && (
         <>
           <div className="stats">

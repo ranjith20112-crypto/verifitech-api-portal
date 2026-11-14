@@ -10,7 +10,9 @@ const userSchema = new mongoose.Schema(
     liveEnabled: { type: Boolean },
     // First time the account went live. Set once; the automatic switch to Live on the first top-up only happens while this is empty.
     liveSince: Date,
-    walletPaise: { type: Number, default: 0, min: 0 }, // prepaid balance in paise (₹1 = 100)
+    walletPaise: { type: Number, default: 0, min: 0 }, // prepaid balance in paise (₹1 = 100). Only the super admin sees it.
+    // Last low-balance alert sent to the super admin: 'low' | 'empty'. Cleared when funds are added.
+    lowBalanceAlert: { type: String, default: null },
     // Custom price per check for this client, in paise. null = use the default from server/.env
     pricePanPaise: { type: Number, default: null, min: 0 },
     priceAadhaarPaise: { type: Number, default: null, min: 0 },

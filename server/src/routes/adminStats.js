@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import Verification from '../models/Verification.js';
 import User from '../models/User.js';
+import WalletRequest from '../models/WalletRequest.js';
+import ApiSettings from '../models/ApiSettings.js';
+import { lowBalancePaise, clearLowBalanceCache } from '../services/wallet.js';
 
 // Super admin: how many checks of each type were run, across all clients (live checks only; Test mode isn't recorded)
 const router = Router();
@@ -61,6 +64,33 @@ router.get('/', async (req, res) => {
   const byClient = Object.values(clients).sort((a, b) => b.total - a.total);
 
   res.json({ period, from, all, byType, byClient });
+});
+
+// GET /api/admin/stats/wallets — every client's balance (lowest first) and the low-balance threshold
+router.get('/wallets', async (_req, res) => {
+  const [users, threshold, open] = await Promise.all([
+    User.find({}, { username: 1, name: 1, walletPaise: 1, liveEnabled: 1, active: 1 }).sort({ walletPaise: 1, username: 1 }).lean(),
+    lowBalancePaise(),
+    WalletRequest.find({ status: 'pending' }, { owner: 1 }).lean(),
+  ]);
+  const asked = new Set(open.map((r) => r.owner));
+  res.json({
+    threshold: threshold / 100,
+    clients: users.map((u) => ({
+      _id: u._id, username: u.username, name: u.name || '', active: u.active !== false, live: u.liveEnabled !== false,
+      balance: (u.walletPaise || 0) / 100, low: (u.walletPaise || 0) < threshold, empty: !(u.walletPaise > 0), rechargeRequested: asked.has(u.username),
+    })),
+  });
+});
+
+// PUT /api/admin/stats/low-balance { inr } — alert when a client's wallet falls below this
+router.put('/low-balance', async (req, res) => {
+  const v = String(req.body?.inr ?? '').trim();
+  const n = Number(v);
+  if (!/^\d+(\.\d{1,2})?$/.test(v) || n > 1000000) return res.status(400).json({ error: { code: 'BAD_INPUT', message: 'Enter an amount between ₹0 and ₹10,00,000' } });
+  await ApiSettings.updateOne({ _id: 'default' }, { lowBalanceInr: n, updatedBy: req.user }, { upsert: true });
+  clearLowBalanceCache();
+  res.json({ threshold: n });
 });
 
 export default router;

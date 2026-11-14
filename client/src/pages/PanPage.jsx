@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api, friendly, inr, notifyWallet } from '../api.js';
+import { api, friendly, notifyWallet } from '../api.js';
+import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
 import { Alert, PanResult } from '../components/ui.jsx';
@@ -13,9 +14,8 @@ export default function PanPage() {
   const [error, setError] = useState('');
   const valid = PAN_RE.test(pan);
   const wallet = useWallet();
-  const price = wallet?.prices.PAN;
   const { testMode } = useTestMode();
-  const low = !testMode && wallet && wallet.balance < price;
+  const low = !testMode && !!wallet?.blocked?.PAN;
 
   async function submit(e) {
     e.preventDefault();
@@ -32,13 +32,7 @@ export default function PanPage() {
       <section className="card narrow">
         <p className="muted">Check a PAN against Income Tax records.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>ABCDE1234F</code>, <code>AAACV1234C</code> (company), <code>CQRPK7788L</code> (no Aadhaar) or <code>AAAAA0000A</code> (not found)</span></div>}
-        {!testMode && wallet && (
-          <div className={`cost-line ${low ? 'low' : ''}`}>
-            <span>Cost per check: <strong>{inr(price)}</strong></span>
-            <span>Wallet: <strong>{inr(wallet.balance)}</strong></span>
-          </div>
-        )}
-        {low && <Alert kind="warn">Your wallet balance is too low for a PAN check. Contact your administrator to top up.</Alert>}
+        {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="pan">PAN number</label>
           <input id="pan" className="mono" value={pan} maxLength={10} placeholder="ABCDE1234F" autoComplete="off"
@@ -49,10 +43,9 @@ export default function PanPage() {
             {(result || error) && <button type="button" className="secondary" onClick={() => { setPan(''); setResult(null); setError(''); }}>New check</button>}
           </div>
         </form>
-        {error && <Alert>{error}</Alert>}
+        {error && !low && <Alert>{error}</Alert>}
         {result && <PanResult r={result} />}
         {result?.mode === 'test' && <TestNote what="This is not a real PAN record." />}
-        {result?.billing && <p className="receipt">{inr(result.billing.charged)} charged · Wallet balance {inr(result.billing.balance)}</p>}
       </section>
     </>
   );

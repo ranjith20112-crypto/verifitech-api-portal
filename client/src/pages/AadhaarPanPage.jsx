@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api, friendly, inr, notifyWallet } from '../api.js';
+import { api, friendly, notifyWallet } from '../api.js';
+import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
 import { Alert } from '../components/ui.jsx';
@@ -13,9 +14,8 @@ export default function AadhaarPanPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const wallet = useWallet();
-  const price = wallet?.prices.AADHAAR_PAN;
   const { testMode } = useTestMode();
-  const low = !testMode && wallet && wallet.balance < price;
+  const low = !testMode && !!wallet?.blocked?.AADHAAR_PAN;
   const valid = /^[2-9][0-9]{11}$/.test(digits);
 
   async function submit(e) {
@@ -36,13 +36,7 @@ export default function AadhaarPanPage() {
           This confirms the Aadhaar exists and has a linked PAN. It does <strong>not</strong> prove the person entering it owns it. For full KYC use <strong>Aadhaar (DigiLocker)</strong>.
         </div>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>499118665246</code> (linked) or <code>234567900000</code> (no PAN)</span></div>}
-        {!testMode && wallet && (
-          <div className={`cost-line ${low ? 'low' : ''}`}>
-            <span>Cost per check: <strong>{inr(price)}</strong></span>
-            <span>Wallet: <strong>{inr(wallet.balance)}</strong></span>
-          </div>
-        )}
-        {low && <Alert kind="warn">Your wallet balance is too low for this check. Contact your administrator to top up.</Alert>}
+        {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="aad">Aadhaar number</label>
           <input id="aad" className="mono" inputMode="numeric" autoComplete="off" placeholder="1234 5678 9012" maxLength={14}
@@ -54,7 +48,7 @@ export default function AadhaarPanPage() {
             {(result || error) && <button type="button" className="secondary" onClick={() => { setResult(null); setError(''); }}>New check</button>}
           </div>
         </form>
-        {error && <Alert>{error}</Alert>}
+        {error && !low && <Alert>{error}</Alert>}
         {result && (
           result.verified ? (
             <div className="aadhaar-card ok">
@@ -78,7 +72,6 @@ export default function AadhaarPanPage() {
           )
         )}
         {result?.mode === 'test' && <TestNote what="This is not a real Aadhaar or PAN record." />}
-        {result?.billing && <p className="receipt">{inr(result.billing.charged)} charged · Wallet balance {inr(result.billing.balance)}</p>}
       </section>
     </>
   );

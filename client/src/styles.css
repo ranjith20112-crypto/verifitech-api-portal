@@ -511,3 +511,31 @@ label.check input { width: auto; height: auto; }
 
 .coin-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 4px; border-top: 1px solid var(--border); }
 .coin-row .ghost { margin: 0; }
+
+/* Client: recharge request when the balance is used up (no amounts shown) */
+.recharge { background: var(--warn-bg); color: var(--text, #102a2a); border: 1px solid #f3e0a6; border-radius: var(--radius-sm); padding: 14px 16px; margin: 0 0 16px; }
+.recharge .strong { color: var(--warn); }
+.recharge-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.recharge-form input { flex: 1; min-width: 200px; }
+.warn-text { color: var(--warn); }
+.linkish { background: none; border: 0; padding: 0; height: auto; color: var(--primary); font: inherit; text-decoration: underline; cursor: pointer; }
+.linkish:hover { background: none; }
+.total-row td { border-top: 2px solid var(--border-strong); }
+.inline-form .amount-input input { width: 110px; height: 32px; }
+.amount-input.sm input { width: 90px; height: 30px; }
+.st-items { max-height: 420px; overflow: auto; }
+
+/* Live usage */
+.period-presets button[aria-pressed="true"] { box-shadow: none; }
+.usage-total { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.usage-total strong { font-size: 28px; line-height: 1; }
+.card.inset { background: var(--bg, #f6fafa); box-shadow: none; }
+
+/* Invoice summary: recharged + checks per type */
+.inv-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.inv-stat { border: 1px solid var(--line, #d9e3e3); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inv-stat span { font-size: 12px; color: var(--muted, #5b6b6b); }
+.inv-stat strong { font-size: 20px; }
+.inv-stat small { font-size: 11px; color: var(--muted, #5b6b6b); }
+.inv-stat.accent { border-color: #0d8b8a; background: rgba(13, 139, 138, .07); }
+.inv-stat strong .inv-amt { font-size: 13px; font-weight: 600; color: #0d8b8a; margin-left: 4px; }

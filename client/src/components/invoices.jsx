@@ -92,7 +92,7 @@ function EmailInvoice({ inv, onClose, onSent, mailReady }) {
         <form onSubmit={send}>
           <label htmlFor="em-to">To</label>
           <input id="em-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@example.com (separate several with commas)" autoFocus />
-          {!inv.buyerEmail && <div className="hint muted">This client has no billing email saved. Type one, or ask them to add it under Invoices → Billing details.</div>}
+          {!inv.buyerEmail && <div className="hint muted">This client has no billing email saved. Type one, or ask them to add it under Usage statements → Billing details.</div>}
           <label htmlFor="em-cc">CC <span className="muted small">(optional)</span></label>
           <input id="em-cc" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="accounts@yourcompany.com" />
           <label htmlFor="em-msg">Message <span className="muted small">(optional)</span></label>

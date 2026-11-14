@@ -17,7 +17,7 @@ export function TestNote({ what }) {
   return (
     <div className="test-note">
       <span className="test-chip">TEST</span>
-      Sample data. {what} No money was taken from your wallet.
+      Sample data. {what} Nothing was charged.
     </div>
   );
 }

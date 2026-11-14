@@ -1,5 +1,7 @@
 import User from '../models/User.js';
 import WalletTxn from '../models/WalletTxn.js';
+import ApiSettings from '../models/ApiSettings.js';
+import { notifyAdmins } from './push.js';
 
 const inr = (v, def) => {
   const n = Number(v);
@@ -38,16 +40,14 @@ export async function chargeForCheck(username, product, description) {
     { new: true }
   );
   if (!user) {
-    const u = await User.findOne({ username }).lean();
-    const bal = toRupees(u?.walletPaise || 0);
+    alertLowBalance(client, 0, 'empty');
+    // Clients never see their balance or prices: just tell them to ask for a recharge
     return {
       error: {
         status: 402,
         body: { error: {
           code: 'WALLET_LOW',
-          message: `Wallet balance ₹${bal.toFixed(2)} is too low. This check costs ₹${toRupees(price).toFixed(2)}. Please add funds.`,
-          balance: bal,
-          price: toRupees(price),
+          message: 'Your account balance is used up, so this check was not run. Request a recharge from your administrator.',
         } },
       },
     };
@@ -55,8 +55,36 @@ export async function chargeForCheck(username, product, description) {
   const txn = await WalletTxn.create({
     owner: username, type: 'charge', amountPaise: price, balanceAfterPaise: user.walletPaise, description, product,
   });
+  if (user.walletPaise < await lowBalancePaise()) alertLowBalance(user, user.walletPaise, user.walletPaise < price ? 'empty' : 'low');
   return { txn, pricePaise: price, balancePaise: user.walletPaise };
 }
+
+// ---------- Low-balance alerts for the super admin ----------
+let thresholdCache = { at: 0, paise: 10000 };
+/** Low-balance threshold in paise (Dashboard → Client wallets; default ₹100). Cached for 15 s. */
+export async function lowBalancePaise() {
+  if (Date.now() - thresholdCache.at < 15_000) return thresholdCache.paise;
+  const s = await ApiSettings.findById('default', { lowBalanceInr: 1 }).lean();
+  thresholdCache = { at: Date.now(), paise: Math.round((s?.lowBalanceInr ?? 100) * 100) };
+  return thresholdCache.paise;
+}
+export const clearLowBalanceCache = () => { thresholdCache.at = 0; };
+
+/** Push one alert per level ('low', then 'empty') until funds are added again. Fire-and-forget. */
+function alertLowBalance(user, balancePaise, level) {
+  if (!user || user.lowBalanceAlert === level || (level === 'low' && user.lowBalanceAlert === 'empty')) return;
+  User.updateOne({ username: user.username, lowBalanceAlert: { $ne: level } }, { lowBalanceAlert: level })
+    .then((r) => {
+      if (!r.modifiedCount) return; // already alerted (another request got there first)
+      const who = user.name ? `${user.name} (${user.username})` : user.username;
+      const bal = toRupees(balancePaise).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
+      notifyAdmins(level === 'empty'
+        ? { title: `Wallet empty: ${who}`, body: `${who} can't run checks until you add funds. Balance ${bal}.`, url: '/dashboard#wallets', tag: `lowbal-${user.username}` }
+        : { title: `Low wallet: ${who}`, body: `Balance is down to ${bal}. Add wallet before it runs out.`, url: '/dashboard#wallets', tag: `lowbal-${user.username}` });
+    })
+    .catch(() => {});
+}
+
 
 /** Gives the money back for a check that failed upstream (not billed by the source). */
 export async function refundCheck(txn, reason) {
@@ -80,6 +108,9 @@ export async function adjustWallet(username, type, amountPaise, note, by) {
     owner: username, type, amountPaise, balanceAfterPaise: user.walletPaise,
     description: note || (type === 'credit' ? 'Funds added by administrator' : 'Funds deducted by administrator'), by,
   });
+  if (type === 'credit' && user.lowBalanceAlert && user.walletPaise >= await lowBalancePaise()) {
+    await User.updateOne({ username }, { lowBalanceAlert: null }); // topped up: alert again next time it runs low
+  }
   const switchedToLive = type === 'credit' ? await autoEnableLive(username) : false;
   return { user, txn, switchedToLive };
 }

@@ -35,7 +35,6 @@ const common = [
   "const r = pm.response.json();",
   "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
   "if (r.mode) console.log('Mode:', r.mode);",
-  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
   "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
 ];
 
@@ -43,7 +42,7 @@ export function buildCollection(baseUrl) {
   return {
     info: {
       name: 'Verifitech API',
-      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN and sanctions screening.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are deducted from your wallet.',
+      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN and sanctions screening.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     variable: [
@@ -58,7 +57,7 @@ export function buildCollection(baseUrl) {
             ...common,
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('Has verified flag', () => pm.expect(r.verified).to.be.a('boolean'));",
-          ], 'Test key: any valid PAN → verified sample. Live key: replace with a real PAN (each completed live check is deducted from your wallet).'),
+          ], 'Test key: any valid PAN → verified sample. Live key: replace with a real PAN (each completed live check is billed).'),
           req('Verify PAN: not found (test key)', '/v1/pan/verify', { pan: 'AAAAA0000A' }, [
             ...common,
             "if (r.mode === 'test') pm.test('Sandbox: not found', () => pm.expect(r.verified).to.eql(false));",
@@ -97,7 +96,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('Has verified flag', () => pm.expect(r.verified).to.be.a('boolean'));",
             "if (r.verified) console.log('Linked PAN:', r.masked_pan);",
-          ], 'Test key: returns a sample masked PAN (an Aadhaar ending 0000 = no PAN linked). Live key: duplicate this request and use your customer\'s real Aadhaar (each completed live check is deducted from your wallet). The sample number is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: returns a sample masked PAN (an Aadhaar ending 0000 = no PAN linked). Live key: duplicate this request and use your customer\'s real Aadhaar (each completed live check is billed). The sample number is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {
@@ -108,7 +107,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('result is clear / possible_match', () => pm.expect(['clear', 'possible_match']).to.include(r.result));",
             "if (r.result === 'possible_match') console.log(r.hit_count + ' possible match(es):', r.hits.map((h) => h.source + ' ' + h.listed_name + ' (' + h.score + ')').join(', '));",
-          ], 'Test key: this name returns possible_match with sample hits; any other name is clear. Live key: screens the real UN, OFAC and EU lists (each completed screening is deducted from your wallet).'),
+          ], 'Test key: this name returns possible_match with sample hits; any other name is clear. Live key: screens the real UN, OFAC and EU lists (each completed screening is billed).'),
         ],
       },
       {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, friendly, fmtDate, getToken, inr } from '../api.js';
-import { TxnTable } from './Wallet.jsx';
+import { TxnTable } from '../components/walletTxns.jsx';
 import { Link } from 'react-router-dom';
 import { Alert, CopyButton } from '../components/ui.jsx';
 
@@ -200,7 +200,7 @@ function RateLimitForm({ user, rl, onSaved }) {
   );
 }
 
-function WalletModal({ user, onClose, onChanged }) {
+export function WalletModal({ user, onClose, onChanged }) {
   const [w, setW] = useState(null);
   const [type, setType] = useState('credit');
   const [amount, setAmount] = useState('');
@@ -236,8 +236,9 @@ function WalletModal({ user, onClose, onChanged }) {
     setBusy(true); setError(''); setMsg('');
     try {
       const r = await api(`/users/${user._id}/wallet`, { type, amount: n, note });
-      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.${r.invoice ? ` Invoice ${r.invoice.number} created.` : ''}${r.switchedToLive ? ' The account was switched to Live mode automatically (first top-up).' : ''}`);
+      setMsg(`${type === 'credit' ? 'Added' : 'Deducted'} ${inr(n)}. New balance ${inr(r.balance)}.${r.invoice ? ` Invoice ${r.invoice.number} created.` : ''}${r.switchedToLive ? ' The account was switched to Live mode automatically (first top-up).' : ''}${r.closedRequests ? ' The client\'s recharge request was marked as done.' : ''}`);
       setAmount(''); setNote('');
+      if (r.closedRequests) window.dispatchEvent(new Event('walletreq:changed')); // open recharge requests were closed
       load(); onChanged();
     } catch (err) { setError(friendly(err)); }
     finally { setBusy(false); }

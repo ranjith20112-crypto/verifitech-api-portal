@@ -45,5 +45,4 @@ export const InvoiceSettings = mongoose.model('InvoiceSettings', new mongoose.Sc
   gstInclusive: { type: Boolean, default: true },
   sac: { type: String, default: '998319' },
   footerNote: String,
-  clientVisible: { type: Boolean, default: false }, // show the Invoices page to clients (hidden by default)
 }, { timestamps: true }));

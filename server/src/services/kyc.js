@@ -3,14 +3,13 @@ import { randomBytes } from 'node:crypto';
 import { callApiSathi, errorOf } from '../apisathi.js';
 import Verification from '../models/Verification.js';
 import WalletTxn from '../models/WalletTxn.js';
-import { chargeForCheck, refundCheck, toRupees } from './wallet.js';
+import { chargeForCheck, refundCheck } from './wallet.js';
 import { DUMMY_PANS, DUMMY_AADHAARS } from './sandbox.js';
 
 // Live mode: refuse the published test numbers before charging, so a client who types one by mistake isn't billed.
 const testDataOnLive = (what, value) => err(400, 'TEST_DATA_ON_LIVE',
   `${value} is a test ${what} from the sandbox list, so it was not checked and you were not charged. Live mode checks real records only: enter a real ${what}. To try test data, use a test API key (vt_test_…) or ask your administrator to switch your account to Test mode.`);
 
-const billing = (charged, balancePaise) => ({ charged: toRupees(charged), balance: toRupees(balancePaise) });
 const linkTxn = (txn, record) => txn && WalletTxn.updateOne({ _id: txn._id }, { verificationId: record._id }).catch(() => {});
 
 export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -47,7 +46,7 @@ export async function verifyPan(rawPan, meta) {
     ...meta,
   });
   linkTxn(charge.txn, record);
-  return { status: 200, body: { id: String(record._id), ...data, billing: billing(charge.pricePaise, charge.balancePaise) } };
+  return { status: 200, body: { id: String(record._id), ...data } };
 }
 
 /** Validates Aadhaar init input. Returns { error } or { input } */
@@ -120,7 +119,6 @@ export async function initAadhaar(input, meta) {
     body: {
       // apisathi's init 'verified' = the DigiLocker link was issued (NOT that the Aadhaar is verified)
       id: String(record._id), verified: data.verified === true, transaction_id: data.transaction_id, kyc_url: data.kyc_url, short_url: data.short_url,
-      billing: billing(charge.pricePaise, charge.balancePaise),
     },
   };
 }
@@ -235,7 +233,7 @@ export async function aadhaarToMaskedPan(raw, meta) {
     type: 'AADHAAR_PAN', status: linked ? 'VERIFIED' : 'NOT_VERIFIED', reference: masked, result, chargedPaise: charge.pricePaise, ...meta,
   });
   linkTxn(charge.txn, record);
-  return { status: 200, body: { id: String(record._id), verified: linked, masked_aadhaar: masked, masked_pan: maskedPan, billing: billing(charge.pricePaise, charge.balancePaise) } };
+  return { status: 200, body: { id: String(record._id), verified: linked, masked_aadhaar: masked, masked_pan: maskedPan } };
 }
 
 // ---------- Sanctions screening (UN, OFAC, EU lists) ----------
@@ -297,5 +295,5 @@ export async function screenSanctions(body, meta) {
   });
   linkTxn(charge.txn, record);
   const { query: _q, ...out } = result;
-  return { status: 200, body: { id: String(record._id), ...out, billing: billing(charge.pricePaise, charge.balancePaise) } };
+  return { status: 200, body: { id: String(record._id), ...out } };
 }

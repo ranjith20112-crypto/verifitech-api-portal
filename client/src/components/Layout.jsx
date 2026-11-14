@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, inr } from '../api.js';
-import { useWallet } from '../hooks.js';
+import { api } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
@@ -33,8 +32,7 @@ const CLIENT_NAV = [
     { to: '/aadhaar-pan', label: 'Aadhaar → PAN check', icon: I.pan },
     { to: '/sanctions', label: 'Sanctions screening', icon: I.sanctions },
     { to: '/history', label: 'History', icon: I.history },
-    { to: '/wallet', label: 'Wallet', icon: I.wallet },
-    { to: '/invoices', label: 'Invoices', icon: I.invoice, needs: 'invoices' }, // shown only if the admin allows it
+    { to: '/statements', label: 'Usage statements', icon: I.invoice },
   ] },
   { label: 'Developers', links: [
     { to: '/keys', label: 'API Keys', icon: I.key },
@@ -46,22 +44,9 @@ const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/users', label: 'Client accounts', icon: I.users },
   { to: '/history', label: 'Verifications', icon: I.history },
   { to: '/admin-keys', label: 'API keys', icon: I.key },
-  { to: '/wallet-requests', label: 'Wallet requests', icon: I.wallet, badge: 'walletRequests' },
-  { to: '/admin-invoices', label: 'Invoices', icon: I.invoice },
+  { to: '/wallet-requests', label: 'Recharge requests', icon: I.wallet, badge: 'walletRequests' },
+  { to: '/admin-invoices', label: 'Statements & invoices', icon: I.invoice },
 ] }];
-
-/** Client: can they see the Invoices page? (super admin switch on Admin → Invoices, hidden by default) */
-function useInvoicesVisible(enabled) {
-  const [v, setV] = useState(false);
-  useEffect(() => {
-    if (!enabled) return undefined;
-    const load = () => api('/invoices/visibility').then((r) => setV(!!r.visible)).catch(() => {});
-    load();
-    window.addEventListener('focus', load);
-    return () => window.removeEventListener('focus', load);
-  }, [enabled]);
-  return v;
-}
 
 /** One-time hint for the admin to switch notifications on (dismissible, remembered on this device). */
 function PushNudge({ onEnable, busy }) {
@@ -71,14 +56,14 @@ function PushNudge({ onEnable, busy }) {
   return (
     <div className="push-nudge" role="status">
       <span className="ico" aria-hidden>{I.bell}</span>
-      <span>Get a notification on this device when a client requests or adds wallet funds, even when the portal is closed.</span>
+      <span>Get a notification on this device when a client requests a recharge or their wallet runs low, even when the portal is closed.</span>
       <button className="sm" onClick={onEnable} disabled={busy}>Turn on</button>
       <button className="ghost sm" onClick={close} aria-label="Dismiss">Not now</button>
     </div>
   );
 }
 
-/** Super admin: number of pending wallet top-up requests, refreshed every 30 s and after a review. */
+/** Super admin: number of pending recharge requests, refreshed every 30 s and after a review. */
 function usePendingRequests(enabled) {
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -131,16 +116,12 @@ export default function Layout() {
   const os = /Windows/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : /Android|iPhone|iPad/.test(navigator.userAgent) ? 'mobile' : 'linux';
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(null);
-  const wallet = useWallet(!isSuper);
   const pendingRequests = usePendingRequests(isSuper);
   const badges = { walletRequests: pendingRequests };
   const { testMode, ready: modeReady } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
-  const invoicesVisible = useInvoicesVisible(!isSuper);
-  const allowed = { invoices: invoicesVisible };
-  const sections = (isSuper ? SUPER_NAV : CLIENT_NAV)
-    .map((s) => ({ ...s, links: s.links.filter((l) => !l.needs || allowed[l.needs]) }));
+  const sections = isSuper ? SUPER_NAV : CLIENT_NAV;
   const links = sections.flatMap((s) => s.links);
   const current = links.find((l) => (l.end ? loc.pathname === l.to : loc.pathname.startsWith(l.to)))?.label || '';
   const display = user?.name || user?.username || '';
@@ -195,31 +176,26 @@ export default function Layout() {
           </button>
           <div className="crumb"><span className="muted">API Portal</span><span className="sep">/</span>{current}</div>
           {!isSuper && modeReady && (
-            <span className={`mode-badge ${testMode ? 'test' : 'live'}`} title={testMode ? 'Sample data, nothing is charged. Request a wallet top-up to go live.' : 'Real checks, charged to your wallet'}>
+            <span className={`mode-badge ${testMode ? 'test' : 'live'}`} title={testMode ? 'Sample data, nothing is charged. Contact your administrator to go live.' : 'Real checks on official records'}>
               ● {testMode ? 'Test mode' : 'Live mode'}
             </span>
           )}
-          {wallet && (
-            <Link to="/wallet" className={`wallet-pill ${wallet.balance < Math.max(wallet.prices.PAN, wallet.prices.AADHAAR) ? 'low' : ''}`} title="Wallet balance">
-              <span className="ico" aria-hidden>{I.wallet}</span>{inr(wallet.balance)}
-            </Link>
-          )}
           {isSuper && pendingRequests > 0 && (
-            <Link to="/wallet-requests" className="req-pill" title="Wallet top-up requests waiting for review">
-              <span className="ico" aria-hidden>{I.wallet}</span>{pendingRequests} wallet request{pendingRequests > 1 ? 's' : ''}
+            <Link to="/wallet-requests" className="req-pill" title="Recharge requests waiting for you">
+              <span className="ico" aria-hidden>{I.wallet}</span>{pendingRequests} recharge request{pendingRequests > 1 ? 's' : ''}
             </Link>
           )}
           {isSuper && push.supported && (
             <div className="bell-wrap">
               <button className={`icon-btn bell ${push.on ? 'on' : ''}`} onClick={() => (push.on ? setBellOpen(!bellOpen) : togglePush())} disabled={push.busy}
-                title={push.on ? 'Notifications are on for this device' : 'Get notified on this device when a client requests or adds wallet funds'}
+                title={push.on ? 'Notifications are on for this device' : 'Get notified on this device when a client requests a recharge or runs low'}
                 aria-label="Notifications" aria-expanded={bellOpen}>
                 {push.on ? I.bell : I.bellOff}
               </button>
               {bellOpen && push.on && (
                 <div className="bell-panel" role="dialog" aria-label="Notifications">
                   <div className="strong">Notifications are on for this device</div>
-                  <p className="muted small">You're alerted here when a client requests or adds wallet funds, even when the portal is closed.</p>
+                  <p className="muted small">You're alerted here when a client requests a recharge or their wallet runs low, even when the portal is closed.</p>
                   <div className="bell-actions">
                     <button className="sm" onClick={sendTest} disabled={test?.sending}>{test?.sending ? 'Sending…' : 'Send test notification'}</button>
                     <button className="secondary sm" onClick={togglePush} disabled={push.busy}>Turn off</button>
@@ -261,7 +237,7 @@ export default function Layout() {
         </header>
         {!isSuper && testMode && (
           <div className="test-banner" role="status">
-            <strong>Your account is in Test mode.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked. To go live, <Link to="/wallet">request a wallet top-up</Link> or contact your administrator.
+            <strong>Your account is in Test mode.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked. To go live, contact your administrator.
           </div>
         )}
         {pushErr && <div className="push-err" role="alert">{pushErr} <button className="ghost sm" onClick={() => setPushErr('')}>✕</button></div>}

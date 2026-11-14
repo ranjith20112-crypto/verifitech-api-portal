@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, friendly } from '../api.js';
+import { api, friendly, inr } from '../api.js';
 import { Alert } from '../components/ui.jsx';
 import { InvoiceTable, PartyFields } from '../components/invoices.jsx';
+import { StatementList, PeriodPicker, UsageView, periodRange } from '../components/statements.jsx';
 
 // Invoice email option is switched OFF for now (code kept). Set to true to show the ✉ Email button again.
 const EMAIL_ENABLED = false;
@@ -50,38 +51,71 @@ function SellerSettings({ onSaved }) {
   );
 }
 
-// Whether clients can see the Invoices page in their portal. Hidden by default.
-function ClientVisibility() {
-  const [visible, setVisible] = useState(null);
+// Super admin: create a usage statement (number of checks per service + every check) for a client
+function Statements({ clients }) {
+  const [items, setItems] = useState(null);
+  const [filter, setFilter] = useState('');
+  const [f, setF] = useState(() => { const [from, to] = periodRange('month'); return { owner: '', from, to, note: '' }; });
+  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { api('/invoices/visibility').then((r) => setVisible(r.visible)).catch((e) => setError(friendly(e))); }, []);
+  const [msg, setMsg] = useState('');
+  const load = () => api(`/statements${filter ? `?owner=${encodeURIComponent(filter)}` : ''}`).then(setItems).catch((e) => setError(friendly(e)));
+  useEffect(() => { load(); }, [filter]);
 
-  async function toggle(on) {
-    setBusy(true); setError('');
-    try { setVisible((await api('/invoices/visibility', { visible: on }, 'PUT')).visible); }
-    catch (e) { setError(friendly(e)); }
+  async function create(e) {
+    e.preventDefault(); setBusy(true); setError(''); setMsg('');
+    try {
+      const st = await api('/statements', f);
+      setMsg(`Statement ${st.number} created for ${st.clientName}: ${st.total.toLocaleString('en-IN')} check${st.total === 1 ? '' : 's'}. The client can see it under Usage statements.`);
+      load();
+    } catch (err) { setError(friendly(err)); }
     finally { setBusy(false); }
+  }
+  async function remove(st) {
+    if (!window.confirm(`Delete statement ${st.number} for ${st.clientName}?\n\nThe client will no longer see it. Their checks are not affected.`)) return;
+    try { await api(`/statements/${st._id}`, undefined, 'DELETE'); load(); } catch (err) { setError(friendly(err)); }
   }
 
   return (
     <section className="card" style={{ marginBottom: 16 }}>
-      <div className="pay-method">
-        <div>
-          <div className="strong">Show invoices to clients</div>
-          <div className="muted small">
-            {visible
-              ? 'Clients see an Invoices page in their menu and can download their own invoices.'
-              : 'Hidden: clients don\'t see the Invoices page. Invoices are still created for every top-up, and you can download them here.'}
+      <h2>Usage statements</h2>
+      <p className="muted small">Shows the client how many checks they ran for each service (for example PAN verification 15, Aadhaar → PAN 2), with the list of every check. Counts only, no amounts. Failed checks (refunded) are not counted.</p>
+      <form onSubmit={create}>
+        <div className="grid2">
+          <div><label htmlFor="st-client">Client *</label>
+            <select id="st-client" value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} required>
+              <option value="">Choose a client</option>
+              {clients.map((c) => <option key={c.username} value={c.username}>{c.name ? `${c.name} (${c.username})` : c.username}</option>)}
+            </select>
           </div>
         </div>
-        <label className={`test-toggle pay-toggle${visible ? ' on' : ''}`}>
-          <input type="checkbox" checked={!!visible} disabled={visible === null || busy} onChange={(e) => toggle(e.target.checked)} />
-          <span className="switch" aria-hidden="true" />
-          {visible ? 'Visible' : 'Hidden'}
-        </label>
-      </div>
+        <label>Period *</label>
+        <PeriodPicker value={f} onChange={setF} idPrefix="st" />
+        <label htmlFor="st-note">Note <span className="muted small">(optional, shown on the statement)</span></label>
+        <input id="st-note" maxLength={300} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        <div className="form-actions">
+          <button disabled={busy || !f.owner}>{busy ? 'Creating…' : 'Create statement'}</button>
+          <button type="button" className="secondary" disabled={!f.owner} onClick={() => setPreview(!preview)}>{preview ? 'Hide live usage' : 'View live usage'}</button>
+        </div>
+      </form>
+      {preview && f.owner && (
+        <div className="card inset" style={{ marginTop: 12 }}>
+          <h3 style={{ marginTop: 0 }}>Live usage · {clients.find((c) => c.username === f.owner)?.name || f.owner}</h3>
+          <p className="muted small">What the client sees under My usage. Nothing is saved: use Create statement to share a numbered statement.</p>
+          <UsageView owner={f.owner} key={f.owner} />
+        </div>
+      )}
       {error && <Alert>{error}</Alert>}
+      {msg && <Alert kind="ok">{msg}</Alert>}
+      <div className="card-head" style={{ marginTop: 20 }}>
+        <h3 style={{ margin: 0 }}>Created statements</h3>
+        <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by client" style={{ maxWidth: 260 }}>
+          <option value="">All clients</option>
+          {clients.map((c) => <option key={c.username} value={c.username}>{c.name ? `${c.name} (${c.username})` : c.username}</option>)}
+        </select>
+      </div>
+      {!items ? <p className="muted">Loading…</p> : <StatementList items={items} showClient onDelete={remove} />}
     </section>
   );
 }
@@ -96,8 +130,16 @@ export default function AdminInvoices() {
   const [busy, setBusy] = useState(false);
   const [mail, setMail] = useState(null);
 
-  const load = () => api(`/invoices${owner ? `?owner=${encodeURIComponent(owner)}` : ''}`).then(setItems).catch((e) => setError(friendly(e)));
-  useEffect(() => { load(); }, [owner]);
+  const [period, setPeriod] = useState({ from: '', to: '' }); // empty = all time
+  const [summary, setSummary] = useState(null);
+  const load = () => {
+    if (period.from && period.to && period.from > period.to) return;
+    const q = new URLSearchParams({ ...(owner ? { owner } : {}), ...(period.from ? { from: period.from } : {}), ...(period.to ? { to: period.to } : {}) }).toString();
+    setError('');
+    api(`/invoices/summary${q ? `?${q}` : ''}`).then(setSummary).catch(() => setSummary(null));
+    return api(`/invoices${q ? `?${q}` : ''}`).then(setItems).catch((e) => setError(friendly(e)));
+  };
+  useEffect(() => { load(); }, [owner, period.from, period.to]);
   useEffect(() => { if (EMAIL_ENABLED) api('/invoices/settings/mail').then(setMail).catch(() => {}); }, []);
   useEffect(() => { api('/users').then((u) => setClients(u.map((x) => ({ username: x.username, name: x.name })))).catch(() => {}); }, []);
 
@@ -112,14 +154,32 @@ export default function AdminInvoices() {
     <>
       <div className="page-head">
         <div>
-          <h1>Invoices</h1>
-          <p className="muted page-sub">Created automatically whenever you add funds to a client's wallet.</p>
+          <h1>Statements &amp; invoices</h1>
+          <p className="muted page-sub">Usage statements are shared with the client. Top-up invoices are for your records only: clients don't see them.</p>
         </div>
-        <button className="secondary" onClick={backfill} disabled={busy}>{busy ? 'Working…' : 'Create for past top-ups'}</button>
       </div>
-      <ClientVisibility />
+      <Statements clients={clients} />
       <SellerSettings />
       <section className="card">
+        <div className="card-head">
+          <h2 style={{ margin: 0 }}>Top-up invoices <span className="muted small" style={{ fontWeight: 400 }}>· admin only</span></h2>
+          <button className="secondary sm" onClick={backfill} disabled={busy}>{busy ? 'Working…' : 'Create for past top-ups'}</button>
+        </div>
+        <p className="muted small">Created automatically whenever you add funds to a client's wallet.</p>
+        <div className="quick-amts" style={{ marginBottom: -4 }}>
+          <button type="button" className={`sm ${period.from ? 'secondary' : ''}`} aria-pressed={!period.from} onClick={() => setPeriod({ from: '', to: '' })}>All time</button>
+        </div>
+        <PeriodPicker value={period} onChange={setPeriod} idPrefix="inv" hideDates={!period.from} />
+        {summary && (
+          <div className="inv-summary">
+            <div className="inv-stat accent"><span>Total recharged</span><strong>{inr(summary.recharged)}</strong><small>{summary.invoices} top-up{summary.invoices === 1 ? '' : 's'} · Taxable {inr(summary.taxable)} · GST {inr(summary.gst)}</small></div>
+            <div className="inv-stat"><span>Total checks</span><strong>{summary.totalChecks.toLocaleString('en-IN')}</strong><small>Used {inr(summary.used)} · failed (refunded) not counted</small></div>
+            {summary.checks.map((c) => (
+              <div className="inv-stat" key={c.type}><span>{c.name}</span><strong>{c.total.toLocaleString('en-IN')} <span className="inv-amt">{inr(c.amount)}</span></strong>
+                <small>{c.total ? [c.verified && `${c.verified} ok`, c.notVerified && `${c.notVerified} not ok`, c.pending && `${c.pending} pending`].filter(Boolean).join(' · ') : 'No checks'}</small></div>
+            ))}
+          </div>
+        )}
         <div className="filters" style={{ gridTemplateColumns: '1fr' }}>
           <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Client">
             <option value="">All clients</option>

@@ -42,9 +42,9 @@ const FRIENDLY = {
   NOT_FOUND: 'This verification could not be found.',
 };
 export const friendly = (err) => {
-  if (err?.code === 'WALLET_LOW') return `${err.message} Contact your administrator to top up your wallet.`;
+  if (err?.code === 'WALLET_LOW') return err.message;
   const msg = FRIENDLY[err?.code] || err?.message || 'Something went wrong';
-  return err?.refunded ? `${msg} The charge has been refunded to your wallet.` : msg;
+  return err?.refunded ? `${msg} You were not charged for this check.` : msg;
 };
 export const inr = (n) => {
   const v = Number(n || 0);

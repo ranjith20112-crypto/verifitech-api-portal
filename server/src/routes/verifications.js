@@ -5,6 +5,8 @@ import Verification from '../models/Verification.js';
 const router = Router();
 // Normal users only see their own checks; the super admin sees everything
 const scope = (req) => (req.role === 'superadmin' ? {} : { createdBy: req.user });
+// Clients never see what a check cost
+const fields = (req) => (req.role === 'superadmin' ? {} : { chargedPaise: 0 });
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // GET /api/verifications?type=PAN&status=VERIFIED&q=rohit&page=1
@@ -21,7 +23,7 @@ router.get('/', async (req, res) => {
     filter.$or = [{ reference: re }, { contact: re }, { transactionId: re }, { 'result.name': re }, { createdBy: re }];
   }
   const [items, total] = await Promise.all([
-    Verification.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Verification.find(filter, fields(req)).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Verification.countDocuments(filter),
   ]);
   res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
@@ -35,14 +37,14 @@ router.get('/stats', async (req, res) => {
     (stats[r._id.type] ||= {})[r._id.status] = r.n;
     stats.total += r.n;
   }
-  const recent = await Verification.find(scope(req)).sort({ createdAt: -1 }).limit(5).lean();
+  const recent = await Verification.find(scope(req), fields(req)).sort({ createdAt: -1 }).limit(5).lean();
   res.json({ ...stats, recent });
 });
 
 // GET /api/verifications/:id
 router.get('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
-  const item = await Verification.findOne({ _id: req.params.id, ...scope(req) }).lean();
+  const item = await Verification.findOne({ _id: req.params.id, ...scope(req) }, fields(req)).lean();
   if (!item) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
   res.json(item);
 });

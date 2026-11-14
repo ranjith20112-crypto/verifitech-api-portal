@@ -34,12 +34,6 @@ services:
         sync: false
       - key: MAIL_FROM          # e.g. Verifitech <billing@yourdomain.com>
         sync: false
-      - key: RAZORPAY_KEY_ID          # Razorpay → API Keys (rzp_test_… or rzp_live_…)
-        sync: false
-      - key: RAZORPAY_KEY_SECRET
-        sync: false
-      - key: RAZORPAY_WEBHOOK_SECRET  # Razorpay → Webhooks: URL https://<your-service>.onrender.com/api/razorpay/webhook
-        sync: false
       - key: PRICE_PAN_INR
         value: "4"
       - key: PRICE_AADHAAR_INR

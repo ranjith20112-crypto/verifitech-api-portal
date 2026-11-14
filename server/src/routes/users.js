@@ -100,11 +100,16 @@ router.post('/:id/wallet', async (req, res) => {
   const note = String(req.body?.note || '').trim().slice(0, 120);
   const r = await adjustWallet(user.username, type, Math.round(amount * 100), note, req.user);
   if (!r) return fail(res, 'INSUFFICIENT', `Cannot deduct more than the current balance (₹${toRupees(user.walletPaise || 0).toFixed(2)})`);
-  let invoice = null;
+  let invoice = null; let closedRequests = 0;
   if (type === 'credit') {
     try { invoice = await createInvoiceForTopup(r.txn); } catch (e) { console.error('[invoice] create failed:', e.message); }
+    // Funds added: close the client's open recharge request, if any
+    closedRequests = (await WalletRequest.updateMany({ owner: user.username, status: 'pending' }, {
+      status: 'approved', amountPaise: r.txn.amountPaise, txnId: r.txn._id, invoiceId: invoice?._id,
+      reviewedBy: req.user, reviewedAt: new Date(), reference: note || undefined,
+    })).modifiedCount;
   }
-  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn), invoice: invoice && { _id: invoice._id, number: invoice.number }, switchedToLive: !!r.switchedToLive });
+  res.json({ balance: toRupees(r.user.walletPaise), txn: txnJSON(r.txn), invoice: invoice && { _id: invoice._id, number: invoice.number }, switchedToLive: !!r.switchedToLive, closedRequests });
 });
 
 // PUT /api/users/:id/rate-limit { perMin }  — API requests per minute per key; null/empty = use the default

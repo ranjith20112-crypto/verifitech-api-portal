@@ -1,8 +1,5 @@
 import { toRupees, adjustWallet } from './wallet.js';
 import { createInvoiceForTopup } from './invoice.js';
-import PaymentSettings from '../models/PaymentSettings.js';
-
-export const MAX_PENDING = 5;
 
 /** Parses a ₹ amount (₹1 – ₹10,00,000, max 2 decimals) to paise, or null if invalid. */
 export function parseAmount(v) {
@@ -12,24 +9,22 @@ export function parseAmount(v) {
   return paise >= 100 && paise <= 100_000_000 ? paise : null;
 }
 
-export const requestJSON = (r) => ({
-  _id: r._id, owner: r.owner, amount: toRupees(r.amountPaise), reference: r.reference || '', note: r.note || '',
-  status: r.status, reason: r.reason || '', reviewedBy: r.reviewedBy, reviewedAt: r.reviewedAt,
-  invoiceId: r.invoiceId, createdAt: r.createdAt, postpaid: !!r.postpaid,
+/** forClient: leave out amounts and admin notes (clients never see money figures). */
+export const requestJSON = (r, { forClient = false } = {}) => ({
+  _id: r._id, owner: r.owner, note: r.note || '', status: r.status, reason: r.reason || '',
+  reviewedAt: r.reviewedAt, createdAt: r.createdAt,
+  ...(!forClient && {
+    amount: r.amountPaise ? toRupees(r.amountPaise) : null, reference: r.reference || '',
+    reviewedBy: r.reviewedBy, invoiceId: r.invoiceId, postpaid: !!r.postpaid,
+  }),
 });
 
-/** 'prepaid' (default: admin approves each top-up) or 'postpaid' (top-ups are added immediately). Set on the Wallet requests page. */
-export const billingMode = async () => (await PaymentSettings.findById('default', { billingMode: 1 }).lean())?.billingMode || 'prepaid';
-
 /**
- * Adds an approved request's amount to the client's wallet and creates the invoice.
- * The request must already be claimed as 'approved'. Returns { done } or { gone: true } if the account no longer exists.
+ * Adds the approved amount to the client's wallet and creates the (admin-side) top-up invoice.
+ * The request must already be claimed as 'approved' with amountPaise set. Returns { done } or { gone: true }.
  */
 export async function creditRequest(r, by) {
-  const desc = r.postpaid
-    ? `Top-up added (postpaid)${r.reference ? ` (Ref: ${r.reference})` : ''}`
-    : `Top-up request approved${r.reference ? ` (Ref: ${r.reference})` : ''}`;
-  const done = await adjustWallet(r.owner, 'credit', r.amountPaise, desc, by);
+  const done = await adjustWallet(r.owner, 'credit', r.amountPaise, `Recharge request approved${r.reference ? ` (Ref: ${r.reference})` : ''}`, by);
   if (!done) {
     r.status = 'rejected'; r.reason = 'Client account no longer exists'; await r.save();
     return { gone: true };

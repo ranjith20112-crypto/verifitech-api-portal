@@ -32,7 +32,7 @@ function Endpoint({ method, path, children }) {
 }
 
 const TOC = [
-  ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing & wallet'], ['pan', 'PAN verification'],
+  ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing'], ['pan', 'PAN verification'],
   ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
@@ -258,17 +258,17 @@ Content-Type: application/json`}</Code>
             <thead><tr><th></th><th>Test key <code>vt_test_…</code></th><th>Live key <code>vt_live_…</code></th></tr></thead>
             <tbody>
               <tr><td className="strong">Data</td><td>Fixed sample data</td><td>Real government records</td></tr>
-              <tr><td className="strong">Cost</td><td>Free</td><td>Deducted from your wallet</td></tr>
+              <tr><td className="strong">Cost</td><td>Free</td><td>Billed per completed check</td></tr>
               <tr><td className="strong">Shows in History</td><td>No</td><td>Yes, tagged <span className="src-tag">API</span></td></tr>
               <tr><td className="strong">Response field</td><td><code>"mode": "test"</code></td><td><code>"mode": "live"</code></td></tr>
             </tbody>
           </table>
         </div>
         <p className="muted small">The endpoints, request fields and response shapes are identical in both modes, so the only change when you go live is the key.</p>
-        <div className="callout">New accounts start in <strong>Test mode</strong>. The account switches to <strong>Live mode</strong> automatically when funds are first added to your wallet; until then, live keys can't be created or used. The sandbox test PANs and Aadhaar numbers below are refused in live mode (HTTP 400 <code>TEST_DATA_ON_LIVE</code>, not charged).</div>
+        <div className="callout">New accounts start in <strong>Test mode</strong>. Your administrator switches the account to <strong>Live mode</strong>; until then, live keys can't be created or used. The sandbox test PANs and Aadhaar numbers below are refused in live mode (HTTP 400 <code>TEST_DATA_ON_LIVE</code>, not charged).</div>
 
-        <h2 id="billing">Billing &amp; wallet</h2>
-        <p>Live calls are paid from your prepaid <Link to="/wallet">wallet</Link>, the same wallet the portal uses. Ask your administrator to top it up.</p>
+        <h2 id="billing">Billing</h2>
+        <p>Live calls are billed to your account, the same as checks run in the portal. Your administrator recharges the account and shares <Link to="/statements">usage statements</Link> with the number of checks per service.</p>
         <div className="table-wrap"><table>
           <thead><tr><th>Call</th><th>Charged?</th></tr></thead>
           <tbody>
@@ -281,9 +281,7 @@ Content-Type: application/json`}</Code>
             <tr><td>Upstream failure (422 / 5xx)</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error)</td></tr>
           </tbody>
         </table></div>
-        <p>Successful charged responses include a <code>billing</code> object with the amount and your remaining balance in rupees:</p>
-        <Code lang="json">{`"billing": { "charged": 4, "balance": 496 }`}</Code>
-        <p>If the balance is too low, the call is refused with <code>402 WALLET_LOW</code> and nothing is charged.</p>
+        <p>If the account balance is used up, the call is refused with <code>402 WALLET_LOW</code> and nothing is charged. Ask your administrator to recharge (or click <strong>Request recharge</strong> in the portal).</p>
 
         <h2 id="pan">PAN verification</h2>
         <p>Checks a PAN against Income Tax records and returns the holder's details.</p>
@@ -304,8 +302,7 @@ Content-Type: application/json`}</Code>
   "dob": "1990-01-15",
   "category": "individual",
   "aadhaar_linked": true,
-  "aadhaar_number": "72XXXXXXXX67",
-  "billing": { "charged": 4, "balance": 496 }
+  "aadhaar_number": "72XXXXXXXX67"
 }`}</Code>
         <p className="muted small">A well-formed PAN with no record returns <code>200</code> with <code>"verified": false</code>. In live mode this is still billed.</p>
 
@@ -339,8 +336,7 @@ Content-Type: application/json`}</Code>
   "verified": true,
   "transaction_id": "873585497344017339",
   "kyc_url": "https://…digilocker…/?token=…",
-  "short_url": "https://…/UA1UhGHvwi",
-  "billing": { "charged": 4, "balance": 492 }
+  "short_url": "https://…/UA1UhGHvwi"
 }`}</Code>
         <div className="callout warn">
           <strong>Note:</strong> in this start response, <code>"verified": true</code> only means <strong>the DigiLocker link was created</strong>. It does <strong>not</strong> mean the Aadhaar is verified: the customer hasn't done anything yet. The real result comes from <code>/v1/aadhaar/fetch</code>: <code>"status": "verified"</code> with <code>data.verified: true</code>.
@@ -400,8 +396,7 @@ Content-Type: application/json`}</Code>
   "mode": "live",
   "verified": true,
   "masked_aadhaar": "XXXXXXXX5246",
-  "masked_pan": "ABCXXXX34F",
-  "billing": { "charged": 3, "balance": 489 }
+  "masked_pan": "ABCXXXX34F"
 }
 
 // No PAN linked to this Aadhaar
@@ -409,8 +404,7 @@ Content-Type: application/json`}</Code>
   "request_id": "…", "mode": "live",
   "verified": false,
   "masked_aadhaar": "XXXXXXXX0000",
-  "masked_pan": null,
-  "billing": { "charged": 3, "balance": 486 }
+  "masked_pan": null
 }`}</Code>
         <div className="callout">
           <strong>Good to know:</strong> <code>verified: true</code> means a PAN is linked to this Aadhaar. Only the masked PAN is returned; the full PAN and the holder's name are not. To get those, run <a href="#pan">PAN verification</a> with the full PAN from your customer. A well-formed Aadhaar with no linked PAN returns <code>verified: false</code> and, in live mode, is still billed. The Aadhaar number is never stored in full: History shows only the masked number.
@@ -461,8 +455,7 @@ Content-Type: application/json`}</Code>
     "OFAC": { "generated": null, "count": 17556 },
     "EU":   { "generated": "15/10/2026", "count": 6234 }
   },
-  "lists_as_of": "2026-10-18T03:00:00.000Z",
-  "billing": { "charged": 5, "balance": 481 }
+  "lists_as_of": "2026-10-18T03:00:00.000Z"
 }
 
 // Clear
@@ -474,8 +467,7 @@ Content-Type: application/json`}</Code>
   "hits": [],
   "threshold": 85,
   "lists": { "UN": { "…": "…" }, "OFAC": { "…": "…" }, "EU": { "…": "…" } },
-  "lists_as_of": "2026-10-18T03:00:00.000Z",
-  "billing": { "charged": 5, "balance": 476 }
+  "lists_as_of": "2026-10-18T03:00:00.000Z"
 }`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Hit field</th><th>Meaning</th></tr></thead>
@@ -507,7 +499,7 @@ Content-Type: application/json`}</Code>
           <li>For Aadhaar, send <strong>1. Start</strong> (it saves the <code>transaction_id</code> for you), then <strong>2. Fetch result</strong>.</li>
           <li>For sanctions, send <strong>Sanctions screening → Screen a name</strong>.</li>
           <li>For Aadhaar → PAN, send <strong>Aadhaar → PAN check → Check PAN linked to Aadhaar</strong>. With a live key, duplicate it and enter a real Aadhaar number.</li>
-          <li>Switch to <strong>Verifitech LIVE</strong> and send again with real details. The response shows <code>"mode": "live"</code> and <code>billing.charged</code>, and the check appears in your History and Wallet.</li>
+          <li>Switch to <strong>Verifitech LIVE</strong> and send again with real details. The response shows <code>"mode": "live"</code>, and the check appears in your History.</li>
         </ol>
         <p className="muted small">To run everything at once, right-click the collection → <strong>Run collection</strong>. The <strong>Test Results</strong> tab shows pass/fail for each request; the Postman <strong>Console</strong> shows charges and saved IDs.</p>
 
@@ -595,7 +587,7 @@ Content-Type: application/json`}</Code>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>
             <tr><td className="strong">Request body size</td><td>Up to 50 KB</td></tr>
-            <tr><td className="strong">Daily / monthly cap</td><td>None. Live usage is limited only by your wallet balance</td></tr>
+            <tr><td className="strong">Daily / monthly cap</td><td>None. Live usage is limited only by your account balance</td></tr>
           </tbody>
         </table></div>
         <p>Every response includes these headers so you can see where you stand:</p>
@@ -622,7 +614,7 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
             <tr><td>400</td><td><code>TEST_DATA_ON_LIVE</code></td><td>A sandbox test PAN or Aadhaar was sent with a live key</td><td>Use real details, or switch to a test key. Not charged.</td></tr>
             <tr><td>401</td><td><code>INVALID_API_KEY</code></td><td>Key missing, mistyped, or created on a different site</td><td>Copy the whole key; call the same site where it was created</td></tr>
             <tr><td>401</td><td><code>API_KEY_REVOKED</code></td><td>The key was revoked (or its account deleted)</td><td>Create a new key on the API Keys page</td></tr>
-            <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Wallet balance is below the price of the call</td><td>Ask your administrator to top up. Not charged.</td></tr>
+            <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Your account balance is used up</td><td>Ask your administrator to recharge. Not charged.</td></tr>
             <tr><td>403</td><td><code>LIVE_NOT_ENABLED</code></td><td>Live key used while your account is in Test mode</td><td>Use a test key, or ask your administrator to enable Live mode</td></tr>
             <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>
             <tr><td>404</td><td><code>NOT_FOUND</code></td><td>Unknown transaction or endpoint</td><td>Check the id/path</td></tr>
@@ -639,7 +631,7 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
           <li>You handle <code>verified: false</code>, <code>pending</code> and <code>failed</code>, not just success. Sanctions <code>possible_match</code> results go to manual review.</li>
           <li>Temporary errors (429, 5xx) are retried with backoff; 4xx errors are not.</li>
           <li>Your <code>redirectionUrl</code> page reads the saved <code>transaction_id</code> and calls fetch.</li>
-          <li>Your wallet has enough balance, and you handle <code>402 WALLET_LOW</code> (e.g. alert your team).</li>
+          <li>You handle <code>402 WALLET_LOW</code> (e.g. alert your team to request a recharge).</li>
           <li>You've created a <strong>live</strong> key and swapped it in. Then revoke test keys you no longer need.</li>
         </ul>
       </article>

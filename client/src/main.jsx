@@ -14,9 +14,8 @@ import KycDone from './pages/KycDone.jsx';
 import Users from './pages/Users.jsx';
 import ApiKeys from './pages/ApiKeys.jsx';
 import Docs from './pages/Docs.jsx';
-import Wallet from './pages/Wallet.jsx';
 import AdminKeys from './pages/AdminKeys.jsx';
-import Invoices from './pages/Invoices.jsx';
+import Statements from './pages/Statements.jsx';
 import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
 import SanctionsPage from './pages/SanctionsPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
@@ -59,8 +58,8 @@ function AppRoutes() {
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />
-            <Route path="/wallet" element={<Wallet />} />
-            <Route path="/invoices" element={<Invoices />} />
+            <Route path="/statements" element={<Statements />} />
+            <Route path="/invoices" element={<Navigate to="/statements" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>
         )}

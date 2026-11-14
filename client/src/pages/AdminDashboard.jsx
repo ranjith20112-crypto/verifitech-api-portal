@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, friendly, inr } from '../api.js';
 import { Alert } from '../components/ui.jsx';
+import { WalletModal } from './Users.jsx';
 
 export const TYPE_NAMES = {
   PAN: 'PAN verification',
@@ -19,6 +20,78 @@ const OUTCOME = {
   SANCTIONS: ['Clear', 'Possible match'],
 };
 const n = (v) => (v || 0).toLocaleString('en-IN');
+
+// Every client's wallet, lowest first. Low = below the alert level (you get a push notification when a client drops below it).
+function ClientWallets() {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [level, setLevel] = useState('');
+  const [adding, setAdding] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  const load = () => api('/admin/stats/wallets').then(setD).catch((e) => setError(friendly(e)));
+  useEffect(() => {
+    load();
+    window.addEventListener('walletreq:changed', load);
+    return () => window.removeEventListener('walletreq:changed', load);
+  }, []);
+  useEffect(() => { if (window.location.hash === '#wallets') document.getElementById('wallets')?.scrollIntoView(); }, [d]);
+
+  async function saveLevel(e) {
+    e.preventDefault(); setError('');
+    try { await api('/admin/stats/low-balance', { inr: level }, 'PUT'); setEditing(false); load(); }
+    catch (err) { setError(friendly(err)); }
+  }
+  if (!d) return error ? <Alert>{error}</Alert> : null;
+  const low = d.clients.filter((c) => c.low);
+  const rows = showAll ? d.clients : low;
+
+  return (
+    <section className="card" id="wallets" style={{ marginBottom: 16 }}>
+      <div className="card-head">
+        <h2 style={{ margin: 0 }}>Client wallets {low.length > 0 && <span className="pill failed" style={{ marginLeft: 6 }}>{low.length} low</span>}</h2>
+        <label className="check small" style={{ margin: 0 }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show all clients</label>
+      </div>
+      <div className="muted small" style={{ marginBottom: 10 }}>
+        Clients don't see their balance. You add wallet here, and every check is deducted from it.{' '}
+        {editing ? (
+          <form onSubmit={saveLevel} className="inline-form" style={{ display: 'inline-flex', marginTop: 6 }}>
+            <span>Alert me below</span>
+            <div className="amount-input sm"><span>₹</span><input autoFocus inputMode="decimal" aria-label="Low balance alert level" value={level} onChange={(e) => setLevel(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+            <button className="sm">Save</button><button type="button" className="ghost sm" onClick={() => setEditing(false)}>Cancel</button>
+          </form>
+        ) : (
+          <>Low-balance alert below <strong>{inr(d.threshold)}</strong>. <button className="linkish" onClick={() => { setLevel(String(d.threshold)); setEditing(true); }}>Change</button></>
+        )}
+      </div>
+      {error && <Alert>{error}</Alert>}
+      {rows.length === 0 ? <p className="muted">{d.clients.length ? 'All clients are above the alert level.' : 'No client accounts yet.'}</p> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Client</th><th>Mode</th><th className="num">Balance</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c._id}>
+                  <td>
+                    <div className="strong">{c.name || c.username}</div>
+                    <div className="muted small">{c.username}{!c.active && ' · disabled'}</div>
+                  </td>
+                  <td>
+                    <span className={`pill ${c.live ? 'live-pill' : 'pending'}`}>{c.live ? 'Live' : 'Test'}</span>
+                    {c.rechargeRequested && <Link to="/wallet-requests" className="pill pending" style={{ marginLeft: 6 }}>Recharge requested</Link>}
+                  </td>
+                  <td className={`num nowrap strong ${c.empty ? 'err-text' : c.low ? 'warn-text' : ''}`}>{inr(c.balance)}{c.empty ? ' · empty' : c.low ? ' · low' : ''}</td>
+                  <td className="nowrap" style={{ textAlign: 'right' }}><button className="sm" onClick={() => setAdding(c)}>Add wallet</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {adding && <WalletModal user={adding} onClose={() => setAdding(null)} onChanged={load} />}
+    </section>
+  );
+}
 
 // Super admin home: how many checks of each type were run, by all clients
 export default function AdminDashboard() {
@@ -42,6 +115,7 @@ export default function AdminDashboard() {
           {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       </div>
+      <ClientWallets />
       {error && <Alert>{error}</Alert>}
       {!d && !error && <p className="muted">Loading…</p>}
       {d && (

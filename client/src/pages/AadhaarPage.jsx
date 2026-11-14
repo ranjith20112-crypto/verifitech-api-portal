@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api, friendly, inr, notifyWallet } from '../api.js';
+import { api, friendly, notifyWallet } from '../api.js';
+import { RechargePanel } from '../components/recharge.jsx';
 import { useAadhaarStatus, useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
 import { AadhaarOutcome, AadhaarNotVerified, Alert, CopyButton, Spinner } from '../components/ui.jsx';
@@ -33,9 +34,8 @@ export default function AadhaarPage({ statusOnly = false }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const mobileOk = !form.mobile || /^[6-9][0-9]{9}$/.test(form.mobile);
   const wallet = useWallet();
-  const price = wallet?.prices.AADHAAR;
   const { testMode } = useTestMode();
-  const low = !testMode && wallet && wallet.balance < price;
+  const low = !testMode && !!wallet?.blocked?.AADHAAR;
   const uidOk = !form.uid || (/^[\w.@-]{1,80}$/.test(form.uid) && !/^\d{12}$/.test(form.uid));
   const canSubmit = (form.mobile || form.emailId.trim()) && mobileOk && uidOk && !loading && !low;
 
@@ -86,7 +86,6 @@ export default function AadhaarPage({ statusOnly = false }) {
           </div>
           <p className="muted small">Transaction ID: <span className="mono">{link.transaction_id}</span>{link.short_url && <> · Short link: <span className="mono">{link.short_url}</span></>}</p>
           {link.mode === 'test' && <TestNote what="The link opens a simulated DigiLocker page." />}
-          {link.billing && <p className="receipt">{inr(link.billing.charged)} charged · Wallet balance {inr(link.billing.balance)}</p>}
           <hr />
           <h3>Status · Aadhaar result</h3>
           <StatusTracker txn={link.transaction_id} view={view} />
@@ -104,13 +103,7 @@ export default function AadhaarPage({ statusOnly = false }) {
           : <p className="muted">Gets the customer's verified Aadhaar details (name, date of birth, gender, address, photo) through DigiLocker.</p>}
         <p className="muted">Creates a DigiLocker consent link for the customer. Enter the customer's mobile number or email (at least one). Everything else is optional.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · simulated DigiLocker</span><span>Mobile ending <code>0000</code> = declined, <code>1111</code> = pending</span></div>}
-        {!testMode && wallet && (
-          <div className={`cost-line ${low ? 'low' : ''}`}>
-            <span>Cost per verification: <strong>{inr(price)}</strong> <span className="muted">(charged when the link is created)</span></span>
-            <span>Wallet: <strong>{inr(wallet.balance)}</strong></span>
-          </div>
-        )}
-        {low && <Alert kind="warn">Your wallet balance is too low for an Aadhaar verification. Contact your administrator to top up.</Alert>}
+        {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="mob">Mobile number <span className="req">*</span></label>
           <input id="mob" inputMode="numeric" maxLength={10} placeholder="9876543210" value={form.mobile}
@@ -135,7 +128,7 @@ export default function AadhaarPage({ statusOnly = false }) {
             <button disabled={!canSubmit}>{loading ? 'Creating link…' : 'Create DigiLocker link'}</button>
           </div>
         </form>
-        {error && <Alert>{error}</Alert>}
+        {error && !low && <Alert>{error}</Alert>}
       </section>
     </>
   );

@@ -107,7 +107,10 @@ let logoSvg = null;
 try { logoSvg = fs.readFileSync(logoPath, 'utf8'); } catch { /* logo optional */ }
 
 /** Streams the invoice as a PDF into `out` (an HTTP response or any writable stream). */
-export function renderInvoicePdf(inv, out) {
+const SERVICE = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar -> PAN check', SANCTIONS: 'Sanctions screening' };
+
+/** usage (optional) = { counts: [{ type, total, paise }], total, paise, from, to, untilNext } — checks paid from this recharge. */
+export function renderInvoicePdf(inv, out, usage) {
   const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `Invoice ${inv.number}`, Author: inv.seller?.name || '' } });
   doc.pipe(out);
   const W = doc.page.width - 96;
@@ -175,20 +178,47 @@ export function renderInvoicePdf(inv, out) {
     .text(inv.gstInclusive ? 'The recharge amount is inclusive of GST.' : 'GST is charged in addition to the recharge amount.', 48, y, { width: W });
   if (inv.note) doc.text(`Reference: ${inv.note}`, { width: W });
 
+  // Usage of this recharge: checks per service and the amount charged for them
+  if (usage) {
+    y = doc.y + 22;
+    doc.fillColor('#102a2a').font('Helvetica-Bold').fontSize(12).text('Usage of this recharge', 48, y);
+    doc.fillColor(grey).font('Helvetica').fontSize(8.5)
+      .text(`Checks from ${fmtDay(usage.from)} to ${fmtDay(usage.to)}${usage.untilNext ? ' (next recharge)' : ' (today)'}. Failed checks were refunded and are not counted.`, 48, doc.y + 2, { width: W });
+    y = doc.y + 8;
+    const uc = [{ t: 'Service', w: W * 0.5 }, { t: 'Checks', w: W * 0.2, right: true }, { t: 'Amount', w: W * 0.3, right: true }];
+    doc.rect(48, y, W, 20).fill('#e7f8f7');
+    x = 48; doc.fillColor(teal).font('Helvetica-Bold').fontSize(9);
+    for (const c of uc) { doc.text(c.t, x + 8, y + 6, { width: c.w - 16, align: c.right ? 'right' : 'left' }); x += c.w; }
+    y += 26;
+    const urow = (cells, bold) => {
+      x = 48; doc.fillColor('#102a2a').font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(10);
+      uc.forEach((c, i) => { doc.text(cells[i], x + 8, y, { width: c.w - 16, align: c.right ? 'right' : 'left' }); x += c.w; });
+      y += 18;
+    };
+    for (const c of usage.counts) urow([SERVICE[c.type] || c.type, c.total.toLocaleString('en-IN'), money(c.paise)]);
+    doc.moveTo(48, y - 4).lineTo(48 + W, y - 4).strokeColor(line).stroke(); y += 4;
+    urow(['Total checks', usage.total.toLocaleString('en-IN'), money(usage.paise)], true);
+    y += 4;
+    const left = inv.totalPaise - usage.paise;
+    doc.fillColor(grey).font('Helvetica').fontSize(9)
+      .text(`Recharged ${money(inv.totalPaise)}  ·  Used ${money(usage.paise)}  ·  ${left >= 0 ? `Unused ${money(left)}` : `Over by ${money(-left)} (paid from earlier balance)`}`, 48, y, { width: W });
+  }
+
   // Footer
-  doc.fontSize(8).fillColor(grey).text('This is a computer-generated invoice and does not require a signature.', 48, doc.page.height - 80, { width: W, align: 'center' });
+  doc.page.margins.bottom = 0;
+  doc.fontSize(8).fillColor(grey).text('This is a computer-generated invoice and does not require a signature.', 48, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
   doc.end();
 }
 
 /** Renders the invoice PDF into a Buffer (for email attachments). */
-export function invoicePdfBuffer(inv) {
+export function invoicePdfBuffer(inv, usage) {
   return new Promise((resolve, reject) => {
     const out = new PassThrough();
     const chunks = [];
     out.on('data', (c) => chunks.push(c));
     out.on('end', () => resolve(Buffer.concat(chunks)));
     out.on('error', reject);
-    renderInvoicePdf(inv, out);
+    renderInvoicePdf(inv, out, usage);
   });
 }
 
