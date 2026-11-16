@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -94,6 +94,16 @@ export default function Layout() {
   const [pushErr, setPushErr] = useState('');
   const [bellOpen, setBellOpen] = useState(false);
   const [test, setTest] = useState(null); // { sending } | { devices, results } | { error }
+  const bellRef = useRef(null);
+  // Close the notifications panel on Esc or a click outside it
+  useEffect(() => {
+    if (!bellOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setBellOpen(false); };
+    const onDown = (e) => { if (bellRef.current && !bellRef.current.contains(e.target)) setBellOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
+  }, [bellOpen]);
   const sendTest = async () => {
     setTest({ sending: true });
     try { setTest(await api('/push/test', {})); } catch (e) { setTest({ error: e.message }); }
@@ -186,7 +196,7 @@ export default function Layout() {
             </Link>
           )}
           {isSuper && push.supported && (
-            <div className="bell-wrap">
+            <div className="bell-wrap" ref={bellRef}>
               <button className={`icon-btn bell ${push.on ? 'on' : ''}`} onClick={() => (push.on ? setBellOpen(!bellOpen) : togglePush())} disabled={push.busy}
                 title={push.on ? 'Notifications are on for this device' : 'Get notified on this device when a client requests a recharge or runs low'}
                 aria-label="Notifications" aria-expanded={bellOpen}>
@@ -194,7 +204,10 @@ export default function Layout() {
               </button>
               {bellOpen && push.on && (
                 <div className="bell-panel" role="dialog" aria-label="Notifications">
-                  <div className="strong">Notifications are on for this device</div>
+                  <div className="bell-head">
+                    <div className="strong">Notifications are on for this device</div>
+                    <button className="ghost sm bell-close" aria-label="Close" title="Close" onClick={() => setBellOpen(false)}>✕</button>
+                  </div>
                   <p className="muted small">You're alerted here when a client requests a recharge or their wallet runs low, even when the portal is closed.</p>
                   <div className="bell-actions">
                     <button className="sm" onClick={sendTest} disabled={test?.sending}>{test?.sending ? 'Sending…' : 'Send test notification'}</button>
