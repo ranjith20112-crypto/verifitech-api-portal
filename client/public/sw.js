@@ -1,7 +1,7 @@
 // Verifitech portal service worker: makes the portal installable and shows push notifications.
 // It does not cache API data: everything is always loaded fresh from the server.
 const OFFLINE = '/offline.html';
-const CACHE = 'vt-shell-v3';
+const CACHE = 'vt-shell-v4';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png'])).then(() => self.skipWaiting()));
