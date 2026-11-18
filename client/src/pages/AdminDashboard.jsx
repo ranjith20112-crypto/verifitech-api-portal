@@ -9,6 +9,8 @@ export const TYPE_NAMES = {
   AADHAAR: 'Aadhaar (DigiLocker)',
   AADHAAR_PAN: 'Aadhaar → PAN check',
   SANCTIONS: 'Sanctions screening',
+  CIBIL: 'CIBIL credit report',
+  CIBIL_PDF: 'CIBIL report (PDF)',
 };
 const TYPES = Object.keys(TYPE_NAMES);
 const PERIODS = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['month', 'This month'], ['all', 'All time']];
@@ -18,6 +20,8 @@ const OUTCOME = {
   AADHAAR: ['Verified', 'Not verified'],
   AADHAAR_PAN: ['PAN linked', 'No PAN'],
   SANCTIONS: ['Clear', 'Possible match'],
+  CIBIL: ['Report with score', 'No credit history'],
+  CIBIL_PDF: ['PDF report', 'No credit history'],
 };
 const n = (v) => (v || 0).toLocaleString('en-IN');
 
@@ -53,7 +57,7 @@ function ClientWallets() {
         <label className="check small" style={{ margin: 0 }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show all clients</label>
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
-        Clients don't see their balance. You add wallet here, and every check is deducted from it.{' '}
+        You add wallet here, and every check is deducted from it. Clients see their balance only if you switch on Show wallet for them.{' '}
         {editing ? (
           <form onSubmit={saveLevel} className="inline-form" style={{ display: 'inline-flex', marginTop: 6 }}>
             <span>Alert me below</span>
@@ -151,20 +155,39 @@ export default function AdminDashboard() {
 
           <section className="card" style={{ marginTop: 16 }}>
             <div className="card-head"><h2>By client</h2><Link to="/users">Client accounts →</Link></div>
-            {d.byClient.length === 0 ? <p className="muted">No live checks in this period.</p> : (
+            <p className="muted small" style={{ marginTop: 0 }}>For each check type: number of checks, amount deducted from the wallet, and the client's price per check. Click a client to open their account.</p>
+            {d.byClient.length === 0 ? <p className="muted">No clients yet.</p> : (
               <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Client</th>{TYPES.map((t) => <th key={t} className="num">{TYPE_NAMES[t].replace(' verification', '').replace(' screening', '')}</th>)}<th className="num">Total</th><th className="num">Charged</th></tr></thead>
+                <table className="by-client">
+                  <thead><tr><th>Client</th>{TYPES.map((t) => <th key={t} className="num">{TYPE_NAMES[t].replace(' verification', '')}</th>)}<th className="num">Total checks</th><th className="num">Total deducted</th></tr></thead>
                   <tbody>
                     {d.byClient.map((c) => (
                       <tr key={c.owner}>
-                        <td><div className="strong">{c.name || c.owner}</div>{c.name && <div className="muted small">{c.owner}</div>}</td>
-                        {TYPES.map((t) => <td key={t} className="num">{c[t] ? n(c[t]) : <span className="muted">0</span>}</td>)}
+                        <td>
+                          {c.prices ? <Link className="strong" to={`/users?client=${encodeURIComponent(c.owner)}`} title="Open in Client accounts">{c.name || c.owner}</Link> : <span className="strong">{c.name || c.owner}</span>}
+                          {c.name && <div className="muted small">{c.owner}</div>}
+                          {!c.prices && <div className="muted small">deleted account</div>}
+                        </td>
+                        {TYPES.map((t) => (
+                          <td key={t} className="num nowrap">
+                            <div className={c[t] ? 'strong' : 'muted'}>{n(c[t])} {c[t] === 1 ? 'check' : 'checks'}</div>
+                            <div className="small">{inr(c.charged?.[t] || 0)} deducted</div>
+                            {c.prices && <div className="muted small">{inr(c.prices[t])} / check</div>}
+                          </td>
+                        ))}
                         <td className="num strong">{n(c.total)}</td>
-                        <td className="num nowrap">{inr(c.revenue)}</td>
+                        <td className="num nowrap strong">{inr(c.revenue)}</td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot>
+                    <tr>
+                      <td className="strong">All clients</td>
+                      {TYPES.map((t) => <td key={t} className="num nowrap"><div className="strong">{n(d.byType[t].total)} checks</div><div className="small">{inr(d.byType[t].revenue)} deducted</div></td>)}
+                      <td className="num strong">{n(d.all.total)}</td>
+                      <td className="num nowrap strong">{inr(d.all.revenue)}</td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             )}

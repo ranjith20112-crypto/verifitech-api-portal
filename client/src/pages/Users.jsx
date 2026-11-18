@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, friendly, fmtDate, getToken, inr } from '../api.js';
 import { TxnTable } from '../components/walletTxns.jsx';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, CopyButton } from '../components/ui.jsx';
 
 async function send(method, path, body) {
@@ -17,7 +17,7 @@ async function send(method, path, body) {
 }
 
 function CreateUser({ onCreated }) {
-  const empty = { name: '', username: '', password: '' };
+  const empty = { name: '', username: '', password: '', address: '' };
   const [f, setF] = useState(empty);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -30,7 +30,7 @@ function CreateUser({ onCreated }) {
     if (!ok || busy) return;
     setBusy(true); setError(''); setDone(null);
     try {
-      const u = await api('/users', { ...f, name: f.name.trim() });
+      const u = await api('/users', { ...f, name: f.name.trim(), address: f.address.trim() });
       setDone({ name: u.name, username: u.username, password: f.password });
       setF(empty);
       onCreated();
@@ -41,12 +41,16 @@ function CreateUser({ onCreated }) {
   return (
     <section className="card">
       <h2>Create client account</h2>
-      <p className="muted small">Enter the client's name and choose a username and password for them. All fields are required.</p>
+      <p className="muted small">Enter the client's name and choose a username and password for them. Address is optional and is printed on their invoices.</p>
       <form onSubmit={submit}>
         <div className="grid3">
           <div><label htmlFor="cn">Client name <span className="req">*</span></label><input id="cn" required maxLength={60} value={f.name} onChange={set('name')} placeholder="e.g. Acme Finance Pvt Ltd" /></div>
           <div><label htmlFor="cu">Username <span className="req">*</span></label><input id="cu" value={f.username} autoComplete="off" onChange={set('username')} placeholder="e.g. ravi" /></div>
           <div><label htmlFor="cp">Password <span className="req">*</span></label><input id="cp" type="text" value={f.password} autoComplete="new-password" onChange={set('password')} placeholder="At least 6 characters" /></div>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <label htmlFor="ca">Address</label>
+          <textarea id="ca" rows={2} maxLength={300} value={f.address} onChange={set('address')} placeholder="e.g. 12 MG Road, Bengaluru, Karnataka 560001" />
         </div>
         {f.username && !/^[a-zA-Z0-9._-]{3,30}$/.test(f.username) && <div className="hint err">Username: 3–30 letters, numbers, . _ -</div>}
         <div className="form-actions"><button disabled={!ok || busy}>{busy ? 'Creating…' : 'Create account'}</button></div>
@@ -89,6 +93,8 @@ function PricingForm({ user, w, onSaved }) {
   const [aad, setAad] = useState(w.customPrice.AADHAAR ?? '');
   const [ap, setAp] = useState(w.customPrice.AADHAAR_PAN ?? '');
   const [sc, setSc] = useState(w.customPrice.SANCTIONS ?? '');
+  const [cb, setCb] = useState(w.customPrice.CIBIL ?? '');
+  const [cp, setCp] = useState(w.customPrice.CIBIL_PDF ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ok = (v) => v === '' || /^\d+(\.\d{1,2})?$/.test(String(v));
@@ -107,8 +113,8 @@ function PricingForm({ user, w, onSaved }) {
         <h3 style={{ margin: 0 }}>Price per check for this client</h3>
         {Object.values(w.customPrice).some((v) => v != null) && <span className="pill pending">Custom</span>}
       </div>
-      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}, Sanctions {inr(w.defaultPrices.SANCTIONS)}).</p>
-      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap) && ok(sc)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap), SANCTIONS: clean(sc) }); }}>
+      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}, Sanctions {inr(w.defaultPrices.SANCTIONS)}, CIBIL report {inr(w.defaultPrices.CIBIL)}, CIBIL PDF {inr(w.defaultPrices.CIBIL_PDF)}).</p>
+      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap) && ok(sc) && ok(cb) && ok(cp)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap), SANCTIONS: clean(sc), CIBIL: clean(cb), CIBIL_PDF: clean(cp) }); }}>
         <div>
           <label htmlFor="pp">PAN verification</label>
           <div className="amount-input"><span>₹</span><input id="pp" inputMode="decimal" placeholder={String(w.defaultPrices.PAN)} value={pan} onChange={(e) => setPan(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
@@ -125,8 +131,16 @@ function PricingForm({ user, w, onSaved }) {
           <label htmlFor="psc">Sanctions screening</label>
           <div className="amount-input"><span>₹</span><input id="psc" inputMode="decimal" placeholder={String(w.defaultPrices.SANCTIONS)} value={sc} onChange={(e) => setSc(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
         </div>
-        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap) || !ok(sc)}>{busy ? 'Saving…' : 'Save prices'}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); setSc(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null, SANCTIONS: null }); }}>Use default</button>
+        <div>
+          <label htmlFor="pcb">CIBIL credit report</label>
+          <div className="amount-input"><span>₹</span><input id="pcb" inputMode="decimal" placeholder={String(w.defaultPrices.CIBIL)} value={cb} onChange={(e) => setCb(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <div>
+          <label htmlFor="pcp">CIBIL report (PDF)</label>
+          <div className="amount-input"><span>₹</span><input id="pcp" inputMode="decimal" placeholder={String(w.defaultPrices.CIBIL_PDF)} value={cp} onChange={(e) => setCp(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap) || !ok(sc) || !ok(cb) || !ok(cp)}>{busy ? 'Saving…' : 'Save prices'}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); setSc(''); setCb(''); setCp(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null, SANCTIONS: null, CIBIL: null, CIBIL_PDF: null }); }}>Use default</button>
       </form>
       {error && <Alert>{error}</Alert>}
     </div>
@@ -227,6 +241,16 @@ export function WalletModal({ user, onClose, onChanged }) {
     finally { setBusy(false); }
   }
 
+  async function setVisible(visible) {
+    setBusy(true); setError(''); setMsg('');
+    try {
+      await send('PATCH', `/users/${user._id}`, { walletVisible: visible });
+      setMsg(visible ? 'Wallet shown to this client. They now see their balance and transactions when they log in.' : 'Wallet hidden from this client.');
+      load(); onChanged();
+    } catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
   const n = Number(amount);
   const valid = amount !== '' && Number.isFinite(n) && n > 0 && /^\d+(\.\d{1,2})?$/.test(amount);
 
@@ -273,6 +297,22 @@ export function WalletModal({ user, onClose, onChanged }) {
             </div>
           </div>
         )}
+        {w && (
+          <div className="mode-box">
+            <div>
+              <div className="strong">Show wallet to client: <span className={`pill ${w.walletVisible ? 'verified' : 'pending'}`}>{w.walletVisible ? 'On' : 'Off'}</span></div>
+              <div className="muted small">{w.walletVisible
+                ? 'The client sees their balance and transactions when they log in.'
+                : 'Hidden. The client does not see their balance or transactions.'}</div>
+            </div>
+            <div className="segmented" role="radiogroup" aria-label="Show wallet to client">
+              <button type="button" role="radio" aria-checked={!w.walletVisible} className={!w.walletVisible ? 'on test' : ''} disabled={busy}
+                onClick={() => w.walletVisible && setVisible(false)}>Off</button>
+              <button type="button" role="radio" aria-checked={w.walletVisible} className={w.walletVisible ? 'on live' : ''} disabled={busy}
+                onClick={() => !w.walletVisible && setVisible(true)}>On</button>
+            </div>
+          </div>
+        )}
         {w && <PricingForm key={JSON.stringify(w.customPrice)} user={user} w={w} onSaved={() => { setMsg('Prices saved. They apply to this client\'s next check.'); load(); onChanged(); }} />}
         {w?.rateLimit && <RateLimitForm key={String(w.rateLimit.custom)} user={user} rl={w.rateLimit} onSaved={() => { setMsg('Rate limit saved. It applies to this client\'s API keys within a few seconds.'); load(); onChanged(); }} />}
         <h3>Add or deduct funds</h3>
@@ -311,6 +351,10 @@ export default function Users() {
 
   const load = () => api('/users').then(setUsers).catch((e) => setError(friendly(e)));
   useEffect(() => { load(); }, []);
+  // Opened from the dashboard (?client=username): scroll to that client and highlight the row
+  const [params] = useSearchParams();
+  const focus = params.get('client');
+  useEffect(() => { if (focus && users) document.getElementById(`client-${focus}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [focus, users]);
 
   async function toggle(u) {
     setMsg(''); setError('');
@@ -341,13 +385,14 @@ export default function Users() {
               <thead><tr><th>Client name</th><th>Username</th><th>Status</th><th className="num">Wallet</th><th>Price / check</th><th>API keys</th><th>Checks</th><th></th></tr></thead>
               <tbody>
                 {users.map((u) => (
-                  <tr key={u._id}>
-                    <td><div className="strong">{u.name || '—'}</div><div className="small muted">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
+                  <tr key={u._id} id={`client-${u.username}`} className={focus === u.username ? 'row-focus' : ''}>
+                    <td><div className="strong">{u.name || '—'}</div>{u.billing?.address && <div className="small muted client-addr">{u.billing.address}</div>}<div className="small muted">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
                     <td className="mono small nowrap">{u.username}</td>
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span>
                       <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div></td>
-                    <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span></td>
-                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
+                    <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span>
+                      <div className="small muted" title="Whether the client sees their wallet">{u.walletVisible ? 'Shown to client' : 'Hidden'}</div></td>
+                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}<br />CIBIL {inr(u.prices.CIBIL)}<br />CIBIL PDF {inr(u.prices.CIBIL_PDF)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
                     <td className="small nowrap">
                       <Link to={`/admin-keys?owner=${encodeURIComponent(u.username)}`} title="View this client's API keys">
                         {u.keys.live} live · {u.keys.test} test
@@ -356,7 +401,7 @@ export default function Users() {
                     </td>
                     <td className="small nowrap">
                       {u.checks?.total ? (
-                        <>{[['PAN', 'PAN'], ['AADHAAR', 'Aadhaar'], ['AADHAAR_PAN', 'Aadhaar → PAN'], ['SANCTIONS', 'Sanctions']].map(([t, label]) => (
+                        <>{[['PAN', 'PAN'], ['AADHAAR', 'Aadhaar'], ['AADHAAR_PAN', 'Aadhaar → PAN'], ['SANCTIONS', 'Sanctions'], ['CIBIL', 'CIBIL'], ['CIBIL_PDF', 'CIBIL PDF']].map(([t, label]) => (
                           <div key={t}>{u.checks[t] ? <Link to={`/history?owner=${encodeURIComponent(u.username)}&type=${t}`} title={`View ${label} checks`}>{label} {u.checks[t]}</Link> : <span className="muted">{label} 0</span>}</div>
                         ))}<div className="strong" style={{ marginTop: 2 }}><Link to={`/history?owner=${encodeURIComponent(u.username)}`}>Total {u.checks.total} →</Link></div></>
                       ) : <span className="muted">None yet</span>}

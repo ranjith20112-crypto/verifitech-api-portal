@@ -42,7 +42,7 @@ export function buildCollection(baseUrl) {
   return {
     info: {
       name: 'Verifitech API',
-      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN and sanctions screening.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
+      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening and CIBIL credit reports.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     variable: [
@@ -108,6 +108,22 @@ export function buildCollection(baseUrl) {
             "pm.test('result is clear / possible_match', () => pm.expect(['clear', 'possible_match']).to.include(r.result));",
             "if (r.result === 'possible_match') console.log(r.hit_count + ' possible match(es):', r.hits.map((h) => h.source + ' ' + h.listed_name + ' (' + h.score + ')').join(', '));",
           ], 'Test key: this name returns possible_match with sample hits; any other name is clear. Live key: screens the real UN, OFAC and EU lists (each completed screening is billed).'),
+        ],
+      },
+      {
+        name: 'CIBIL credit report',
+        item: [
+          req('Bureau report (score + summary)', '/v1/cibil/report', { fullname: 'Rahul Kumar', pan: 'ABCDE1234F', gender: 'male', mobile: '9876543210' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('credit_score is a number or null', () => pm.expect(r.credit_score === null || typeof r.credit_score === 'number').to.be.true);",
+            "console.log('Score:', r.credit_score, JSON.stringify(r.summary));",
+          ], 'Test key: a sample score (PAN AAAAA0000A = no credit history). Live key: duplicate this request with your customer\'s real details and consent (each report is billed). The sample is skipped automatically with a live key.', skipIfLive),
+          req('PDF report (score + PDF)', '/v1/cibil/pdf', { fullname: 'Rahul Kumar', pan: 'ABCDE1234F', gender: 'male', mobile: '9876543210' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "console.log('Score:', r.credit_score, '| PDF:', r.report_pdf_url || 'none (test mode)');",
+          ], 'Returns the score and report_pdf_url. Download the PDF with a GET to that URL using the same X-API-Key header. Test key: sample score, no PDF. Live key: each report is billed; the sample is skipped automatically.', skipIfLive),
         ],
       },
       {

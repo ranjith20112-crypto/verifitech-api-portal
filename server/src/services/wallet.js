@@ -7,22 +7,24 @@ const inr = (v, def) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : def;
 };
-/** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR / PRICE_AADHAAR_PAN_INR / PRICE_SANCTIONS_INR). */
+/** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR / PRICE_AADHAAR_PAN_INR / PRICE_SANCTIONS_INR / PRICE_CIBIL_INR / PRICE_CIBIL_PDF_INR). */
 export const defaultPricePaise = (product) => {
   if (product === 'PAN') return inr(process.env.PRICE_PAN_INR, 400);
   if (product === 'AADHAAR_PAN') return inr(process.env.PRICE_AADHAAR_PAN_INR, 300);
   if (product === 'SANCTIONS') return inr(process.env.PRICE_SANCTIONS_INR, 500);
+  if (product === 'CIBIL') return inr(process.env.PRICE_CIBIL_INR, 5000);
+  if (product === 'CIBIL_PDF') return inr(process.env.PRICE_CIBIL_PDF_INR, 5000);
   return inr(process.env.PRICE_AADHAAR_INR, 400);
 };
 
 /** Price for a specific client: their custom price if the super admin set one, else the default. */
 export const pricePaise = (product, user) => {
-  const custom = { PAN: user?.pricePanPaise, AADHAAR: user?.priceAadhaarPaise, AADHAAR_PAN: user?.priceAadhaarPanPaise, SANCTIONS: user?.priceSanctionsPaise }[product];
+  const custom = { PAN: user?.pricePanPaise, AADHAAR: user?.priceAadhaarPaise, AADHAAR_PAN: user?.priceAadhaarPanPaise, SANCTIONS: user?.priceSanctionsPaise, CIBIL: user?.priceCibilPaise, CIBIL_PDF: user?.priceCibilPdfPaise }[product];
   return custom == null ? defaultPricePaise(product) : custom;
 };
 
 export const toRupees = (paise) => Math.round(paise) / 100;
-export const PRODUCTS = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS'];
+export const PRODUCTS = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF'];
 export const prices = (user) => Object.fromEntries(PRODUCTS.map((p) => [p, toRupees(pricePaise(p, user))]));
 export const defaultPrices = () => Object.fromEntries(PRODUCTS.map((p) => [p, toRupees(defaultPricePaise(p))]));
 
@@ -52,9 +54,16 @@ export async function chargeForCheck(username, product, description) {
       },
     };
   }
-  const txn = await WalletTxn.create({
-    owner: username, type: 'charge', amountPaise: price, balanceAfterPaise: user.walletPaise, description, product,
-  });
+  let txn;
+  try {
+    txn = await WalletTxn.create({
+      owner: username, type: 'charge', amountPaise: price, balanceAfterPaise: user.walletPaise, description, product,
+    });
+  } catch (e) {
+    // Couldn't record the charge: give the money back so the wallet never loses funds without a transaction
+    await User.updateOne({ username }, { $inc: { walletPaise: price } });
+    throw e;
+  }
   if (user.walletPaise < await lowBalancePaise()) alertLowBalance(user, user.walletPaise, user.walletPaise < price ? 'empty' : 'low');
   return { txn, pricePaise: price, balancePaise: user.walletPaise };
 }

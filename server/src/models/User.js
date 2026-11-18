@@ -10,7 +10,9 @@ const userSchema = new mongoose.Schema(
     liveEnabled: { type: Boolean },
     // First time the account went live. Set once; the automatic switch to Live on the first top-up only happens while this is empty.
     liveSince: Date,
-    walletPaise: { type: Number, default: 0, min: 0 }, // prepaid balance in paise (₹1 = 100). Only the super admin sees it.
+    walletPaise: { type: Number, default: 0, min: 0 }, // prepaid balance in paise (₹1 = 100).
+    // Show the wallet (balance + transactions) to the client. Off by default: only the super admin sees it.
+    walletVisible: { type: Boolean, default: false },
     // Last low-balance alert sent to the super admin: 'low' | 'empty'. Cleared when funds are added.
     lowBalanceAlert: { type: String, default: null },
     // Custom price per check for this client, in paise. null = use the default from server/.env
@@ -18,6 +20,8 @@ const userSchema = new mongoose.Schema(
     priceAadhaarPaise: { type: Number, default: null, min: 0 },
     priceAadhaarPanPaise: { type: Number, default: null, min: 0 },
     priceSanctionsPaise: { type: Number, default: null, min: 0 },
+    priceCibilPaise: { type: Number, default: null, min: 0 },
+    priceCibilPdfPaise: { type: Number, default: null, min: 0 },
     // API requests per minute per key for this client. null = the default set on the Client accounts page
     rateLimitPerMin: { type: Number, default: null, min: 1, max: 1000 },
     // Billing details printed on invoices (filled by the client or the super admin)
@@ -35,6 +39,8 @@ export const customPriceOf = (u) => ({
   AADHAAR: rupeesOrNull(u.priceAadhaarPaise),
   AADHAAR_PAN: rupeesOrNull(u.priceAadhaarPanPaise),
   SANCTIONS: rupeesOrNull(u.priceSanctionsPaise),
+  CIBIL: rupeesOrNull(u.priceCibilPaise),
+  CIBIL_PDF: rupeesOrNull(u.priceCibilPdfPaise),
 });
 
 userSchema.set('toJSON', {
@@ -42,8 +48,9 @@ userSchema.set('toJSON', {
     delete r.passwordHash;
     r.wallet = (r.walletPaise || 0) / 100;
     r.liveEnabled = r.liveEnabled !== false;
+    r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
-    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise;
+    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise;
     return r;
   },
 });

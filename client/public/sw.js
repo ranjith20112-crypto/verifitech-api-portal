@@ -1,7 +1,7 @@
-// Verifitech portal service worker: makes the portal installable and shows push notifications.
+// VeVerify portal service worker: makes the portal installable and shows push notifications.
 // It does not cache API data: everything is always loaded fresh from the server.
 const OFFLINE = '/offline.html';
-const CACHE = 'vt-shell-v3';
+const CACHE = 'vt-shell-v5';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -20,7 +20,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   e.waitUntil(Promise.all([
-    self.registration.showNotification(d.title || 'Verifitech', {
+    self.registration.showNotification(d.title || 'VeVerify', {
       body: d.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
@@ -42,6 +42,7 @@ self.addEventListener('notificationclick', (e) => {
   const url = new URL(e.notification.data?.url || '/', self.location.origin).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    wins.forEach((c) => c.postMessage({ type: 'vt-notification-click' })); // open portals hide their notifications panel
     const w = wins.find((c) => c.url.startsWith(self.location.origin));
     if (w) { await w.focus(); return w.navigate ? w.navigate(url) : undefined; }
     return self.clients.openWindow(url);

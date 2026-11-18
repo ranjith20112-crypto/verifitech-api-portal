@@ -18,9 +18,11 @@ import AdminKeys from './pages/AdminKeys.jsx';
 import Statements from './pages/Statements.jsx';
 import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
 import SanctionsPage from './pages/SanctionsPage.jsx';
+import CibilPage from './pages/CibilPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
+import ClientWallet from './pages/ClientWallet.jsx';
 import './styles.css';
 
 function Protected({ children }) {
@@ -55,10 +57,12 @@ function AppRoutes() {
             <Route path="/aadhaar" element={<AadhaarPage key="full" />} />
             <Route path="/aadhaar-pan" element={<AadhaarPanPage />} />
             <Route path="/sanctions" element={<SanctionsPage />} />
+            <Route path="/cibil" element={<CibilPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />
             <Route path="/statements" element={<Statements />} />
+            <Route path="/wallet" element={<ClientWallet />} />
             <Route path="/invoices" element={<Navigate to="/statements" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>

@@ -23,7 +23,7 @@ router.get('/', async (_req, res) => {
   const counts = await Verification.aggregate([{ $group: { _id: { owner: '$createdBy', type: '$type' }, n: { $sum: 1 } } }]);
   const byUser = {};
   for (const c of counts) {
-    const u = byUser[c._id.owner] ||= { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0 };
+    const u = byUser[c._id.owner] ||= { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0, CIBIL_PDF: 0 };
     u[c._id.type] = (u[c._id.type] || 0) + c.n;
     u.total += c.n;
   }
@@ -34,29 +34,32 @@ router.get('/', async (_req, res) => {
   const keys = {};
   for (const k of keyCounts) (keys[k._id.owner] ||= { test: 0, live: 0 })[k._id.mode] = k.n;
   const defLimit = await defaultRateLimit();
-  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0 }, keys: keys[u.username] || { test: 0, live: 0 } })));
+  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0 }, keys: keys[u.username] || { test: 0, live: 0 } })));
 });
 
-// POST /api/users { username, password, name? }
+// POST /api/users { username, password, name, address? }
 router.post('/', async (req, res) => {
   const username = String(req.body?.username || '').trim().toLowerCase();
   const { password } = req.body || {};
   const name = String(req.body?.name || '').trim().slice(0, 60);
+  const address = String(req.body?.address || '').trim().slice(0, 300);
   if (name.length < 2) return fail(res, 'MISSING_NAME', 'Client name is required');
   if (!USER_RE.test(username)) return fail(res, 'BAD_USERNAME', 'Username: 3–30 characters, letters, numbers, . _ - only');
   if (username === String(process.env.ADMIN_USER || '').toLowerCase()) return fail(res, 'TAKEN', 'That username is reserved');
   const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
   if (await User.exists({ username })) return fail(res, 'TAKEN', 'That username already exists', 409);
-  const user = await User.create({ username, name, passwordHash: await hashPassword(password), createdBy: req.user, liveEnabled: false });
+  const user = await User.create({ username, name, passwordHash: await hashPassword(password), createdBy: req.user, liveEnabled: false, ...(address && { billing: { address } }) });
   res.status(201).json(user.toJSON());
 });
 
-// PATCH /api/users/:id { password?, active?, name? }
+// PATCH /api/users/:id { password?, active?, name?, liveEnabled?, walletVisible?, address? }
 router.patch('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
-  const { password, active, name, liveEnabled } = req.body || {};
+  const { password, active, name, liveEnabled, walletVisible, address } = req.body || {};
+  if (typeof walletVisible === 'boolean') user.walletVisible = walletVisible;
+  if (typeof address === 'string') user.set('billing.address', address.trim().slice(0, 300));
   if (typeof liveEnabled === 'boolean') {
     if (liveEnabled && !(user.walletPaise > 0)) return fail(res, 'NO_FUNDS', 'Add funds to this client\'s wallet before enabling Live mode');
     user.liveEnabled = liveEnabled;
@@ -79,7 +82,7 @@ router.get('/:id/wallet', async (req, res) => {
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const txns = await WalletTxn.find({ owner: user.username }).sort({ createdAt: -1 }).limit(100).lean();
   res.json({
-    username: user.username, balance: toRupees(user.walletPaise || 0), liveEnabled: user.liveEnabled !== false,
+    username: user.username, balance: toRupees(user.walletPaise || 0), liveEnabled: user.liveEnabled !== false, walletVisible: user.walletVisible === true,
     prices: prices(user), defaultPrices: defaultPrices(),
     customPrice: customPriceOf(user),
     rateLimit: { custom: user.rateLimitPerMin ?? null, effective: await rateLimitFor(user), default: await defaultRateLimit() },
@@ -122,7 +125,7 @@ router.put('/:id/rate-limit', async (req, res) => {
   res.json({ custom: user.rateLimitPerMin ?? null, effective: await rateLimitFor(user), default: await defaultRateLimit() });
 });
 
-// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
+// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS, CIBIL, CIBIL_PDF } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
 router.put('/:id/pricing', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
@@ -133,7 +136,7 @@ router.put('/:id/pricing', async (req, res) => {
     if (!Number.isFinite(n) || n < 0 || n > 10000 || !/^\d+(\.\d{1,2})?$/.test(String(v).trim())) return { error: true };
     return { value: Math.round(n * 100) };
   };
-  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise' };
+  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise', CIBIL: 'priceCibilPaise', CIBIL_PDF: 'priceCibilPdfPaise' };
   const updates = {};
   for (const [product, field] of Object.entries(FIELDS)) {
     if (!(product in (req.body || {}))) continue;

@@ -2,7 +2,8 @@ import mongoose from 'mongoose';
 
 const verificationSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS'], required: true },
+    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF'], required: true },
+    // CIBIL: VERIFIED = report with a score, NOT_VERIFIED = report returned but no score (no credit history)
     // SANCTIONS: VERIFIED = clear (no match), NOT_VERIFIED = possible match (needs manual review)
     status: { type: String, enum: ['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'], required: true },
     // PAN: masked PAN (e.g. ABCXXXX34F). AADHAAR: masked aadhaar from DigiLocker. SANCTIONS: the name screened.

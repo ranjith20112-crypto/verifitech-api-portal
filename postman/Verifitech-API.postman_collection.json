@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Verifitech API",
-    "description": "PAN and Aadhaar (DigiLocker) verification.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment's api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are deducted from your wallet.",
+    "description": "PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening and CIBIL credit reports.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment's api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -30,7 +30,6 @@
                   "const r = pm.response.json();",
                   "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
                   "if (r.mode) console.log('Mode:', r.mode);",
-                  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
                   "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "pm.test('Has verified flag', () => pm.expect(r.verified).to.be.a('boolean'));"
@@ -72,7 +71,7 @@
                 "verify"
               ]
             },
-            "description": "Test key: any valid PAN → verified sample. Live key: replace with a real PAN (each completed live check is deducted from your wallet)."
+            "description": "Test key: any valid PAN → verified sample. Live key: replace with a real PAN (each completed live check is billed)."
           }
         },
         {
@@ -97,7 +96,6 @@
                   "const r = pm.response.json();",
                   "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
                   "if (r.mode) console.log('Mode:', r.mode);",
-                  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
                   "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
                   "if (r.mode === 'test') pm.test('Sandbox: not found', () => pm.expect(r.verified).to.eql(false));"
                 ]
@@ -153,7 +151,6 @@
                   "const r = pm.response.json();",
                   "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
                   "if (r.mode) console.log('Mode:', r.mode);",
-                  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
                   "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
                   "pm.test('Status 400 INVALID_PAN', () => { pm.response.to.have.status(400); pm.expect(r.error.code).to.eql('INVALID_PAN'); });"
                 ]
@@ -224,7 +221,6 @@
                   "const r = pm.response.json();",
                   "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
                   "if (r.mode) console.log('Mode:', r.mode);",
-                  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
                   "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "pm.test('Has transaction_id and kyc_url', () => { pm.expect(r.transaction_id).to.be.a('string'); pm.expect(r.kyc_url).to.be.a('string'); });",
@@ -282,7 +278,6 @@
                   "const r = pm.response.json();",
                   "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
                   "if (r.mode) console.log('Mode:', r.mode);",
-                  "if (r.billing) console.log('Charged ₹' + r.billing.charged + ', wallet balance ₹' + r.billing.balance);",
                   "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "pm.test('status is pending / verified / failed', () => pm.expect(['pending', 'verified', 'failed']).to.include(r.status));",
@@ -327,6 +322,278 @@
               ]
             },
             "description": "Uses the transaction_id saved by step 1. Free: poll until status is verified or failed."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Aadhaar → PAN check",
+      "item": [
+        {
+          "name": "Check PAN linked to Aadhaar (test key)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const live = String(pm.variables.get('api_key') || '').startsWith('vt_live_');",
+                  "if (live) { console.log('Skipped: this request is for test keys only (it would be billed with a live key).'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responds within 30 s', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "const r = pm.response.json();",
+                  "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
+                  "if (r.mode) console.log('Mode:', r.mode);",
+                  "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has verified flag', () => pm.expect(r.verified).to.be.a('boolean'));",
+                  "if (r.verified) console.log('Linked PAN:', r.masked_pan);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aadhaar\": \"499118665246\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/aadhaar-pan/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "aadhaar-pan",
+                "check"
+              ]
+            },
+            "description": "Test key: returns a sample masked PAN (an Aadhaar ending 0000 = no PAN linked). Live key: duplicate this request and use your customer's real Aadhaar (each completed live check is billed). The sample number is skipped automatically with a live key."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sanctions screening",
+      "item": [
+        {
+          "name": "Screen a name",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responds within 30 s', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "const r = pm.response.json();",
+                  "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
+                  "if (r.mode) console.log('Mode:', r.mode);",
+                  "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('result is clear / possible_match', () => pm.expect(['clear', 'possible_match']).to.include(r.result));",
+                  "if (r.result === 'possible_match') console.log(r.hit_count + ' possible match(es):', r.hits.map((h) => h.source + ' ' + h.listed_name + ' (' + h.score + ')').join(', '));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hafiz Muhammad Saeed\",\n  \"type\": \"individual\",\n  \"dob\": \"1950\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/sanctions/screen",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "sanctions",
+                "screen"
+              ]
+            },
+            "description": "Test key: this name returns possible_match with sample hits; any other name is clear. Live key: screens the real UN, OFAC and EU lists (each completed screening is billed)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "CIBIL credit report",
+      "item": [
+        {
+          "name": "Bureau report (score + summary)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const live = String(pm.variables.get('api_key') || '').startsWith('vt_live_');",
+                  "if (live) { console.log('Skipped: this request is for test keys only (it would be billed with a live key).'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responds within 30 s', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "const r = pm.response.json();",
+                  "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
+                  "if (r.mode) console.log('Mode:', r.mode);",
+                  "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('credit_score is a number or null', () => pm.expect(r.credit_score === null || typeof r.credit_score === 'number').to.be.true);",
+                  "console.log('Score:', r.credit_score, JSON.stringify(r.summary));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullname\": \"Rahul Kumar\",\n  \"pan\": \"ABCDE1234F\",\n  \"gender\": \"male\",\n  \"mobile\": \"9876543210\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/cibil/report",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cibil",
+                "report"
+              ]
+            },
+            "description": "Test key: a sample score (PAN AAAAA0000A = no credit history). Live key: duplicate this request with your customer's real details and consent (each report is billed). The sample is skipped automatically with a live key."
+          }
+        },
+        {
+          "name": "PDF report (score + PDF)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const live = String(pm.variables.get('api_key') || '').startsWith('vt_live_');",
+                  "if (live) { console.log('Skipped: this request is for test keys only (it would be billed with a live key).'); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responds within 30 s', () => pm.expect(pm.response.responseTime).to.be.below(30000));",
+                  "const r = pm.response.json();",
+                  "pm.test('Has request_id', () => pm.expect(r.request_id || (r.error && r.error.request_id)).to.be.a('string'));",
+                  "if (r.mode) console.log('Mode:', r.mode);",
+                  "if (r.error) console.log('Error:', r.error.code, '-', r.error.message);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "console.log('Score:', r.credit_score, '| PDF:', r.report_pdf_url || 'none (test mode)');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullname\": \"Rahul Kumar\",\n  \"pan\": \"ABCDE1234F\",\n  \"gender\": \"male\",\n  \"mobile\": \"9876543210\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/cibil/pdf",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "cibil",
+                "pdf"
+              ]
+            },
+            "description": "Returns the score and report_pdf_url. Download the PDF with a GET to that URL using the same X-API-Key header. Test key: sample score, no PDF. Live key: each report is billed; the sample is skipped automatically."
           }
         }
       ]

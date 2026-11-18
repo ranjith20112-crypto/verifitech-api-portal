@@ -5,9 +5,10 @@ import { Alert, Field, PanResult, StatusPill } from '../components/ui.jsx';
 import { StatusTracker } from './AadhaarPage.jsx';
 import { useAuth } from '../auth.jsx';
 import { SanctionDetails } from './SanctionsPage.jsx';
+import { CibilResult } from './CibilPage.jsx';
 
 export const typeLabel = (v) => (v.type === 'AADHAAR_PAN' ? 'AADHAAR → PAN' : v.type === 'AADHAAR' && v.view === 'status' ? 'AADHAAR STATUS' : v.type);
-const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened' }[t] || 'Aadhaar');
+const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened', CIBIL: 'PAN', CIBIL_PDF: 'PAN' }[t] || 'Aadhaar');
 
 function Detail({ id, onClose, onChanged }) {
   const [v, setV] = useState(null);
@@ -42,6 +43,8 @@ function Detail({ id, onClose, onChanged }) {
             {v.type === 'PAN' && v.result && <PanResult r={v.result} />}
             {v.type === 'AADHAAR_PAN' && v.result && <Field label="Linked PAN">{v.result.verified ? (v.result.masked_pan || 'Linked') : 'No PAN found'}</Field>}
             {v.type === 'SANCTIONS' && v.result && <SanctionDetails r={v.result} query={v.result.query} />}
+            {(v.type === 'CIBIL' || v.type === 'CIBIL_PDF') && v.inputName && <Field label="Name entered">{v.inputName}</Field>}
+            {(v.type === 'CIBIL' || v.type === 'CIBIL_PDF') && v.result && <CibilResult r={v.result} id={v._id} />}
             {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} view={v.view} />}
             {v.type === 'AADHAAR' && v.status === 'PENDING' && (
               <>
@@ -105,7 +108,7 @@ export default function History() {
           )}
           <input type="search" placeholder={isSuper ? 'Search name, PAN, contact, transaction, user…' : 'Search name, PAN, contact, transaction…'} value={q} onChange={(e) => setQ(e.target.value)} />
           <select value={filters.type} onChange={setF('type')} aria-label="Type">
-            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option>
+            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option><option value="CIBIL">CIBIL</option><option value="CIBIL_PDF">CIBIL PDF</option>
           </select>
           <select value={filters.status} onChange={setF('status')} aria-label="Status">
             <option value="">All statuses</option><option value="VERIFIED">Verified</option><option value="PENDING">Pending</option>
