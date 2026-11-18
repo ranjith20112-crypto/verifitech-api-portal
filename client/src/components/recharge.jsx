@@ -5,7 +5,7 @@ import { api, friendly, fmtDate, notifyWallet } from '../api.js';
  * Client: shown when the account balance can't cover a check.
  * No amounts are shown; the client just asks the administrator to recharge.
  */
-export function RechargePanel({ wallet, text }) {
+export function RechargePanel({ wallet, text, sub }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +27,7 @@ export function RechargePanel({ wallet, text }) {
         </p>
       ) : (
         <>
-          <p className="muted small" style={{ margin: '4px 0 10px' }}>Checks can't run until your administrator recharges your account. Send a request and they'll be notified.</p>
+          <p className="muted small" style={{ margin: '4px 0 10px' }}>{sub || 'Checks can\'t run until your administrator recharges your account. Send a request and they\'ll be notified.'}</p>
           <form className="recharge-form" onSubmit={send}>
             <input maxLength={200} placeholder="Note for your administrator (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" />
             <button disabled={busy}>{busy ? 'Sending…' : 'Request recharge'}</button>

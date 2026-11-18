@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, friendly, fmtDate } from '../api.js';
+import { api, friendly, fmtDate, inr } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
@@ -36,14 +36,16 @@ export default function Dashboard() {
       {s && (
         <>
           <div className="stats">
+            {wallet?.walletVisible && <Link to="/wallet" className="stat-link"><Stat label="Wallet balance" value={inr(wallet.balance)} tone={wallet.empty ? 'err' : 'ok'} /></Link>}
             <Stat label="Total verifications" value={s.total} />
             <Stat label="PAN checks" value={sum(s.PAN)} />
             <Stat label="Aadhaar checks" value={sum(s.AADHAAR) + sum(s.AADHAAR_PAN)} />
             <Stat label="Sanctions screenings" value={sum(s.SANCTIONS)} />
+            <Stat label="CIBIL reports" value={sum(s.CIBIL) + sum(s.CIBIL_PDF)} />
             <Stat label="Possible sanctions matches" value={s.SANCTIONS?.NOT_VERIFIED} tone={s.SANCTIONS?.NOT_VERIFIED ? 'err' : ''} />
             <Stat label="Verified" value={(s.PAN.VERIFIED || 0) + (s.AADHAAR.VERIFIED || 0) + (s.AADHAAR_PAN?.VERIFIED || 0)} tone="ok" />
             <Stat label="Waiting on customer" value={s.AADHAAR.PENDING} tone="warn" />
-            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0) + (s.SANCTIONS?.FAILED || 0)} tone="err" />
+            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0) + (s.SANCTIONS?.FAILED || 0) + (s.CIBIL?.FAILED || 0) + (s.CIBIL_PDF?.FAILED || 0)} tone="err" />
           </div>
           <section className="card">
             <div className="card-head"><h2>Recent activity</h2><Link to="/history">View all →</Link></div>

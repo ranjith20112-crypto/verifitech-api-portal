@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import Layer from 'express/lib/router/layer.js';
 import cors from 'cors';
 import mongoose from 'mongoose';
 import rateLimit from 'express-rate-limit';
@@ -21,6 +22,7 @@ import invoiceRoutes from './routes/invoices.js';
 import statementRoutes from './routes/statements.js';
 import aadhaarPanRoutes from './routes/aadhaarPan.js';
 import sanctionsRoutes from './routes/sanctions.js';
+import cibilRoutes from './routes/cibil.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireAuth, requireClient, requireSuperAdmin } from './auth.js';
 import { publicBase } from './services/sandbox.js';
@@ -28,6 +30,15 @@ import { publicBase } from './services/sandbox.js';
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '50kb' }));
+
+// Copy-pasted URLs often end in an invisible space/newline (/v1/cibil/report%20): strip it so the route still matches
+app.use((req, _res, next) => {
+  const q = req.url.indexOf('?');
+  const path = q < 0 ? req.url : req.url.slice(0, q);
+  const clean = path.replace(/(?:%20|%0A|%0D|%09|\s)+$/i, '');
+  if (clean !== path) req.url = clean + (q < 0 ? '' : req.url.slice(q));
+  next();
+});
 
 // Public developer API: server-to-server, authenticated by API key (no browser CORS)
 app.use('/v1/sandbox', sandboxRouter);
@@ -50,6 +61,7 @@ app.use('/api/pan', requireClient, limiter(30), panRoutes);
 app.use('/api/aadhaar/init', requireClient, limiter(30));
 app.use('/api/aadhaar-pan', requireClient, limiter(30), aadhaarPanRoutes);
 app.use('/api/sanctions', requireClient, limiter(30), sanctionsRoutes);
+app.use('/api/cibil', requireClient, limiter(10), cibilRoutes);
 // /api/aadhaar/fetch is public so the customer's return page works; it only returns details to logged-in users
 app.use('/api/aadhaar/fetch', limiter(40));
 app.use('/api/aadhaar', aadhaarRoutes);
@@ -74,6 +86,20 @@ if (fs.existsSync(path.join(clientDist, 'index.html'))) {
   app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
   console.log('Serving web app from', clientDist);
 }
+
+// Express 4 ignores errors thrown inside async handlers (the request hangs or the process crashes).
+// Send them to the error handler below instead, so the caller gets a clean 500.
+const handle = Layer.prototype.handle_request;
+Layer.prototype.handle_request = function asyncSafe(req, res, next) {
+  if (this.handle.length > 3) return handle.call(this, req, res, next); // error middleware
+  try {
+    const r = this.handle(req, res, next);
+    if (r && typeof r.catch === 'function') r.catch(next);
+  } catch (e) { next(e); }
+};
+
+// Safety net: an error in an async route must never take the whole server down
+process.on('unhandledRejection', (e) => console.error('[unhandledRejection]', e));
 
 app.use((err, _req, res, _next) => {
   if (err.type === 'entity.parse.failed') {

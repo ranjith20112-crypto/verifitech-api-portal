@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react';
+import { api, friendly, inr } from '../api.js';
+import { TxnTable } from '../components/walletTxns.jsx';
+import { RechargePanel } from '../components/recharge.jsx';
+import { useTestMode } from '../testmode.jsx';
+import { Alert } from '../components/ui.jsx';
+
+// Client: wallet balance and transactions. Only reachable when the super admin has switched on "Show wallet".
+export default function ClientWallet() {
+  const { wallet } = useTestMode();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const load = () => api('/wallet/transactions').then(setData).catch((e) => setError(friendly(e)));
+    load();
+    window.addEventListener('wallet:changed', load);
+    return () => window.removeEventListener('wallet:changed', load);
+  }, []);
+
+  const p = wallet?.prices;
+  return (
+    <>
+      <div className="page-head"><h1>Wallet</h1></div>
+      {error && <Alert>{error}</Alert>}
+      {data && (
+        <section className="card">
+          <div className="wm-balance">
+            <div><div className="wb-label">Current balance</div><div className="wb-value">{inr(data.balance)}</div></div>
+            {p && <div className="muted small">Price per check: PAN {inr(p.PAN)} · Aadhaar {inr(p.AADHAAR)} · Aadhaar → PAN {inr(p.AADHAAR_PAN)} · Sanctions {inr(p.SANCTIONS)}{p.CIBIL != null && <> · CIBIL {inr(p.CIBIL)}</>}{p.CIBIL_PDF != null && <> · CIBIL PDF {inr(p.CIBIL_PDF)}</>}</div>}
+          </div>
+          {wallet && <RechargePanel wallet={wallet} text={wallet.empty ? 'Your balance is too low for some checks.' : 'Need more balance?'}
+            sub={wallet.empty ? undefined : 'Send a request and your administrator will be notified to recharge your wallet.'} />}
+          <h3>Transactions</h3>
+          <TxnTable txns={data.txns} />
+        </section>
+      )}
+      {!data && !error && <p className="muted">Loading…</p>}
+    </>
+  );
+}

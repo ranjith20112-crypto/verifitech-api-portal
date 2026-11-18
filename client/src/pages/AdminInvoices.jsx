@@ -40,7 +40,7 @@ function SellerSettings({ onSaved }) {
             <div><label>GST rate (%)</label><input inputMode="decimal" value={s.gstRatePercent ?? 18} onChange={(e) => setS({ ...s, gstRatePercent: e.target.value.replace(/[^0-9.]/g, '') })} /></div>
             <div><label>SAC code</label><input value={s.sac || ''} maxLength={8} placeholder="998319" onChange={(e) => setS({ ...s, sac: e.target.value.replace(/\D/g, '') })} /></div>
           </div>
-          <label className="check"><input type="checkbox" checked={s.gstInclusive !== false} onChange={(e) => setS({ ...s, gstInclusive: e.target.checked })} /> Recharge amount already includes GST (₹500 = ₹423.73 + ₹76.27 GST)</label>
+          <label className="check"><input type="checkbox" checked={s.gstInclusive === true} onChange={(e) => setS({ ...s, gstInclusive: e.target.checked })} /> Recharge amount already includes GST (₹500 = ₹423.73 + ₹76.27 GST). Leave off to add GST on top (₹500 + ₹90 GST = ₹590).</label>
           <p className="muted small">Please confirm the GST rate, SAC code and treatment with your accountant.</p>
           <div className="form-actions"><button disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button></div>
         </form>

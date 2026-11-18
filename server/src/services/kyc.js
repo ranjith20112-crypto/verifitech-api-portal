@@ -5,6 +5,8 @@ import Verification from '../models/Verification.js';
 import WalletTxn from '../models/WalletTxn.js';
 import { chargeForCheck, refundCheck } from './wallet.js';
 import { DUMMY_PANS, DUMMY_AADHAARS } from './sandbox.js';
+import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL } from '../bharatEverify.js';
+import ReportFile from '../models/ReportFile.js';
 
 // Live mode: refuse the published test numbers before charging, so a client who types one by mistake isn't billed.
 const testDataOnLive = (what, value) => err(400, 'TEST_DATA_ON_LIVE',
@@ -296,4 +298,173 @@ export async function screenSanctions(body, meta) {
   linkTxn(charge.txn, record);
   const { query: _q, ...out } = result;
   return { status: 200, body: { id: String(record._id), ...out } };
+}
+
+// ---------- CIBIL credit report (score + summary + report link) ----------
+export const GENDERS = ['male', 'female', 'other'];
+/** Validates { fullname, pan, mobile, gender }. Gender is optional unless requireGender. Returns { input } or { error }. */
+export function validateCibil(b = {}, { requireGender = false } = {}) {
+  const fullname = String(b.fullname ?? b.name ?? '').replace(/\s+/g, ' ').trim();
+  const pan = String(b.pan ?? '').trim().toUpperCase();
+  const gender = String(b.gender ?? '').trim().toLowerCase() || null;
+  const mobile = String(b.mobile ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+  if (fullname.length < 2 || fullname.length > 100 || !/^[A-Za-z][A-Za-z .'-]*$/.test(fullname)) return { error: err(400, 'INVALID_NAME', 'fullname must be 2 to 100 letters, as on the PAN card') };
+  if (!PAN_RE.test(pan)) return { error: err(400, 'INVALID_PAN', 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)') };
+  if (requireGender && !gender) return { error: err(400, 'INVALID_GENDER', 'gender is required: "male", "female" or "other"') };
+  if (gender && !GENDERS.includes(gender)) return { error: err(400, 'INVALID_GENDER', 'gender, if given, must be "male", "female" or "other"') };
+  if (!MOBILE_RE.test(mobile)) return { error: err(400, 'INVALID_MOBILE', 'mobile must be a 10-digit Indian mobile number') };
+  return { input: { fullname, pan, gender, mobile } };
+}
+
+/** The score as a number, or null when the bureau has no score (no credit history). */
+const scoreOf = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 300 && n <= 900 ? n : null; };
+// Bureau lists come as arrays, as { "1": {...}, "2": {...} } objects, or as a single object
+const list = (v) => {
+  if (Array.isArray(v)) return v;
+  if (!v || typeof v !== 'object') return [];
+  const keys = Object.keys(v);
+  return keys.length && keys.every((k) => /^\d+$/.test(k)) ? keys.sort((a, b) => a - b).map((k) => v[k]) : [v];
+};
+// CIBIL state codes
+const STATES = { '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', 10: 'Bihar', 11: 'Sikkim', 12: 'Arunachal Pradesh', 13: 'Nagaland', 14: 'Manipur', 15: 'Mizoram', 16: 'Tripura', 17: 'Meghalaya', 18: 'Assam', 19: 'West Bengal', 20: 'Jharkhand', 21: 'Odisha', 22: 'Chhattisgarh', 23: 'Madhya Pradesh', 24: 'Gujarat', 25: 'Daman & Diu', 26: 'Dadra & Nagar Haveli', 27: 'Maharashtra', 28: 'Andhra Pradesh', 29: 'Karnataka', 30: 'Goa', 31: 'Lakshadweep', 32: 'Kerala', 33: 'Tamil Nadu', 34: 'Puducherry', 35: 'Andaman & Nicobar', 36: 'Telangana', 37: 'Andhra Pradesh', 38: 'Ladakh' };
+const stateName = (c) => { const k = String(c || '').trim(); return STATES[k.padStart(2, '0')] || STATES[Number(k)] || k || null; };
+/** Masks an ID number, keeping the last 4 characters (PAN keeps its usual ABCXXXX34F form). */
+const maskId = (type, id) => {
+  const v = String(id || '').trim();
+  if (!v) return null;
+  if (PAN_RE.test(v.toUpperCase())) return maskPan(v.toUpperCase());
+  return v.length <= 4 ? v : 'X'.repeat(v.length - 4) + v.slice(-4);
+};
+const num = (v) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
+const desc = (v) => (v && typeof v === 'object' ? v.description || '' : String(v || '')).trim() || null;
+const day = (v) => (String(v || '').match(/^\d{4}-\d{2}-\d{2}/) || [null])[0];
+// CIBIL account type codes (the bureau sends only the code)
+const ACCOUNT_TYPES = { '01': 'Auto loan', '02': 'Housing loan', '03': 'Property loan', '04': 'Loan against shares', '05': 'Personal loan', '06': 'Consumer loan', '07': 'Gold loan', '08': 'Education loan', '09': 'Loan to professional', '10': 'Credit card', '13': 'Two-wheeler loan', '15': 'Loan against FD', '17': 'Commercial vehicle loan', '31': 'Secured credit card', '32': 'Used car loan', '35': 'Corporate credit card', '36': 'Kisan credit card', '51': 'Business loan', '61': 'Business loan (small business)', '69': 'Short-term personal loan', '70': 'Priority sector gold loan' };
+
+/** Turns the bureau's TrueLink report into the fields we show and store. */
+export function parseCibilV11(d = {}) {
+  const asset = d.Asset || {};
+  const t = asset.TrueLinkCreditReport || {};
+  const b = list(t.Borrower)[0] || {};
+  const cs = list(b.CreditScore)[0] || {};
+  const nm = list(b.BorrowerName)[0]?.Name || {};
+  const sum = d.CreditSummaryData || asset.CreditSummaryData || {};
+  const factors = Object.values(cs.CreditScoreFactor || {})
+    .flatMap((f) => Object.values(f?.FactorText || {}))
+    .map((x) => String(x).replace(/^\s*(explain|factor):\s*/i, '').trim()).filter(Boolean);
+  const uniqueFactors = [...new Set(factors)].slice(0, 5);
+  const accounts = list(t.TradeLinePartition).map((p) => {
+    const tl = list(p.Tradeline)[0] || {};
+    const g = tl.GrantedTrade || {};
+    const code = String(p.accountTypeSymbol || g.AccountType?.symbol || '').padStart(2, '0');
+    const pos = (v) => { const n = num(v); return n != null && n >= 0 ? n : null; };
+    // Worst days-past-due in the payment history (0 = always paid on time)
+    const dpd = Object.values(g.PayStatusHistory?.MonthlyPayStatus || {}).map((m) => Number(m?.status)).filter(Number.isFinite);
+    return {
+      lender: tl.creditorName || null, type: p.accountTypeDescription || desc(g.AccountType) || ACCOUNT_TYPES[code] || null,
+      status: desc(tl.OpenClosed) || desc(tl.AccountCondition), opened: day(tl.dateOpened), reported: day(tl.dateReported),
+      balance: pos(tl.currentBalance), overdue: pos(g.amountPastDue), limit: pos(g.CreditLimit) ?? pos(tl.highBalance),
+      emi: pos(g.EMIAmount), worst_dpd: dpd.length ? Math.max(...dpd) : null,
+    };
+  }).slice(0, 50);
+  const birth = list(b.Birth)[0] || {};
+  const bd = birth.BirthDate || {};
+  const dob = day(birth.date) || (bd.year && bd.month && bd.day ? `${bd.year}-${String(bd.month).padStart(2, '0')}-${String(bd.day).padStart(2, '0')}` : null);
+  const addresses = list(b.BorrowerAddress).map((a) => {
+    const c = a.CreditAddress || {};
+    return { address: String(c.StreetAddress || '').replace(/\s+/g, ' ').trim() || null, city: c.City || null, state: stateName(c.Region), pincode: c.PostalCode || null, reported: day(a.dateReported) };
+  }).filter((a) => a.address || a.pincode).slice(0, 10);
+  const phones = list(b.BorrowerTelephone).map((t) => ({ number: t.PhoneNumber?.Number || null, type: desc(t.PhoneType) })).filter((t) => t.number).slice(0, 10);
+  const emails = [...new Set(list(b.EmailAddress).map((e) => String(e.Email || '').trim().toLowerCase()).filter(Boolean))].slice(0, 5);
+  const ID_NAMES = { TaxId: 'PAN', PassportId: 'Passport', VoterId: 'Voter ID', DriverLicense: 'Driving licence', RationCard: 'Ration card', UID: 'Aadhaar', SocialId: 'Social ID' };
+  const ids = list(b.IdentifierPartition?.Identifier ?? b.IdentifierPartition).map((i) => ({ type: ID_NAMES[i.ID?.IdentifierName] || i.ID?.IdentifierName || null, number: maskId(i.ID?.IdentifierName, i.ID?.Id) })).filter((i) => i.number).slice(0, 10);
+  const emp = list(b.Employer)[0];
+  const employer = emp && (emp.name || desc(emp.OccupationCode)) ? { name: emp.name || null, occupation: desc(emp.OccupationCode) } : null;
+  return {
+    name: [nm.Forename, nm.Surname].filter(Boolean).join(' ').trim() || null,
+    gender: b.Gender || null,
+    dob, age: num(birth.age),
+    addresses, phones, emails, ids, employer,
+    credit_score: scoreOf(cs.riskScore),
+    no_score_reason: desc(cs.NoScoreReason),
+    summary: {
+      on_time_payments_pct: num(sum.OnTimePaymentHistory), credit_card_utilization_pct: num(sum.CreditCardUtilization),
+      credit_mix: num(sum.CreditMix), enquiries: num(sum.Inquires), oldest_account: num(sum.OldestCreditAccountPeriod),
+    },
+    score_factors: uniqueFactors,
+    accounts,
+    enquiry_count: list(t.InquiryPartition).length,
+    report_url: /^https:\/\//.test(d.htmlLink || '') ? d.htmlLink : null,
+    report_expires: asset.ExpirationDate || null,
+  };
+}
+
+/** Fetches a CIBIL report. Billed per report returned; refunded if the bureau call fails. */
+const needsGender = (url) => /\/api\/v4\//.test(url);
+
+export async function cibilReport(body, meta) {
+  const url = CIBIL_REPORT_URL();
+  const { input, error } = validateCibil(body, { requireGender: needsGender(url) });
+  if (error) return error;
+  if (DUMMY_PANS[input.pan]) return testDataOnLive('PAN', input.pan);
+
+  const label = `CIBIL report ${maskPan(input.pan)}`;
+  const charge = await chargeForCheck(meta.createdBy, 'CIBIL', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'CIBIL', reference: maskPan(input.pan), inputName: input.fullname, contact: `XXXXXX${input.mobile.slice(-4)}` };
+  const req = { fullname: input.fullname, mobile: input.mobile, pan: input.pan, ...(needsGender(url) && { gender: input.gender }) };
+  const { ok, status, data } = await callBev(url, req);
+  if (!ok) return cibilFailed({ status, data, common, charge, label, meta });
+
+  // Bureau (TrueLink) format; falls back to the flat { credit_score, name } format
+  const raw = data.data || {};
+  const p = raw.Asset ? parseCibilV11(raw) : { ...parseCibilV11({}), name: raw.name || null, gender: raw.gender || null, credit_score: scoreOf(raw.credit_score), summary: null, report_url: null };
+  const result = { ...p, gender: p.gender || input.gender, pan: maskPan(input.pan), mobile: `XXXXXX${input.mobile.slice(-4)}` };
+  const record = await Verification.create({ ...common, status: result.credit_score != null ? 'VERIFIED' : 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  return { status: 200, body: { id: String(record._id), ...result } };
+}
+
+/** Records a failed bureau call and refunds the client. */
+async function cibilFailed({ status, data, common, charge, label, meta }) {
+  const e = { code: data?.code || (status === 502 ? 'PROVIDER_AUTH' : 'REPORT_FAILED'), message: String(data?.message || 'Could not fetch the credit report').trim() };
+  // Don't show clients our own account/credential problems in detail
+  if (e.code === 'PROVIDER_AUTH' || /plan not set|contact to support/i.test(e.message)) e.message = 'Credit report service is temporarily unavailable. Please try again later.';
+  const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+  linkTxn(charge.txn, record);
+  const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+  return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+}
+
+/** CIBIL report as a PDF (+ score). Billed per report; refunded if the bureau call fails. The PDF is stored, as the bureau's link expires. */
+export async function cibilPdfReport(body, meta) {
+  const { input, error } = validateCibil(body, { requireGender: true });
+  if (error) return error;
+  if (DUMMY_PANS[input.pan]) return testDataOnLive('PAN', input.pan);
+
+  const label = `CIBIL PDF report ${maskPan(input.pan)}`;
+  const charge = await chargeForCheck(meta.createdBy, 'CIBIL_PDF', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'CIBIL_PDF', reference: maskPan(input.pan), inputName: input.fullname, contact: `XXXXXX${input.mobile.slice(-4)}` };
+  const { ok, status, data } = await callBev(CIBIL_PDF_URL(), input);
+  if (!ok) return cibilFailed({ status, data, common, charge, label, meta });
+
+  const d = data.data || {};
+  const result = {
+    name: d.name || null, gender: d.gender || input.gender, pan: maskPan(input.pan), mobile: `XXXXXX${input.mobile.slice(-4)}`,
+    credit_score: scoreOf(d.credit_score), has_pdf: false,
+  };
+  const record = await Verification.create({ ...common, status: result.credit_score != null ? 'VERIFIED' : 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  const pdf = await downloadPdf(d.credit_report_link);
+  if (pdf) {
+    await ReportFile.create({ verificationId: record._id, owner: meta.createdBy, filename: `CIBIL-${maskPan(input.pan)}.pdf`, data: pdf });
+    result.has_pdf = true;
+    await Verification.updateOne({ _id: record._id }, { 'result.has_pdf': true });
+  } else if (d.credit_report_link) {
+    console.warn('[cibil-pdf] report returned but the PDF could not be downloaded', String(record._id));
+  }
+  return { status: 200, body: { id: String(record._id), ...result } };
 }

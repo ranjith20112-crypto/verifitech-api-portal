@@ -118,7 +118,7 @@ router.put('/settings/seller', requireSuperAdmin, async (req, res) => {
   const prefix = clean(req.body?.prefix, 10).replace(/[^A-Za-z0-9-]/g, '') || 'INV';
   const doc = await InvoiceSettings.findByIdAndUpdate('default', {
     companyName: party.name, address: party.address, gstin: party.gstin, state: party.state, stateCode: party.stateCode,
-    email: party.email, phone: party.phone, prefix, gstRatePercent: rate, gstInclusive: req.body?.gstInclusive !== false,
+    email: party.email, phone: party.phone, prefix, gstRatePercent: rate, gstInclusive: req.body?.gstInclusive === true,
     sac: clean(req.body?.sac, 8) || '998319',
   }, { new: true, upsert: true });
   res.json(doc);

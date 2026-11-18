@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions } from './kyc.js';
+import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan } from './kyc.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -78,4 +78,41 @@ export function sandboxSanctions(body) {
   const match = input.name.toLowerCase() === DUMMY_SANCTIONS_MATCH.toLowerCase() && input.type !== 'entity';
   const hits = match ? SANCTION_HITS : [];
   return { data: { name: input.name, result: match ? 'possible_match' : 'clear', hit_count: hits.length, hits, threshold: input.threshold ?? 85, lists: SAMPLE_LISTS, lists_as_of: new Date().toISOString() } };
+}
+
+// CIBIL PDF sample: same scores as the report sample; no PDF is produced in test mode.
+export function sandboxCibilPdf(body) {
+  const { input, error } = validateCibil(body, { requireGender: true });
+  if (error) return { error };
+  const score = input.pan === 'AAAAA0000A' ? null : 650 + (parseInt(input.pan.slice(5, 9), 10) % 200);
+  return { data: { name: input.fullname, gender: input.gender, pan: maskPan(input.pan), mobile: `XXXXXX${input.mobile.slice(-4)}`, credit_score: score, has_pdf: false } };
+}
+
+// CIBIL sample: PAN AAAAA0000A has no credit history; any other valid input gets a sample score and report.
+export function sandboxCibil(body) {
+  const { input, error } = validateCibil(body, { requireGender: true });
+  if (error) return { error };
+  const base = { name: input.fullname, gender: input.gender, pan: maskPan(input.pan), mobile: `XXXXXX${input.mobile.slice(-4)}`, report_url: null, report_expires: null };
+  if (input.pan === 'AAAAA0000A') {
+    return { data: { ...base, dob: null, age: null, addresses: [], phones: [], emails: [], ids: [], employer: null, credit_score: null, no_score_reason: 'No credit history found', summary: { on_time_payments_pct: null, credit_card_utilization_pct: null, credit_mix: null, enquiries: 0, oldest_account: null }, score_factors: [], accounts: [], enquiry_count: 0 } };
+  }
+  const score = 650 + (parseInt(input.pan.slice(5, 9), 10) % 200);
+  return {
+    data: {
+      ...base, credit_score: score, no_score_reason: null,
+      dob: '1990-01-15', age: 36,
+      addresses: [{ address: '12 SAMPLE STREET, MG ROAD', city: null, state: 'Karnataka', pincode: '560001', reported: '2026-10-31' }],
+      phones: [{ number: '9876500000', type: null }],
+      emails: ['sample@example.com'],
+      ids: [{ type: 'PAN', number: maskPan(input.pan) }],
+      employer: null,
+      summary: { on_time_payments_pct: 100, credit_card_utilization_pct: 18, credit_mix: 2, enquiries: 1, oldest_account: 4 },
+      score_factors: ['Sample data (Test mode). Keep credit card use low and pay every EMI on time to keep the score high.'],
+      accounts: [
+        { lender: 'SAMPLE BANK', type: 'Credit card', status: null, opened: '2022-04-12', reported: '2026-10-31', balance: 9200, overdue: 0, limit: 50000, emi: null, worst_dpd: 0 },
+        { lender: 'SAMPLE FINANCE', type: 'Consumer loan', status: null, opened: '2025-09-05', reported: '2026-10-31', balance: 23700, overdue: 0, limit: 35550, emi: 5925, worst_dpd: 0 },
+      ],
+      enquiry_count: 1,
+    },
+  };
 }

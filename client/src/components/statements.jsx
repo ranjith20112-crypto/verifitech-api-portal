@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, downloadFile, fmtDate, fmtDay, friendly } from '../api.js';
+import { api, downloadFile, fmtDate, fmtDay, friendly, inr } from '../api.js';
 import { Alert } from './ui.jsx';
 
 const n = (v) => (v || 0).toLocaleString('en-IN');
-const OUTCOME = {
-  PAN: ['Verified', 'Not found'],
-  AADHAAR: ['Verified', 'Not verified', 'Link sent'],
-  AADHAAR_PAN: ['PAN linked', 'No PAN'],
-  SANCTIONS: ['Clear', 'Possible match'],
-};
 const period = (s) => (s.fromDay === s.toDay ? fmtDay(s.fromDay) : `${fmtDay(s.fromDay)} – ${fmtDay(s.toDay)}`);
 const file = (s, ext) => `${s.number.replace(/\//g, '-')}.${ext}`;
 
@@ -62,26 +56,24 @@ export function PeriodPicker({ value, onChange, idPrefix = 'pp', hideDates }) {
   );
 }
 
-/** Per-service counts, e.g. PAN verification 15 · Aadhaar → PAN check 2. Services with 0 checks are left out. */
+/** Per service: price per check, checks done and total deducted. Services with 0 checks are left out. */
 export function CountsTable({ s }) {
   const rows = s.counts.filter((c) => c.total > 0);
   if (!rows.length) return <p className="muted">No checks in this period.</p>;
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>Service</th><th className="num">Checks</th><th>Breakdown</th></tr></thead>
+        <thead><tr><th>Service</th><th className="num">Price per check</th><th className="num">Checks done</th><th className="num">Total deducted</th></tr></thead>
         <tbody>
-          {rows.map((c) => {
-            const [a, b, p] = OUTCOME[c.type] || [];
-            return (
-              <tr key={c.type}>
-                <td className="strong">{c.name}</td>
-                <td className="num strong">{n(c.total)}</td>
-                <td className="small muted">{[c.verified && `${a} ${n(c.verified)}`, c.notVerified && `${b} ${n(c.notVerified)}`, c.pending && `${p || 'Pending'} ${n(c.pending)}`].filter(Boolean).join(' · ')}</td>
-              </tr>
-            );
-          })}
-          <tr className="total-row"><td className="strong">Total checks</td><td className="num strong">{n(s.total)}</td><td /></tr>
+          {rows.map((c) => (
+            <tr key={c.type}>
+              <td className="strong">{c.name}</td>
+              <td className="num">{c.perCheck == null ? '—' : inr(c.perCheck)}</td>
+              <td className="num">{n(c.total)}</td>
+              <td className="num strong">{inr(c.amount)}</td>
+            </tr>
+          ))}
+          <tr className="total-row"><td className="strong">Total</td><td /><td className="num strong">{n(s.total)}</td><td className="num strong">{inr(s.amount)}</td></tr>
         </tbody>
       </table>
     </div>
@@ -103,7 +95,7 @@ function StatementBody({ s, setError }) {
       {s.items.length === 0 ? <p className="muted">No checks in this period.</p> : (
         <div className="table-wrap st-items">
           <table>
-            <thead><tr><th className="num">#</th><th>Date &amp; time</th><th>Service</th><th>Reference</th><th>Result</th><th>Via</th></tr></thead>
+            <thead><tr><th className="num">#</th><th>Date &amp; time</th><th>Service</th><th>Reference</th><th>Result</th><th>Via</th><th className="num">Amount</th></tr></thead>
             <tbody>
               {s.items.map((it, i) => (
                 <tr key={it._id}>
@@ -113,6 +105,7 @@ function StatementBody({ s, setError }) {
                   <td className="mono small">{it.reference}</td>
                   <td className="small">{it.result}</td>
                   <td className="small muted">{it.source}</td>
+                  <td className="num small">{inr(it.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -153,7 +146,7 @@ export function StatementList({ items, showClient, onDelete }) {
       {error && <Alert>{error}</Alert>}
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Statement</th>{showClient && <th>Client</th>}<th>Period</th><th>Checks</th><th className="num">Total</th><th></th></tr></thead>
+          <thead><tr><th>Statement</th>{showClient && <th>Client</th>}<th>Period</th><th>Checks</th><th className="num">Total</th><th className="num">Amount</th><th></th></tr></thead>
           <tbody>
             {items.map((s) => (
               <tr key={s._id}>
@@ -162,6 +155,7 @@ export function StatementList({ items, showClient, onDelete }) {
                 <td className="small nowrap">{period(s)}</td>
                 <td className="small">{s.counts.filter((c) => c.total).map((c) => `${c.name.replace(' verification', '').replace(' screening', '')} ${n(c.total)}`).join(' · ') || <span className="muted">None</span>}</td>
                 <td className="num strong">{n(s.total)}</td>
+                <td className="num strong">{inr(s.amount)}</td>
                 <td className="nowrap">
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                     <button className="sm" onClick={() => setOpen(s._id)}>View</button>
@@ -202,7 +196,7 @@ export function UsageView({ owner, initial = 'today' }) {
       {!s && loading && <p className="muted">Loading…</p>}
       {s && (
         <div style={{ marginTop: 12, opacity: loading ? 0.6 : 1 }}>
-          <div className="usage-total"><span className="muted small">{period(s)}</span><strong>{n(s.total)}</strong><span className="muted small">check{s.total === 1 ? '' : 's'}</span></div>
+          <div className="usage-total"><span className="muted small">{period(s)}</span><strong>{n(s.total)}</strong><span className="muted small">check{s.total === 1 ? '' : 's'} · {inr(s.amount)} deducted</span></div>
           <StatementBody s={s} setError={setError} />
         </div>
       )}

@@ -3,11 +3,11 @@ import Verification from '../models/Verification.js';
 import User from '../models/User.js';
 import WalletRequest from '../models/WalletRequest.js';
 import ApiSettings from '../models/ApiSettings.js';
-import { lowBalancePaise, clearLowBalanceCache } from '../services/wallet.js';
+import { lowBalancePaise, clearLowBalanceCache, prices } from '../services/wallet.js';
 
 // Super admin: how many checks of each type were run, across all clients (live checks only; Test mode isn't recorded)
 const router = Router();
-const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS'];
+const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF'];
 const STATUS_KEY = { VERIFIED: 'verified', NOT_VERIFIED: 'notVerified', FAILED: 'failed', PENDING: 'pending' };
 
 /** Start of the selected period in India time (the business runs on IST). */
@@ -52,16 +52,24 @@ router.get('/', async (req, res) => {
     }
   }
 
+  // Per client: checks and ₹ deducted per type, plus the client's current price per check. Every client is listed.
   const clients = {};
+  const blankClient = (owner) => ({ owner, name: '', total: 0, revenue: 0, ...Object.fromEntries(TYPES.map((t) => [t, 0])), charged: Object.fromEntries(TYPES.map((t) => [t, 0])) });
   for (const r of clientRows) {
-    const c = clients[r._id.owner || '—'] ||= { owner: r._id.owner || '—', total: 0, revenue: 0, ...Object.fromEntries(TYPES.map((t) => [t, 0])) };
+    const owner = r._id.owner || '—';
+    const c = clients[owner] ||= blankClient(owner);
     c[r._id.type] = (c[r._id.type] || 0) + r.n;
+    c.charged[r._id.type] = (c.charged[r._id.type] || 0) + r.paise / 100;
     c.total += r.n;
     c.revenue += r.paise / 100;
   }
-  const names = await User.find({ username: { $in: Object.keys(clients) } }, { username: 1, name: 1 }).lean();
-  for (const u of names) clients[u.username].name = u.name || '';
-  const byClient = Object.values(clients).sort((a, b) => b.total - a.total);
+  const users = await User.find({}, { username: 1, name: 1, pricePanPaise: 1, priceAadhaarPaise: 1, priceAadhaarPanPaise: 1, priceSanctionsPaise: 1, priceCibilPaise: 1, priceCibilPdfPaise: 1 }).lean();
+  for (const u of users) {
+    const c = clients[u.username] ||= blankClient(u.username);
+    c.name = u.name || '';
+    c.prices = prices(u);
+  }
+  const byClient = Object.values(clients).sort((a, b) => b.total - a.total || b.revenue - a.revenue || a.owner.localeCompare(b.owner));
 
   res.json({ period, from, all, byType, byClient });
 });

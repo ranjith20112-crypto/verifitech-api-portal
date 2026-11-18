@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['cibil', 'CIBIL credit report'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -217,6 +217,64 @@ else:
     print("Clear: not on UN, OFAC or EU lists")`,
   };
 
+  const cibil = {
+    curl: `curl -X POST ${B}/v1/cibil/report \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"fullname":"Rahul Kumar","pan":"ABCDE1234F","gender":"male","mobile":"9876543210"}'`,
+    node: `const res = await fetch('${B}/v1/cibil/report', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ fullname: 'Rahul Kumar', pan: 'ABCDE1234F', gender: 'male', mobile: '9876543210' }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log('Score:', data.credit_score ?? 'no credit history', data.summary);`,
+    python: `res = requests.post(
+    "${B}/v1/cibil/report",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"fullname": "Rahul Kumar", "pan": "ABCDE1234F", "gender": "male", "mobile": "9876543210"},
+    timeout=90,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print("Score:", data["credit_score"], data["summary"])`,
+  };
+
+  const cibilPdf = {
+    curl: `curl -X POST ${B}/v1/cibil/pdf \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"fullname":"Rahul Kumar","pan":"ABCDE1234F","gender":"male","mobile":"9876543210"}'
+
+# then download the PDF with the same key
+curl -o report.pdf -H "X-API-Key: $VERIFITECH_API_KEY" "<report_pdf_url from the response>"`,
+    node: `const res = await fetch('${B}/v1/cibil/pdf', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ fullname: 'Rahul Kumar', pan: 'ABCDE1234F', gender: 'male', mobile: '9876543210' }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+if (data.report_pdf_url) {
+  const pdf = await fetch(data.report_pdf_url, { headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY } });
+  require('fs').writeFileSync('report.pdf', Buffer.from(await pdf.arrayBuffer()));
+}`,
+    python: `res = requests.post(
+    "${B}/v1/cibil/pdf",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"fullname": "Rahul Kumar", "pan": "ABCDE1234F", "gender": "male", "mobile": "9876543210"},
+    timeout=90,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+if data["report_pdf_url"]:
+    pdf = requests.get(data["report_pdf_url"], headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]}, timeout=60)
+    open("report.pdf", "wb").write(pdf.content)`,
+  };
+
   const tabs = (o) => [
     { label: 'cURL', lang: 'bash', code: o.curl },
     { label: 'Node.js', lang: 'javascript', code: o.node },
@@ -232,7 +290,7 @@ else:
 
       <article className="docs-body">
         <h1 id="overview">Integration guide</h1>
-        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN and sanctions screening to your own website, app or back office with a few HTTPS calls.</p>
+        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening and CIBIL credit reports to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
           <div><span>2</span><p>Build against the free sandbox</p></div>
@@ -276,6 +334,8 @@ Content-Type: application/json`}</Code>
             <tr><td><code>/v1/aadhaar/init</code></td><td>Yes, one charge per Aadhaar verification</td></tr>
             <tr><td><code>/v1/aadhaar-pan/check</code></td><td>Yes, per completed check (also when <code>verified</code> is <code>false</code>)</td></tr>
             <tr><td><code>/v1/sanctions/screen</code></td><td>Yes, per completed screening (clear or possible match)</td></tr>
+            <tr><td><code>/v1/cibil/report</code></td><td>Yes, per report returned (also when there is no credit history)</td></tr>
+            <tr><td><code>/v1/cibil/pdf</code></td><td>Yes, per report returned. Downloading the PDF afterwards is free.</td></tr>
             <tr><td><code>/v1/aadhaar/fetch</code></td><td>No, poll as often as needed (within the rate limit)</td></tr>
             <tr><td>Invalid input (HTTP 400)</td><td>No, rejected before charging</td></tr>
             <tr><td>Upstream failure (422 / 5xx)</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error)</td></tr>
@@ -485,6 +545,88 @@ Content-Type: application/json`}</Code>
           <strong>A hit is not proof.</strong> <code>possible_match</code> means at least one listed name is similar enough and wasn't ruled out by date of birth. Send it for manual review and compare the details (date of birth, nationality) before refusing anyone. <code>clear</code> means no entry matched at the chosen threshold. Both results are billed in live mode.
         </div>
 
+        <h2 id="cibil">CIBIL credit report</h2>
+        <p>Fetches the customer's credit report from <strong>TransUnion CIBIL</strong>. Two endpoints: <strong>Bureau report</strong> returns the score, a credit summary, the list of loan / card accounts and a link to the full report as JSON; <strong>PDF report</strong> returns the score and the official report as a PDF. You must have the customer's consent before fetching their credit report. Reports can take up to a minute, so use a timeout of at least 90 seconds.</p>
+
+        <h3>Bureau report (score + summary + accounts)</h3>
+        <Endpoint method="POST" path="/v1/cibil/report" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>fullname</code></td><td>string</td><td>Yes</td><td>Full name exactly as on the PAN card</td></tr>
+            <tr><td><code>pan</code></td><td>string</td><td>Yes</td><td>10-character PAN, e.g. <code>ABCDE1234F</code></td></tr>
+            <tr><td><code>gender</code></td><td>string</td><td>Yes</td><td><code>male</code>, <code>female</code> or <code>other</code></td></tr>
+            <tr><td><code>mobile</code></td><td>string</td><td>Yes</td><td>10-digit Indian mobile, ideally the one linked to the customer's loans</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(cibil)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "report_id": "6739f0c2a1b4e5d6f7a8b9c0",
+  "name": "RAHUL KUMAR",
+  "pan": "ABCXXXX34F",
+  "gender": "male",
+  "mobile": "XXXXXX3210",
+  "credit_score": 735,
+  "no_score_reason": null,
+  "dob": "1990-01-15",
+  "age": 36,
+  "ids": [{ "type": "PAN", "number": "ABCXXXX34F" }],
+  "phones": [{ "number": "9876543210", "type": null }],
+  "emails": ["rahul@example.com"],
+  "addresses": [{ "address": "12 MG ROAD", "city": null, "state": "Karnataka", "pincode": "560001", "reported": "2026-10-31" }],
+  "employer": null,
+  "summary": {
+    "on_time_payments_pct": 100,
+    "credit_card_utilization_pct": 18,
+    "credit_mix": 2,
+    "enquiries": 1,
+    "oldest_account": 4
+  },
+  "accounts": [
+    { "lender": "SAMPLE BANK", "type": "Credit card", "opened": "2022-04-12", "reported": "2026-10-31",
+      "limit": 50000, "balance": 9200, "overdue": 0, "emi": null, "worst_dpd": 0 }
+  ],
+  "score_factors": ["Keep credit card use low…"],
+  "enquiry_count": 1,
+  "report_url": "https://myscore.cibil.com/…",
+  "report_expires": "2028-11-16T18:22:18+05:30"
+}`}</Code>
+        <div className="callout"><strong>Good to know:</strong> <code>credit_score</code> is 300–900, or <code>null</code> when the customer has no credit history (still billed). <code>dob</code>, <code>ids</code>, <code>phones</code>, <code>emails</code> and <code>addresses</code> are what lenders reported to CIBIL, not your input (ID numbers are masked). <code>worst_dpd</code> is the worst days-past-due in the account's payment history (0 = always on time). <code>report_url</code> opens the full CIBIL report: treat it like the report itself and never show it to anyone but the customer.</div>
+
+        <h3>PDF report (score + PDF)</h3>
+        <Endpoint method="POST" path="/v1/cibil/pdf" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>fullname</code></td><td>string</td><td>Yes</td><td>Full name exactly as on the PAN card</td></tr>
+            <tr><td><code>pan</code></td><td>string</td><td>Yes</td><td>10-character PAN</td></tr>
+            <tr><td><code>gender</code></td><td>string</td><td>Yes</td><td><code>male</code>, <code>female</code> or <code>other</code></td></tr>
+            <tr><td><code>mobile</code></td><td>string</td><td>Yes</td><td>10-digit Indian mobile</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(cibilPdf)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "report_id": "6739f0c2a1b4e5d6f7a8b9c1",
+  "name": "RAHUL KUMAR",
+  "gender": "male",
+  "pan": "ABCXXXX34F",
+  "mobile": "XXXXXX3210",
+  "credit_score": 735,
+  "report_pdf_url": "${B}/v1/cibil/pdf/6739f0c2a1b4e5d6f7a8b9c1"
+}`}</Code>
+        <Endpoint method="GET" path="/v1/cibil/pdf/{report_id}" />
+        <p>Downloads the stored PDF. Send the same <code>X-API-Key</code> header; a key can only download its own account's reports. We keep a copy, so this link keeps working after the bureau's own link expires. <code>report_pdf_url</code> is <code>null</code> in test mode or if the bureau didn't return a PDF.</p>
+
         <h2 id="postman">Test with Postman</h2>
         <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
         <div className="postman-dl">
@@ -570,6 +712,8 @@ Content-Type: application/json`}</Code>
             <tr><td>Aadhaar → PAN check</td><td>Not 12 digits, or check digit wrong</td><td><code>400 INVALID_AADHAAR</code></td></tr>
             <tr><td>Sanctions screen</td><td><code>Hafiz Muhammad Saeed</code> (type left out or <code>individual</code>)</td><td><code>result: possible_match</code>, 2 hits</td></tr>
             <tr><td>Sanctions screen</td><td>Any other name, 3–200 characters</td><td><code>result: clear</code>, no hits</td></tr>
+            <tr><td>CIBIL report / PDF</td><td>Any valid details</td><td>Sample <code>credit_score</code> (650–849) with sample accounts; <code>report_url</code> and <code>report_pdf_url</code> are <code>null</code></td></tr>
+            <tr><td>CIBIL report / PDF</td><td>PAN <code>AAAAA0000A</code></td><td><code>credit_score: null</code> (no credit history)</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>1111</code></td><td><code>status: pending</code> (always)</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>0000</code></td><td><code>status: failed</code> (customer declined)</td></tr>
@@ -582,7 +726,7 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Limit</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions)</td></tr>
+            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL)</td></tr>
             <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>

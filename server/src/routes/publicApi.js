@@ -4,11 +4,12 @@ import { randomUUID } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import ApiKey from '../models/ApiKey.js';
 import User, { isLive } from '../models/User.js';
+import ReportFile from '../models/ReportFile.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
 import { rateLimitFor } from '../services/rateLimit.js';
-import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions } from '../services/kyc.js';
-import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions } from '../services/sandbox.js';
+import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport } from '../services/kyc.js';
+import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf } from '../services/sandbox.js';
 
 const router = Router();
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message, request_id: res.locals.requestId } });
@@ -134,6 +135,45 @@ router.post('/sanctions/screen', async (req, res) => {
   if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: _internal, ...data } = r.body;
   res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/cibil/report { fullname, pan, gender, mobile } → CIBIL score, credit summary, accounts and a link to the full report
+router.post('/cibil/report', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxCibil(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await cibilReport(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: reportId, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', report_id: reportId, ...data });
+});
+
+// POST /v1/cibil/pdf { fullname, pan, gender, mobile } → CIBIL score + report_pdf_url (download the PDF with the same API key)
+router.post('/cibil/pdf', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxCibilPdf(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    const { has_pdf: _pdf, ...sample } = r.data;
+    return res.json({ request_id: id, mode: 'test', ...sample, report_pdf_url: null });
+  }
+  const r = await cibilPdfReport(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: reportId, has_pdf: hasPdf, ...data } = r.body;
+  const base = (process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  res.json({ request_id: id, mode: 'live', report_id: reportId, ...data, report_pdf_url: hasPdf ? `${base}/v1/cibil/pdf/${reportId}` : null });
+});
+
+// GET /v1/cibil/pdf/:report_id → the stored report PDF (same API key owner only)
+router.get('/cibil/pdf/:id', async (req, res) => {
+  const v = /^[a-f0-9]{24}$/.test(req.params.id) && await Verification.findOne({ _id: req.params.id, type: 'CIBIL_PDF', createdBy: req.apiUser }, { _id: 1 }).lean();
+  const f = v && await ReportFile.findOne({ verificationId: v._id }).lean();
+  if (!f) return fail(res, 404, 'NOT_FOUND', 'No report PDF with this id for your account.');
+  res.set({ 'Content-Type': f.contentType, 'Content-Disposition': `attachment; filename="${f.filename}"`, 'Cache-Control': 'private, no-store' });
+  res.send(f.data.buffer ? Buffer.from(f.data.buffer) : f.data);
 });
 
 router.use((_req, res) => fail(res, 404, 'NOT_FOUND', 'Unknown endpoint. See the integration guide in the API Portal.'));

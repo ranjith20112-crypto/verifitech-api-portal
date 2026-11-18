@@ -42,7 +42,7 @@ export const InvoiceSettings = mongoose.model('InvoiceSettings', new mongoose.Sc
   companyName: String, address: String, gstin: String, state: String, stateCode: String, email: String, phone: String,
   prefix: { type: String, default: 'INV' },
   gstRatePercent: { type: Number, default: 18 },
-  gstInclusive: { type: Boolean, default: true },
+  gstInclusive: { type: Boolean, default: false },
   sac: { type: String, default: '998319' },
   footerNote: String,
 }, { timestamps: true }));

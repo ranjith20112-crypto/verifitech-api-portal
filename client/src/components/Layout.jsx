@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { api } from '../api.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, inr } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
@@ -11,6 +11,7 @@ const I = {
   dash: <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>,
   pan: <svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM8 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm4 8H4v-.6C4 14 6.7 13 8 13s4 1 4 2.4V16zm8-1h-6v-2h6v2zm0-4h-6V9h6v2z"/></svg>,
   aadhaar: <svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4zm-1.5 15.5-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4-7 7z"/></svg>,
+  cibil: <svg viewBox="0 0 24 24"><path d="M12 4a10 10 0 0 0-10 10c0 1.7.4 3.3 1.2 4.7l.3.3h17l.3-.3A10 10 0 0 0 12 4zm0 2a8 8 0 0 1 7.9 9.4l-1.7-.5.5-1.9-1.9-.5-.5 1.9-3.4-1A2 2 0 0 0 11 12.2L8.2 7.7A8 8 0 0 1 12 6zM5 13h2v2H4.1L4 14c0-.3 0-.7.1-1H5z"/></svg>,
   sanctions: <svg viewBox="0 0 24 24"><path d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 1.1-.3 2.2-.7 3.2-1.3l-2.3-2.3A6 6 0 1 1 18 11c0 1.2-.4 2.4-1 3.3l2.4 2.4C20.5 15 21 13 21 11V5l-9-4zm0 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>,
   history: <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.9 3.9L9 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8H12z"/></svg>,
   users: <svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0h-1.1c1.3.9 2.1 2.1 2.1 3.5V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></svg>,
@@ -31,8 +32,10 @@ const CLIENT_NAV = [
     { to: '/aadhaar', label: 'Aadhaar (DigiLocker)', icon: I.aadhaar, end: true },
     { to: '/aadhaar-pan', label: 'Aadhaar → PAN check', icon: I.pan },
     { to: '/sanctions', label: 'Sanctions screening', icon: I.sanctions },
+    { to: '/cibil', label: 'CIBIL credit report', icon: I.cibil },
     { to: '/history', label: 'History', icon: I.history },
     { to: '/statements', label: 'Usage statements', icon: I.invoice },
+    { to: '/wallet', label: 'Wallet', icon: I.wallet, walletOnly: true },
   ] },
   { label: 'Developers', links: [
     { to: '/keys', label: 'API Keys', icon: I.key },
@@ -94,16 +97,6 @@ export default function Layout() {
   const [pushErr, setPushErr] = useState('');
   const [bellOpen, setBellOpen] = useState(false);
   const [test, setTest] = useState(null); // { sending } | { devices, results } | { error }
-  const bellRef = useRef(null);
-  // Close the notifications panel on Esc or a click outside it
-  useEffect(() => {
-    if (!bellOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setBellOpen(false); };
-    const onDown = (e) => { if (bellRef.current && !bellRef.current.contains(e.target)) setBellOpen(false); };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); };
-  }, [bellOpen]);
   const sendTest = async () => {
     setTest({ sending: true });
     try { setTest(await api('/push/test', {})); } catch (e) { setTest({ error: e.message }); }
@@ -115,23 +108,38 @@ export default function Layout() {
       else { await push.enable(); setBellOpen(true); await sendTest(); }
     } catch (e) { setPushErr(e.message); }
   };
+  // Close the notifications panel on outside click or Esc
+  const bellRef = useRef(null);
+  const closeBell = useCallback(() => { setBellOpen(false); setTest(null); }, []);
+  useEffect(() => {
+    if (!bellOpen) return undefined;
+    const onDown = (e) => { if (bellRef.current && !bellRef.current.contains(e.target)) closeBell(); };
+    const onKey = (e) => { if (e.key === 'Escape') closeBell(); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [bellOpen, closeBell]);
   const [coin, setCoin] = useState(soundOn);
   // A push arrived while the portal is open: coin sound + refresh the wallet-request badge
   useEffect(() => {
     if (!isSuper || !('serviceWorker' in navigator)) return undefined;
-    const onMsg = (e) => { if (e.data?.type === 'vt-push') { playCoin(); window.dispatchEvent(new Event('walletreq:changed')); } };
+    const onMsg = (e) => {
+      if (e.data?.type === 'vt-push') { playCoin(); window.dispatchEvent(new Event('walletreq:changed')); }
+      if (e.data?.type === 'vt-notification-click') closeBell(); // clicked the system notification: hide the panel
+    };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
-  }, [isSuper]);
+  }, [isSuper, closeBell]);
   const os = /Windows/.test(navigator.userAgent) ? 'win' : /Mac/.test(navigator.userAgent) ? 'mac' : /Android|iPhone|iPad/.test(navigator.userAgent) ? 'mobile' : 'linux';
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(null);
   const pendingRequests = usePendingRequests(isSuper);
   const badges = { walletRequests: pendingRequests };
-  const { testMode, ready: modeReady } = useTestMode();
+  const { testMode, ready: modeReady, wallet } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
-  const sections = isSuper ? SUPER_NAV : CLIENT_NAV;
+  // The Wallet link shows only when the super admin has switched on "Show wallet" for this client
+  const sections = isSuper ? SUPER_NAV : CLIENT_NAV.map((sec) => ({ ...sec, links: sec.links.filter((l) => !l.walletOnly || wallet?.walletVisible) }));
   const links = sections.flatMap((s) => s.links);
   const current = links.find((l) => (l.end ? loc.pathname === l.to : loc.pathname.startsWith(l.to)))?.label || '';
   const display = user?.name || user?.username || '';
@@ -174,7 +182,7 @@ export default function Layout() {
             <div className="card-head"><h2 id="ih-title">Install as an app</h2><button className="ghost" aria-label="Close" onClick={() => setHelp(null)}>✕</button></div>
             <p className="muted small">Your browser ({help.browser}) doesn't show a one-click install here. Do this instead:</p>
             <ol className="flow">{help.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-            <p className="muted small">After installing, the portal opens in its own window with the Verifitech icon. If it's already installed, look for "Verifitech" in your apps.</p>
+            <p className="muted small">After installing, the portal opens in its own window with the VeVerify icon. If it's already installed, look for "VeVerify" in your apps.</p>
             <div className="form-actions"><button onClick={() => setHelp(null)}>OK</button></div>
           </div>
         </div>
@@ -189,6 +197,11 @@ export default function Layout() {
             <span className={`mode-badge ${testMode ? 'test' : 'live'}`} title={testMode ? 'Sample data, nothing is charged. Contact your administrator to go live.' : 'Real checks on official records'}>
               ● {testMode ? 'Test mode' : 'Live mode'}
             </span>
+          )}
+          {!isSuper && wallet?.walletVisible && wallet.balance != null && (
+            <Link to="/wallet" className={`wallet-pill ${wallet.empty ? 'low' : ''}`} title="Wallet balance. Click to see transactions">
+              <span className="ico" aria-hidden>{I.wallet}</span>{inr(wallet.balance)}
+            </Link>
           )}
           {isSuper && pendingRequests > 0 && (
             <Link to="/wallet-requests" className="req-pill" title="Recharge requests waiting for you">
@@ -206,7 +219,7 @@ export default function Layout() {
                 <div className="bell-panel" role="dialog" aria-label="Notifications">
                   <div className="bell-head">
                     <div className="strong">Notifications are on for this device</div>
-                    <button className="ghost sm bell-close" aria-label="Close" title="Close" onClick={() => setBellOpen(false)}>✕</button>
+                    <button className="ghost sm bell-close" onClick={closeBell} aria-label="Close">✕</button>
                   </div>
                   <p className="muted small">You're alerted here when a client requests a recharge or their wallet runs low, even when the portal is closed.</p>
                   <div className="bell-actions">
@@ -233,7 +246,7 @@ export default function Layout() {
                           {os === 'win' && <><li>Windows Settings → System → Notifications: turn on <strong>Google Chrome</strong> (or Edge), and turn off <strong>Do not disturb / Focus</strong>.</li></>}
                           {os === 'mac' && <><li>System Settings → Notifications → <strong>Google Chrome</strong>: Allow notifications, style <strong>Banners</strong> or <strong>Alerts</strong>. Turn off <strong>Focus / Do Not Disturb</strong>.</li></>}
                           {os === 'linux' && <><li>Settings → Notifications: turn off <strong>Do Not Disturb</strong>, and make sure <strong>Google Chrome</strong> is allowed.</li></>}
-                          {os === 'mobile' && <><li>Phone Settings → Notifications → your browser (or the installed Verifitech app): allow notifications.</li></>}
+                          {os === 'mobile' && <><li>Phone Settings → Notifications → your browser (or the installed VeVerify app): allow notifications.</li></>}
                           <li>Chrome: chrome://settings/content/notifications — this site must be under <strong>Allowed</strong>.</li>
                           <li>To get alerts with Chrome closed: chrome://settings/system → turn on <strong>Continue running background apps when Google Chrome is closed</strong>.</li>
                         </ul>

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Statement from '../models/Statement.js';
 import { requireSuperAdmin } from '../auth.js';
 import { getSettings } from '../services/invoice.js';
-import { createStatement, liveStatement, statementItems, statementJSON, statementCsv, renderStatementPdf } from '../services/statement.js';
+import { createStatement, liveStatement, statementItems, statementJSON, statementCsv, renderStatementPdf, withAmounts } from '../services/statement.js';
 
 // Usage statements: number of checks per service for a period, plus every check (counts only, no amounts).
 // The super admin creates them; a client sees only their own.
@@ -15,14 +15,14 @@ async function load(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) { fail(res, 404, 'NOT_FOUND', 'Statement not found'); return null; }
   const st = await Statement.findById(req.params.id).lean();
   if (!st || (req.role !== 'superadmin' && st.owner !== req.user)) { fail(res, 404, 'NOT_FOUND', 'Statement not found'); return null; }
-  return st;
+  return withAmounts(st);
 }
 
 // GET /api/statements?owner=  (clients: their own)
 router.get('/', async (req, res) => {
   const filter = req.role === 'superadmin' ? (req.query.owner ? { owner: String(req.query.owner).toLowerCase() } : {}) : { owner: req.user };
   const items = await Statement.find(filter).sort({ createdAt: -1 }).limit(500).lean();
-  res.json(items.map(statementJSON));
+  res.json((await Promise.all(items.map(withAmounts))).map(statementJSON));
 });
 
 // POST /api/statements { owner, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', note? }  (super admin)

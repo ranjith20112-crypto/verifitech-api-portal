@@ -8,14 +8,16 @@ import User from '../models/User.js';
 import { Counter } from '../models/Invoice.js';
 import { financialYear } from './invoice.js';
 
-export const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS'];
-export const TYPE_NAMES = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar → PAN check', SANCTIONS: 'Sanctions screening' };
+export const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF'];
+export const TYPE_NAMES = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar → PAN check', SANCTIONS: 'Sanctions screening', CIBIL: 'CIBIL credit report', CIBIL_PDF: 'CIBIL report (PDF)' };
 // How each outcome is worded per type
 const OUTCOME = {
   PAN: { VERIFIED: 'Verified', NOT_VERIFIED: 'Not found' },
   AADHAAR: { VERIFIED: 'Verified', NOT_VERIFIED: 'Not verified', PENDING: 'Link sent' },
   AADHAAR_PAN: { VERIFIED: 'PAN linked', NOT_VERIFIED: 'No PAN' },
   SANCTIONS: { VERIFIED: 'Clear', NOT_VERIFIED: 'Possible match' },
+  CIBIL: { VERIFIED: 'Report with score', NOT_VERIFIED: 'No credit history' },
+  CIBIL_PDF: { VERIFIED: 'PDF report', NOT_VERIFIED: 'No credit history' },
 };
 export const outcomeOf = (v) => OUTCOME[v.type]?.[v.status] || v.status;
 export const MAX_ITEMS = 20000;
@@ -43,7 +45,7 @@ export async function countChecks(owner, from, to) {
     { $match: matchFor(owner, from, to) },
     { $group: { _id: { type: '$type', status: '$status' }, n: { $sum: 1 }, paise: { $sum: { $ifNull: ['$chargedPaise', 0] } } } },
   ]);
-  // paise = what the wallet was charged. Admin only: statementJSON never sends it to clients.
+  // paise = what the wallet was charged for these checks
   const counts = TYPES.map((type) => ({ type, total: 0, verified: 0, notVerified: 0, pending: 0, paise: 0 }));
   for (const r of rows) {
     const c = counts.find((x) => x.type === r._id.type);
@@ -58,11 +60,11 @@ export async function countChecks(owner, from, to) {
 
 /** Every check in the statement's period, oldest first. */
 export async function statementItems(st, limit = MAX_ITEMS) {
-  const rows = await Verification.find(matchFor(st.owner, st.from, st.to), { type: 1, status: 1, reference: 1, contact: 1, uid: 1, source: 1, createdAt: 1 })
+  const rows = await Verification.find(matchFor(st.owner, st.from, st.to), { type: 1, status: 1, reference: 1, contact: 1, uid: 1, source: 1, createdAt: 1, chargedPaise: 1 })
     .sort({ createdAt: 1 }).limit(limit).lean();
   return rows.map((v) => ({
     _id: v._id, at: v.createdAt, type: v.type, service: TYPE_NAMES[v.type] || v.type,
-    reference: v.reference || v.contact || v.uid || '—', result: outcomeOf(v), source: v.source === 'api' ? 'API' : 'Portal',
+    reference: v.reference || v.contact || v.uid || '—', result: outcomeOf(v), source: v.source === 'api' ? 'API' : 'Portal', amount: (v.chargedPaise || 0) / 100,
   }));
 }
 
@@ -82,8 +84,9 @@ export async function liveStatement({ owner, fromDay, toDay }) {
   if (r.error) return r;
   const user = await User.findOne({ username: owner }, { username: 1, name: 1, billing: 1 }).lean();
   if (!user) return { error: 'Client not found' };
-  const { counts, total } = await countChecks(owner, r.from, r.to);
+  const { counts, total, paise } = await countChecks(owner, r.from, r.to);
   const statement = {
+    paise,
     number: `USAGE/${fromDay}${fromDay === toDay ? '' : `_${toDay}`}`, owner, clientName: user.billing?.name || user.name || owner,
     fromDay, toDay, from: r.from, to: r.to, counts, total, note: '', createdAt: new Date(), live: true,
   };
@@ -96,21 +99,33 @@ export async function createStatement({ owner, fromDay, toDay, note, by }) {
   const { from, to } = r;
   const user = await User.findOne({ username: owner }, { username: 1, name: 1, billing: 1 }).lean();
   if (!user) return { error: 'Client not found' };
-  const { counts, total } = await countChecks(owner, from, to);
+  const { counts, total, paise } = await countChecks(owner, from, to);
   const fy = financialYear(new Date());
   const counter = await Counter.findOneAndUpdate({ _id: `STM/${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
   const statement = await Statement.create({
     number: `STM/${fy}/${String(counter.seq).padStart(4, '0')}`, fy, seq: counter.seq,
-    owner, clientName: user.billing?.name || user.name || owner, fromDay, toDay, from, to, counts, total,
+    owner, clientName: user.billing?.name || user.name || owner, fromDay, toDay, from, to, counts, total, paise,
     note: String(note || '').trim().slice(0, 300), createdBy: by,
   });
   return { statement };
 }
 
+/** Older saved statements have counts only: fill in the amounts from the checks of the same period. */
+export async function withAmounts(st) {
+  if (st.paise != null && (st.counts || []).every((c) => c.paise != null)) return st;
+  const { counts, paise } = await countChecks(st.owner, st.from, st.to);
+  const byType = Object.fromEntries(counts.map((c) => [c.type, c.paise]));
+  return { ...st, paise, counts: (st.counts || []).map((c) => ({ ...c, paise: byType[c.type] ?? 0 })) };
+}
+
+const rupees = (p) => Math.round(p || 0) / 100;
+/** Average price per check for a row (₹, 2 decimals), or null when there were no checks. */
+const perCheck = (paise, n) => (n ? Math.round((paise || 0) / n) / 100 : null);
+
 export const statementJSON = (s) => ({
   _id: s._id, number: s.number, owner: s.owner, clientName: s.clientName, fromDay: s.fromDay, toDay: s.toDay,
-  counts: (s.counts || []).map((c) => ({ type: c.type, name: TYPE_NAMES[c.type], total: c.total, verified: c.verified, notVerified: c.notVerified, pending: c.pending })),
-  total: s.total, note: s.note || '', createdAt: s.createdAt, createdBy: s.createdBy, ...(s.live ? { live: true } : {}),
+  counts: (s.counts || []).map((c) => ({ type: c.type, name: TYPE_NAMES[c.type], total: c.total, verified: c.verified, notVerified: c.notVerified, pending: c.pending, amount: rupees(c.paise), perCheck: perCheck(c.paise, c.total) })),
+  total: s.total, amount: rupees(s.paise), note: s.note || '', createdAt: s.createdAt, createdBy: s.createdBy, ...(s.live ? { live: true } : {}),
 });
 
 // ---------- CSV ----------
@@ -119,13 +134,16 @@ const csvCell = (v) => {
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // stop spreadsheet formula injection
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
+const inr = (v) => (v == null ? '' : Number(v).toFixed(2));
 export function statementCsv(st, items) {
   const when = (d) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
   const lines = [
     ['Statement', st.number], ['Client', st.clientName], ['Period', `${st.fromDay} to ${st.toDay}`], [],
-    ['Service', 'Checks'], ...st.counts.map((c) => [TYPE_NAMES[c.type], c.total]), ['Total', st.total], [],
-    ['#', 'Date and time (IST)', 'Service', 'Reference', 'Result', 'Channel'],
-    ...items.map((it, i) => [i + 1, when(it.at), it.service, it.reference, it.result, it.source]),
+    ['Service', 'Price per check (INR)', 'Checks done', 'Total deducted (INR)'],
+    ...st.counts.filter((c) => c.total).map((c) => [TYPE_NAMES[c.type], inr(perCheck(c.paise, c.total)), c.total, inr(rupees(c.paise))]),
+    ['Total', '', st.total, inr(rupees(st.paise))], [],
+    ['#', 'Date and time (IST)', 'Service', 'Reference', 'Result', 'Channel', 'Amount (INR)'],
+    ...items.map((it, i) => [i + 1, when(it.at), it.service, it.reference, it.result, it.source, inr(it.amount)]),
   ];
   return '﻿' + lines.map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
@@ -161,7 +179,8 @@ export function renderStatementPdf(st, items, seller, out) {
   y = Math.max(doc.y, y + 40) + 18;
 
   // Summary
-  const sc = [{ t: 'Service', w: W * 0.4 }, { t: 'Checks', w: W * 0.15, r: true }, { t: 'Breakdown', w: W * 0.45 }];
+  const money = (v) => `Rs. ${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const sc = [{ t: 'Service', w: W * 0.4 }, { t: 'Price per check', w: W * 0.2, r: true }, { t: 'Checks done', w: W * 0.18, r: true }, { t: 'Total deducted', w: W * 0.22, r: true }];
   const headRow = (cols) => {
     doc.rect(L, y, W, 20).fill('#e7f8f7');
     let x = L; doc.fillColor(teal).font('Helvetica-Bold').fontSize(9);
@@ -169,27 +188,28 @@ export function renderStatementPdf(st, items, seller, out) {
     y += 26;
   };
   headRow(sc);
-  for (const c of st.counts) {
-    const o = OUTCOME[c.type] || {};
-    const parts = [c.verified && `${o.VERIFIED}: ${c.verified}`, c.notVerified && `${o.NOT_VERIFIED}: ${c.notVerified}`, c.pending && `${o.PENDING || 'Pending'}: ${c.pending}`].filter(Boolean);
-    let x = L; doc.fillColor(ink).font('Helvetica').fontSize(10);
-    [pdfText(TYPE_NAMES[c.type]), String(c.total), parts.join('  ·  ') || '-'].forEach((t, i) => {
-      doc.font(i === 1 ? 'Helvetica-Bold' : 'Helvetica').fillColor(i === 2 ? grey : ink).fontSize(i === 2 ? 9 : 10)
-        .text(t, x + 6, y, { width: sc[i].w - 12, align: sc[i].r ? 'right' : 'left' });
+  const rows = st.counts.filter((c) => c.total);
+  if (!rows.length) { doc.fillColor(grey).font('Helvetica').fontSize(10).text('No checks in this period.', L + 6, y); y += 18; }
+  for (const c of rows) {
+    let x = L;
+    [pdfText(TYPE_NAMES[c.type]), money(perCheck(c.paise, c.total)), String(c.total), money(rupees(c.paise))].forEach((t, i) => {
+      doc.font(i === 3 ? 'Helvetica-Bold' : 'Helvetica').fillColor(ink).fontSize(10).text(t, x + 6, y, { width: sc[i].w - 12, align: sc[i].r ? 'right' : 'left' });
       x += sc[i].w;
     });
     y += 18;
   }
   doc.moveTo(L, y).lineTo(L + W, y).strokeColor(line).stroke(); y += 8;
-  doc.fillColor(ink).font('Helvetica-Bold').fontSize(11).text('Total checks', L + 6, y, { width: sc[0].w - 12 })
-    .text(String(st.total), L + sc[0].w + 6, y, { width: sc[1].w - 12, align: 'right' });
-  y += 24;
+  const amtX = L + sc[0].w + sc[1].w + sc[2].w + 6;
+  doc.fillColor(ink).font('Helvetica-Bold').fontSize(11).text('Total', L + 6, y, { width: sc[0].w + sc[1].w - 12 })
+    .text(String(st.total), L + sc[0].w + sc[1].w + 6, y, { width: sc[2].w - 12, align: 'right' })
+    .text(money(rupees(st.paise)), amtX, y, { width: sc[3].w - 12, align: 'right' });
+  y += 28;
   if (st.note) { doc.fillColor(grey).font('Helvetica').fontSize(9).text(pdfText(`Note: ${st.note}`), L, y, { width: W }); y = doc.y + 10; }
 
   // Every check
   y += 6;
   doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text(`All checks (${items.length})`, L, y); y += 20;
-  const ic = [{ t: '#', w: W * 0.07 }, { t: 'Date & time (IST)', w: W * 0.24 }, { t: 'Service', w: W * 0.23 }, { t: 'Reference', w: W * 0.2 }, { t: 'Result', w: W * 0.15 }, { t: 'Via', w: W * 0.11 }];
+  const ic = [{ t: '#', w: W * 0.05 }, { t: 'Date & time (IST)', w: W * 0.21 }, { t: 'Service', w: W * 0.2 }, { t: 'Reference', w: W * 0.16 }, { t: 'Result', w: W * 0.19 }, { t: 'Via', w: W * 0.07 }, { t: 'Amount', w: W * 0.12, r: true }];
   if (!items.length) { doc.fillColor(grey).font('Helvetica').fontSize(10).text('No checks in this period.', L, y); }
   else headRow(ic);
   const when = (d) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -197,8 +217,8 @@ export function renderStatementPdf(st, items, seller, out) {
     if (y > bottom) { doc.addPage(); y = 48; headRow(ic); }
     if (i % 2) doc.rect(L, y - 3, W, 16).fill('#f6fafa');
     let x = L; doc.font('Helvetica').fontSize(8.5).fillColor(ink);
-    [String(i + 1), when(it.at), pdfText(it.service), pdfText(it.reference), it.result, it.source].forEach((t, k) => {
-      doc.text(t, x + 6, y, { width: ic[k].w - 12, lineBreak: false, ellipsis: true }); x += ic[k].w;
+    [String(i + 1), when(it.at), pdfText(it.service), pdfText(it.reference), it.result, it.source, money(it.amount)].forEach((t, k) => {
+      doc.text(t, x + 4, y, { width: ic[k].w - 8, height: 11, lineBreak: false, ellipsis: true, align: ic[k].r ? 'right' : 'left' }); x += ic[k].w;
     });
     y += 16;
   });
@@ -207,7 +227,7 @@ export function renderStatementPdf(st, items, seller, out) {
   for (let p = pages.start; p < pages.start + pages.count; p += 1) {
     doc.switchToPage(p);
     doc.page.margins.bottom = 0; // footer sits in the margin; don't let it start a new page
-    doc.fontSize(8).fillColor(grey).text(`${st.number} · Page ${p + 1} of ${pages.count} · Counts only; this is not a tax invoice. · VeVerify, a product of Verifitech.`, L, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
+    doc.fontSize(8).fillColor(grey).text(`${st.number} · Page ${p + 1} of ${pages.count} · This is not a tax invoice. · VeVerify, a product of Verifitech.`, L, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
   }
   doc.end();
 }

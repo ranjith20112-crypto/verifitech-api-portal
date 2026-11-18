@@ -9,7 +9,7 @@ import WalletTxn from '../models/WalletTxn.js';
 
 // ---------- Settings ----------
 export async function getSettings() {
-  return (await InvoiceSettings.findById('default').lean()) || { prefix: 'INV', gstRatePercent: 18, gstInclusive: true, sac: '998319' };
+  return (await InvoiceSettings.findById('default').lean()) || { prefix: 'INV', gstRatePercent: 18, gstInclusive: false, sac: '998319' };
 }
 
 // ---------- Helpers ----------
@@ -53,13 +53,13 @@ export async function createInvoiceForTopup(txn) {
     stateCode: b.stateCode, email: b.email, phone: b.phone,
   };
   const rateBps = Math.round((Number(settings.gstRatePercent ?? 18)) * 100);
-  const tax = computeTax(txn.amountPaise, rateBps, settings.gstInclusive !== false, sameState(seller, buyer));
+  const tax = computeTax(txn.amountPaise, rateBps, settings.gstInclusive === true, sameState(seller, buyer));
   try {
     return await Invoice.create({
       number: `${prefix}/${fy}/${String(counter.seq).padStart(4, '0')}`, fy, seq: counter.seq,
       owner: txn.owner, walletTxnId: txn._id, issuedAt, seller, buyer,
       description: 'Prepaid wallet recharge: identity verification API services',
-      sac: settings.sac || '998319', gstRateBps: rateBps, gstInclusive: settings.gstInclusive !== false,
+      sac: settings.sac || '998319', gstRateBps: rateBps, gstInclusive: settings.gstInclusive === true,
       ...tax, note: txn.description,
     });
   } catch (e) {
@@ -106,7 +106,7 @@ let logoPng = null;
 try { logoPng = fs.readFileSync(logoPath); } catch { /* logo optional */ }
 
 /** Streams the invoice as a PDF into `out` (an HTTP response or any writable stream). */
-const SERVICE = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar -> PAN check', SANCTIONS: 'Sanctions screening' };
+const SERVICE = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar -> PAN check', SANCTIONS: 'Sanctions screening', CIBIL: 'CIBIL credit report', CIBIL_PDF: 'CIBIL report (PDF)' };
 
 /** usage (optional) = { counts: [{ type, total, paise }], total, paise, from, to, untilNext } — checks paid from this recharge. */
 export function renderInvoicePdf(inv, out, usage) {
@@ -184,7 +184,7 @@ export function renderInvoicePdf(inv, out, usage) {
     doc.fillColor(grey).font('Helvetica').fontSize(8.5)
       .text(`Checks from ${fmtDay(usage.from)} to ${fmtDay(usage.to)}${usage.untilNext ? ' (next recharge)' : ' (today)'}. Failed checks were refunded and are not counted.`, 48, doc.y + 2, { width: W });
     y = doc.y + 8;
-    const uc = [{ t: 'Service', w: W * 0.5 }, { t: 'Checks', w: W * 0.2, right: true }, { t: 'Amount', w: W * 0.3, right: true }];
+    const uc = [{ t: 'Service', w: W * 0.4 }, { t: 'Price per check', w: W * 0.2, right: true }, { t: 'Checks done', w: W * 0.18, right: true }, { t: 'Total deducted', w: W * 0.22, right: true }];
     doc.rect(48, y, W, 20).fill('#e7f8f7');
     x = 48; doc.fillColor(teal).font('Helvetica-Bold').fontSize(9);
     for (const c of uc) { doc.text(c.t, x + 8, y + 6, { width: c.w - 16, align: c.right ? 'right' : 'left' }); x += c.w; }
@@ -194,13 +194,16 @@ export function renderInvoicePdf(inv, out, usage) {
       uc.forEach((c, i) => { doc.text(cells[i], x + 8, y, { width: c.w - 16, align: c.right ? 'right' : 'left' }); x += c.w; });
       y += 18;
     };
-    for (const c of usage.counts) urow([SERVICE[c.type] || c.type, c.total.toLocaleString('en-IN'), money(c.paise)]);
+    if (!usage.total) urow(['No checks yet', '-', '-', '-']);
+    for (const c of usage.counts.filter((x) => x.total)) urow([SERVICE[c.type] || c.type, c.total ? money(Math.round(c.paise / c.total)) : '-', c.total.toLocaleString('en-IN'), money(c.paise)]);
     doc.moveTo(48, y - 4).lineTo(48 + W, y - 4).strokeColor(line).stroke(); y += 4;
-    urow(['Total checks', usage.total.toLocaleString('en-IN'), money(usage.paise)], true);
+    urow(['Total', '', usage.total.toLocaleString('en-IN'), money(usage.paise)], true);
     y += 4;
-    const left = inv.totalPaise - usage.paise;
+    // Wallet credit = the recharge amount (GST added on top is not wallet money)
+    const credited = inv.gstInclusive ? inv.totalPaise : inv.taxablePaise;
+    const left = credited - usage.paise;
     doc.fillColor(grey).font('Helvetica').fontSize(9)
-      .text(`Recharged ${money(inv.totalPaise)}  ·  Used ${money(usage.paise)}  ·  ${left >= 0 ? `Unused ${money(left)}` : `Over by ${money(-left)} (paid from earlier balance)`}`, 48, y, { width: W });
+      .text(`Wallet credit ${money(credited)}  ·  Used ${money(usage.paise)}  ·  ${left >= 0 ? `Unused ${money(left)}` : `Over by ${money(-left)} (paid from earlier balance)`}`, 48, y, { width: W });
   }
 
   // Footer

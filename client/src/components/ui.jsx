@@ -2,8 +2,10 @@ import { useState } from 'react';
 
 // Sanctions results read differently: VERIFIED = clear, NOT_VERIFIED = possible match
 const SANCTION_LABEL = { VERIFIED: ['verified', 'CLEAR'], NOT_VERIFIED: ['failed', 'POSSIBLE MATCH'] };
+// CIBIL: VERIFIED = report with a score, NOT_VERIFIED = no credit history
+const CIBIL_LABEL = { VERIFIED: ['verified', 'REPORT'], NOT_VERIFIED: ['pending', 'NO HISTORY'] };
 export function StatusPill({ status, type }) {
-  const [cls, label] = (type === 'SANCTIONS' && SANCTION_LABEL[status]) || [String(status).toLowerCase(), String(status).replace('_', ' ')];
+  const [cls, label] = (type === 'SANCTIONS' && SANCTION_LABEL[status]) || ((type === 'CIBIL' || type === 'CIBIL_PDF') && CIBIL_LABEL[status]) || [String(status).toLowerCase(), String(status).replace('_', ' ')];
   return <span className={`pill ${cls}`}>{label}</span>;
 }
 
