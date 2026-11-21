@@ -1,4 +1,3 @@
-// Shared PAN / Aadhaar logic used by the portal (/api) and the public developer API (/v1)
 import { randomBytes } from 'node:crypto';
 import { callApiSathi, errorOf } from '../apisathi.js';
 import Verification from '../models/Verification.js';
@@ -420,9 +419,22 @@ export async function cibilReport(body, meta) {
   // Bureau (TrueLink) format; falls back to the flat { credit_score, name } format
   const raw = data.data || {};
   const p = raw.Asset ? parseCibilV11(raw) : { ...parseCibilV11({}), name: raw.name || null, gender: raw.gender || null, credit_score: scoreOf(raw.credit_score), summary: null, report_url: null };
-  const result = { ...p, gender: p.gender || input.gender, pan: maskPan(input.pan), mobile: `XXXXXX${input.mobile.slice(-4)}` };
+  const result = { ...p, gender: p.gender || input.gender, pan: maskPan(input.pan), mobile: `XXXXXX${input.mobile.slice(-4)}`, has_pdf: false };
   const record = await Verification.create({ ...common, status: result.credit_score != null ? 'VERIFIED' : 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
   linkTxn(charge.txn, record);
+
+  // The bureau also returns a PDF link (top-level pdfUrl). Store the PDF ourselves, as the link expires.
+  const pdfLink = [data.pdfUrl, raw.pdfUrl, raw.credit_report_link].find((u) => typeof u === 'string' && /^https:\/\//.test(u));
+  if (pdfLink) {
+    const pdf = await downloadPdf(pdfLink).catch(() => null);
+    if (pdf) {
+      await ReportFile.create({ verificationId: record._id, owner: meta.createdBy, filename: `CIBIL-${maskPan(input.pan)}.pdf`, data: pdf });
+      result.has_pdf = true;
+      await Verification.updateOne({ _id: record._id }, { 'result.has_pdf': true });
+    } else {
+      console.warn('[cibil] report returned but the PDF could not be downloaded', String(record._id));
+    }
+  }
   return { status: 200, body: { id: String(record._id), ...result } };
 }
 
