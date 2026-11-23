@@ -7,7 +7,7 @@ import { lowBalancePaise, clearLowBalanceCache, prices } from '../services/walle
 
 // Super admin: how many checks of each type were run, across all clients (live checks only; Test mode isn't recorded)
 const router = Router();
-const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF'];
+const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT'];
 const STATUS_KEY = { VERIFIED: 'verified', NOT_VERIFIED: 'notVerified', FAILED: 'failed', PENDING: 'pending' };
 
 /** Start of the selected period in India time (the business runs on IST). */
@@ -63,7 +63,7 @@ router.get('/', async (req, res) => {
     c.total += r.n;
     c.revenue += r.paise / 100;
   }
-  const users = await User.find({}, { username: 1, name: 1, pricePanPaise: 1, priceAadhaarPaise: 1, priceAadhaarPanPaise: 1, priceSanctionsPaise: 1, priceCibilPaise: 1, priceCibilPdfPaise: 1 }).lean();
+  const users = await User.find({}, { username: 1, name: 1, pricePanPaise: 1, priceAadhaarPaise: 1, priceAadhaarPanPaise: 1, priceSanctionsPaise: 1, priceCibilPaise: 1, priceCibilPdfPaise: 1, priceGstPaise: 1, priceBankPaise: 1, priceDlPaise: 1, priceVoterPaise: 1, pricePassportPaise: 1 }).lean();
   for (const u of users) {
     const c = clients[u.username] ||= blankClient(u.username);
     c.name = u.name || '';

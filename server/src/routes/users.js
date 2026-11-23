@@ -23,7 +23,7 @@ router.get('/', async (_req, res) => {
   const counts = await Verification.aggregate([{ $group: { _id: { owner: '$createdBy', type: '$type' }, n: { $sum: 1 } } }]);
   const byUser = {};
   for (const c of counts) {
-    const u = byUser[c._id.owner] ||= { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0, CIBIL_PDF: 0 };
+    const u = byUser[c._id.owner] ||= { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0, CIBIL_PDF: 0, GST: 0, BANK: 0, DL: 0, VOTER: 0, PASSPORT: 0 };
     u[c._id.type] = (u[c._id.type] || 0) + c.n;
     u.total += c.n;
   }
@@ -34,7 +34,7 @@ router.get('/', async (_req, res) => {
   const keys = {};
   for (const k of keyCounts) (keys[k._id.owner] ||= { test: 0, live: 0 })[k._id.mode] = k.n;
   const defLimit = await defaultRateLimit();
-  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0 }, keys: keys[u.username] || { test: 0, live: 0 } })));
+  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0, CIBIL_PDF: 0, GST: 0, BANK: 0, DL: 0, VOTER: 0, PASSPORT: 0 }, keys: keys[u.username] || { test: 0, live: 0 } })));
 });
 
 // POST /api/users { username, password, name, address? }
@@ -125,7 +125,7 @@ router.put('/:id/rate-limit', async (req, res) => {
   res.json({ custom: user.rateLimitPerMin ?? null, effective: await rateLimitFor(user), default: await defaultRateLimit() });
 });
 
-// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS, CIBIL, CIBIL_PDF } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
+// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS, CIBIL, CIBIL_PDF, GST, BANK, DL, VOTER, PASSPORT } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
 router.put('/:id/pricing', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
@@ -136,7 +136,7 @@ router.put('/:id/pricing', async (req, res) => {
     if (!Number.isFinite(n) || n < 0 || n > 10000 || !/^\d+(\.\d{1,2})?$/.test(String(v).trim())) return { error: true };
     return { value: Math.round(n * 100) };
   };
-  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise', CIBIL: 'priceCibilPaise', CIBIL_PDF: 'priceCibilPdfPaise' };
+  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise', CIBIL: 'priceCibilPaise', CIBIL_PDF: 'priceCibilPdfPaise', GST: 'priceGstPaise', BANK: 'priceBankPaise', DL: 'priceDlPaise', VOTER: 'priceVoterPaise', PASSPORT: 'pricePassportPaise' };
   const updates = {};
   for (const [product, field] of Object.entries(FIELDS)) {
     if (!(product in (req.body || {}))) continue;

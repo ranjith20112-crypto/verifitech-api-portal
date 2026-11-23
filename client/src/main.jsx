@@ -19,6 +19,11 @@ import Statements from './pages/Statements.jsx';
 import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
 import SanctionsPage from './pages/SanctionsPage.jsx';
 import CibilPage from './pages/CibilPage.jsx';
+import GstPage from './pages/GstPage.jsx';
+import BankPage from './pages/BankPage.jsx';
+import DlPage from './pages/DlPage.jsx';
+import VoterPage from './pages/VoterPage.jsx';
+import PassportPage from './pages/PassportPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
@@ -58,6 +63,11 @@ function AppRoutes() {
             <Route path="/aadhaar-pan" element={<AadhaarPanPage />} />
             <Route path="/sanctions" element={<SanctionsPage />} />
             <Route path="/cibil" element={<CibilPage />} />
+            <Route path="/gst" element={<GstPage />} />
+            <Route path="/bank" element={<BankPage />} />
+            <Route path="/dl" element={<DlPage />} />
+            <Route path="/voter" element={<VoterPage />} />
+            <Route path="/passport" element={<PassportPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />
             <Route path="/docs" element={<Docs />} />

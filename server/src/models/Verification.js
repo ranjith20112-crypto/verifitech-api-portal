@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const verificationSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF'], required: true },
+    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT'], required: true },
     // CIBIL: VERIFIED = report with a score, NOT_VERIFIED = report returned but no score (no credit history)
     // SANCTIONS: VERIFIED = clear (no match), NOT_VERIFIED = possible match (needs manual review)
     status: { type: String, enum: ['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'], required: true },

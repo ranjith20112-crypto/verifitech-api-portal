@@ -3,9 +3,10 @@ import { callApiSathi, errorOf } from '../apisathi.js';
 import Verification from '../models/Verification.js';
 import WalletTxn from '../models/WalletTxn.js';
 import { chargeForCheck, refundCheck } from './wallet.js';
-import { DUMMY_PANS, DUMMY_AADHAARS } from './sandbox.js';
+import { DUMMY_PANS, DUMMY_AADHAARS, DUMMY_GSTINS, DUMMY_BANK_ACCOUNTS, DUMMY_DLS, DUMMY_VOTERS, DUMMY_PASSPORTS } from './sandbox.js';
 import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL } from '../bharatEverify.js';
 import ReportFile from '../models/ReportFile.js';
+import { callEko, EKO_GSTIN_PATH } from '../eko.js';
 
 // Live mode: refuse the published test numbers before charging, so a client who types one by mistake isn't billed.
 const testDataOnLive = (what, value) => err(400, 'TEST_DATA_ON_LIVE',
@@ -478,5 +479,442 @@ export async function cibilPdfReport(body, meta) {
   } else if (d.credit_report_link) {
     console.warn('[cibil-pdf] report returned but the PDF could not be downloaded', String(record._id));
   }
+  return { status: 200, body: { id: String(record._id), ...result } };
+}
+
+// ---------- GST verification (Eko) ----------
+// GSTIN: 2-digit state code, the business PAN, entity number (1-9/A-Z), 'Z', check character
+export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+export function validateGst(b = {}) {
+  const gstin = String(b.gstin ?? '').replace(/\s+/g, '').toUpperCase();
+  if (!GSTIN_RE.test(gstin)) return { error: err(400, 'INVALID_GSTIN', 'gstin must be 15 characters, e.g. 29ABCDE1234F1Z5') };
+  const businessName = String(b.business_name ?? '').replace(/\s+/g, ' ').trim();
+  if (businessName.length < 2 || businessName.length > 100) return { error: err(400, 'INVALID_BUSINESS_NAME', 'business_name must be 2 to 100 characters (the business name you expect for this GSTIN)') };
+  return { input: { gstin, business_name: businessName } };
+}
+
+const text = (v) => (v == null || v === '' ? null : String(v).trim() || null);
+const isActive = (s) => /^active$/i.test(String(s || '').trim());
+
+/** Eko's GSTIN response → the fields we return to clients (same shape in test mode). */
+export function gstResult(raw = {}, input) {
+  // Production sends some keys in upper case (GSTIN): read every field case-insensitively
+  const d = Object.fromEntries(Object.entries(raw || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const legal = text(d.legal_name_of_business ?? d.legal_name);
+  const trade = text(d.trade_name_of_business ?? d.trade_name);
+  const sp = Object.fromEntries(Object.entries(d.principal_place_split_address || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const norm = (v) => String(v || '').toLowerCase().replace(/&/g, ' and ').replace(/\bpvt\b\.?/g, 'private').replace(/\bltd\b\.?/g, 'limited').replace(/\bco\b\.?/g, 'company').replace(/\bm\/s\.?\s*/g, '');
+  const nameScores = [nameMatch(norm(input.business_name), norm(legal)), nameMatch(norm(input.business_name), norm(trade))];
+  return {
+    gstin: text(d.gstin) || input.gstin,
+    valid: d.valid !== false,
+    gst_status: text(d.gst_in_status ?? d.status),
+    active: isActive(d.gst_in_status ?? d.status),
+    legal_name: legal,
+    trade_name: trade,
+    business_name_entered: input.business_name,
+    name_match: nameScores.includes('match') ? 'match' : nameScores.includes('partial') ? 'partial' : nameScores.includes('mismatch') ? 'mismatch' : null,
+    pan: input.gstin.slice(2, 12),
+    state: stateName(input.gstin.slice(0, 2)),
+    taxpayer_type: text(d.taxpayer_type),
+    constitution_of_business: text(d.constitution_of_business),
+    date_of_registration: text(d.date_of_registration),
+    last_update_date: text(d.last_update_date),
+    cancellation_date: text(d.cancellation_date),
+    nature_of_business_activities: String(d.nature_of_business_activities || '').split(',').map((s) => s.trim()).filter(Boolean),
+    state_jurisdiction: text(d.state_jurisdiction),
+    center_jurisdiction: text(d.center_jurisdiction),
+    principal_address: text(d.principal_place_address),
+    principal_address_parts: {
+      flat_number: text(sp.flat_number), building_name: text(sp.building_name), street: text(sp.street), location: text(sp.location),
+      city: text(sp.city), district: text(sp.district), state: text(sp.state), pincode: text(sp.pincode),
+    },
+    additional_addresses: Array.isArray(d.additional_address_array) ? d.additional_address_array : [],
+  };
+}
+
+/** Eko answers "GSTIN not found" as a business error: treat it as a completed lookup with no record. */
+const gstNotFound = (data) => /not\s*found|does\s*not\s*exist|no\s*record|invalid\s*gstin/i.test(String(data?.message || data?.data?.message || ''));
+
+// Eko does not bill a GSTIN that is not on record, so neither do we: the check is saved and refunded
+async function gstNotFoundResult({ common, charge, label, input, meta }) {
+  const message = 'GSTIN not found in government records';
+  const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result: { gstin: input.gstin, valid: false, found: false, business_name_entered: input.business_name, message }, ...meta });
+  linkTxn(charge.txn, record);
+  const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
+  return { status: 200, body: { id: String(record._id), gstin: input.gstin, valid: false, found: false, message, ...(bal != null && { refunded: true }) } };
+}
+
+export async function verifyGst(body, meta) {
+  const { input, error } = validateGst(body);
+  if (error) return error;
+  if (DUMMY_GSTINS[input.gstin]) return testDataOnLive('GSTIN', input.gstin);
+
+  const label = `GST check ${input.gstin}`;
+  const charge = await chargeForCheck(meta.createdBy, 'GST', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'GST', reference: input.gstin, inputName: input.business_name };
+  const { ok, status, data } = await callEko(EKO_GSTIN_PATH(), input);
+
+  if (!ok && status === 422 && gstNotFound(data)) return gstNotFoundResult({ common, charge, label, input, meta });
+  if (!ok) {
+    const bad = data?.invalid_params && Object.entries(data.invalid_params).map(([k, v]) => `${k}: ${v}`).join('; ');
+    const e = {
+      code: data?.code || (status === 502 && [2483, 2484, 2485, 2486, 2487].includes(data?.status) ? 'PROVIDER_AUTH' : status >= 500 ? 'PROVIDER_ERROR' : 'GST_CHECK_FAILED'),
+      message: String(bad || data?.message || 'Could not verify the GSTIN').trim(),
+    };
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+
+  const result = { ...gstResult(data.data || {}, input), found: true };
+  if (!result.legal_name && !result.trade_name && !result.gst_status) {
+    // Production answers an unknown GSTIN with status 0 and an empty record ({ GSTIN, tid })
+    return gstNotFoundResult({ common, charge, label, input, meta });
+  }
+  const record = await Verification.create({ ...common, status: result.valid && result.active ? 'VERIFIED' : 'NOT_VERIFIED', result: { ...result, name: result.legal_name }, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  return { status: 200, body: { id: String(record._id), ...result } };
+}
+
+// ---------- Bank account verification (Eko penny drop: ₹1 is sent to the account) ----------
+export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const BANK_ACCOUNT_RE = /^[0-9A-Z]{6,20}$/;
+export const maskAccount = (a) => `${'X'.repeat(Math.max(0, String(a).length - 4))}${String(a).slice(-4)}`;
+const EKO_BANK_PATH = () => process.env.EKO_BANK_PATH || '/v3/tools/kyc/bank-account/sync';
+
+export function validateBank(b = {}) {
+  const account = String(b.account_number ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!BANK_ACCOUNT_RE.test(account)) return { error: err(400, 'INVALID_ACCOUNT_NUMBER', 'account_number must be 6 to 20 digits (letters allowed for a few banks)') };
+  const ifsc = String(b.ifsc ?? '').replace(/\s+/g, '').toUpperCase();
+  if (!IFSC_RE.test(ifsc)) return { error: err(400, 'INVALID_IFSC', 'ifsc must be 11 characters: 4 letters, 0, then 6 letters or digits (e.g. HDFC0001234)') };
+  const name = String(b.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name && (name.length < 2 || name.length > 100)) return { error: err(400, 'INVALID_NAME', 'name must be 2 to 100 characters, or left out') };
+  return { input: { account, ifsc, ...(name && { name }) } };
+}
+
+const holderName = (v) => String(v || '').toLowerCase().replace(/\b(mr|mrs|ms|miss|master|dr|shri|smt|m\/s)\b\.?/g, ' ');
+
+/** Eko's penny-drop response → what we return to clients (same shape in test mode). */
+export function bankResult(raw = {}, input) {
+  const d = Object.fromEntries(Object.entries(raw || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const holder = text(d.name_at_bank ?? d.verified_beneficiary_name);
+  const status = text(d.account_status);
+  return {
+    account_number: maskAccount(input.account),
+    ifsc: input.ifsc,
+    valid: /^valid$/i.test(status || '') || /ACCOUNT_IS_VALID/i.test(String(d.account_status_code || '')),
+    account_status: status,
+    account_status_code: text(d.account_status_code),
+    name_at_bank: holder,
+    name_entered: input.name || null,
+    name_match: input.name ? nameMatch(holderName(input.name), holderName(holder)) : null,
+    bank_name: text(d.bank_name),
+    branch: text(d.branch),
+    city: text(d.city),
+    micr: text(d.micr),
+    reference_id: text(d.reference_id),
+  };
+}
+
+// Eko's answer when the account itself is bad (rather than the bank or the network)
+const bankAccountInvalid = (data) => /invalid|not\s*exist|no\s*such|closed|frozen|blocked|dormant|inactive|not\s*found/i.test(`${data?.code || ''} ${data?.message || ''}`);
+
+export async function verifyBank(body, meta) {
+  const { input, error } = validateBank(body);
+  if (error) return error;
+  if (DUMMY_BANK_ACCOUNTS[input.account]) return testDataOnLive('bank account', input.account);
+
+  const label = `Bank account check ${maskAccount(input.account)} ${input.ifsc}`;
+  const charge = await chargeForCheck(meta.createdBy, 'BANK', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'BANK', reference: `${maskAccount(input.account)} · ${input.ifsc}`, inputName: input.name };
+  const { ok, status, data } = await callEko(EKO_BANK_PATH(), { bank_account: input.account, ifsc: input.ifsc });
+
+  if (!ok && status === 422 && bankAccountInvalid(data)) {
+    // A failed penny drop is not billed by Eko, so we refund it too
+    const reason = String(data?.message || 'The bank reported this account as invalid').trim();
+    const result = { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason, name_entered: input.name || null };
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} invalid`);
+    return { status: 200, body: { id: String(record._id), ...result, ...(bal != null && { refunded: true }) } };
+  }
+  if (!ok) {
+    const imps = /imps/i.test(`${data?.code || ''} ${data?.message || ''}`);
+    const e = {
+      code: status === 502 && [2483, 2484, 2485, 2486, 2487].includes(data?.status) ? 'PROVIDER_AUTH' : imps ? 'BANK_UNREACHABLE' : data?.code ? String(data.code).toUpperCase() : status >= 500 ? 'PROVIDER_ERROR' : 'BANK_CHECK_FAILED',
+      message: imps
+        ? 'The bank could not be reached over IMPS. Check the IFSC; if it is right, the bank may not support IMPS verification or may be down: try again later.'
+        : String(data?.message || 'Could not verify the bank account').trim(),
+    };
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+
+  const result = { ...bankResult(data.data || {}, input), tid: text(data.data?.tid) };
+  const record = await Verification.create({ ...common, status: result.valid ? 'VERIFIED' : 'NOT_VERIFIED', result: { ...result, name: result.name_at_bank }, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  const { tid: _tid, ...out } = result;
+  return { status: 200, body: { id: String(record._id), ...out } };
+}
+
+// ---------- Driving licence verification (Eko) ----------
+export const DL_RE = /^[A-Z]{2}[0-9A-Z]{8,18}$/;
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const maskDl = (n) => `${String(n).slice(0, 4)}${'X'.repeat(Math.max(0, String(n).length - 8))}${String(n).slice(-4)}`;
+const EKO_DL_PATH = () => process.env.EKO_DL_PATH || '/v3/tools/kyc/driving-license';
+
+export function validateDl(b = {}) {
+  const dl = String(b.dl_number ?? '').replace(/[\s/-]/g, '').toUpperCase();
+  if (!DL_RE.test(dl)) return { error: err(400, 'INVALID_DL_NUMBER', 'dl_number must start with the 2-letter state code, e.g. KA0120190001234 (spaces and dashes are ignored)') };
+  const dob = String(b.dob ?? '').trim();
+  const t = ISO_DAY_RE.test(dob) ? Date.parse(`${dob}T00:00:00Z`) : NaN;
+  const age = (Date.now() - t) / (365.25 * 864e5);
+  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== dob || age < 16 || age > 110) return { error: err(400, 'INVALID_DOB', 'dob must be the date of birth as YYYY-MM-DD, e.g. 1994-08-05') };
+  return { input: { dl_number: dl, dob } };
+}
+
+/** Eko's licence response → what we return to clients (same shape in test mode). photo_base64 is returned once and never stored. */
+export function dlResult(data = {}, input) {
+  const det = data.details_of_driving_licence || {};
+  const v = data.dl_validity || {};
+  const range = (r) => (r && (r.from || r.to) ? { from: text(r.from), to: text(r.to) } : null);
+  const status = text(det.status ?? data.status);
+  const addresses = (Array.isArray(det.address_list) ? det.address_list : [])
+    .map((a) => ({ type: text(a?.type), address: text(a?.complete_address ?? a?.address) }))
+    .filter((a) => a.address);
+  if (!addresses.length && text(det.address)) addresses.push({ type: null, address: text(det.address) });
+  return {
+    dl_number: input.dl_number,
+    dob: input.dob,
+    found: !!text(det.name),
+    status,
+    active: /^active$/i.test(status || ''),
+    name: text(det.name),
+    father_or_husband_name: text(det.father_or_husband_name),
+    date_of_issue: text(det.date_of_issue),
+    date_of_last_transaction: text(det.date_of_last_transaction),
+    last_transacted_at: text(det.last_transacted_at),
+    addresses,
+    vehicle_classes: (Array.isArray(det.cov_details) ? det.cov_details : []).map((c) => ({ cov: text(c?.cov), issue_date: text(c?.issue_date) })).filter((c) => c.cov),
+    validity: {
+      non_transport: range(v.non_transport),
+      transport: range(v.transport),
+      hazardous_valid_till: text(v.hazardous_valid_till),
+      hill_valid_till: text(v.hill_valid_till),
+    },
+    badge_details: (Array.isArray(data.badge_details) ? data.badge_details : []).map((b) => ({ badge_no: text(b?.badge_no), badge_issue_date: text(b?.badge_issue_date), class_of_vehicle: Array.isArray(b?.class_of_vehicle) ? b.class_of_vehicle : [] })),
+    photo_base64: typeof det.photo === 'string' && det.photo.length > 100 ? det.photo.replace(/^data:image\/\w+;base64,/, '') : null,
+  };
+}
+
+export async function verifyDl(body, meta) {
+  const { input, error } = validateDl(body);
+  if (error) return error;
+  if (input.dl_number in DUMMY_DLS) return testDataOnLive('driving licence', input.dl_number);
+
+  const label = `Driving licence check ${maskDl(input.dl_number)}`;
+  const charge = await chargeForCheck(meta.createdBy, 'DL', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'DL', reference: maskDl(input.dl_number) };
+  const { ok, status, data } = await callEko(EKO_DL_PATH(), input);
+  const notFound = async (message) => {
+    // Unknown licence or wrong date of birth: not billed
+    const result = { dl_number: maskDl(input.dl_number), found: false, active: false, status: 'NOT_FOUND', message };
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
+    return { status: 200, body: { id: String(record._id), ...result, dl_number: input.dl_number, ...(bal != null && { refunded: true }) } };
+  };
+
+  if (!ok && status === 422 && /not\s*found|no\s*record|mismatch|invalid/i.test(`${data?.code || ''} ${data?.message || ''}`)) {
+    return notFound(String(data?.message || 'Licence not found, or the date of birth does not match').trim());
+  }
+  if (!ok) {
+    const e = {
+      code: status === 502 && [2483, 2484, 2485, 2486, 2487].includes(data?.status) ? 'PROVIDER_AUTH' : data?.code ? String(data.code).toUpperCase() : status >= 500 ? 'PROVIDER_ERROR' : 'DL_CHECK_FAILED',
+      message: String(data?.message || 'Could not verify the driving licence. The transport department service may be down: try again later.').trim(),
+    };
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+
+  const result = dlResult(data.data || {}, input);
+  // Production answers an unknown licence (or a wrong date of birth) with status 0, data.status INVALID and every field null
+  if (!result.found) return notFound('Licence not found, or the date of birth does not match the transport department records');
+  const { photo_base64: photo, ...stored } = result;
+  const record = await Verification.create({ ...common, status: result.active ? 'VERIFIED' : 'NOT_VERIFIED', inputName: result.name, result: { ...stored, dl_number: maskDl(input.dl_number), has_photo: !!photo }, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  return { status: 200, body: { id: String(record._id), ...result } };
+}
+
+// ---------- Voter ID (EPIC) verification (Eko) ----------
+export const EPIC_RE = /^[A-Z0-9/]{6,20}$/;
+const EKO_VOTER_PATH = () => process.env.EKO_VOTER_PATH || '/v3/tools/kyc/voter-id';
+
+export function validateVoter(b = {}) {
+  const epic = String(b.epic_number ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!EPIC_RE.test(epic) || !/[A-Z]/.test(epic) || !/[0-9]/.test(epic)) return { error: err(400, 'INVALID_EPIC_NUMBER', 'epic_number must be the Voter ID (EPIC) number, usually 3 letters and 7 digits, e.g. ABC1234567') };
+  const name = String(b.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name && (name.length < 2 || name.length > 100)) return { error: err(400, 'INVALID_NAME', 'name must be 2 to 100 characters, or left out') };
+  return { input: { epic_number: epic, ...(name && { name }) } };
+}
+
+const first = (v) => { let x = v; while (Array.isArray(x)) [x] = x; return text(x); };
+
+/** Eko's voter record → what we return to clients (same shape in test mode). */
+export function voterResult(d = {}, input) {
+  const sp = d.split_address || {};
+  const name = text(d.name);
+  return {
+    epic_number: text(d.epic_number) || input.epic_number,
+    found: !!name,
+    name,
+    name_in_regional_lang: text(d.name_in_regional_lang),
+    name_entered: input.name || null,
+    name_match: input.name && name ? nameMatch(input.name, name) : null,
+    age: text(d.age),
+    dob: text(d.dob),
+    gender: text(d.gender),
+    relation_type: text(d.relation_type),
+    relation_name: text(d.relation_name ?? d.father_name),
+    relation_name_in_regional_lang: text(d.relation_name_in_regional_lang),
+    address: text(d.address) || text(sp.address_line),
+    district: first(sp.district),
+    city: first(sp.city),
+    state: text(d.state) || first(sp.state),
+    pincode: first(sp.pincode),
+    assembly_constituency: text(d.assembly_constituency),
+    assembly_constituency_number: text(d.assembly_constituency_number),
+    parliamentary_constituency: text(d.parliamentary_constituency),
+    parliamentary_constituency_number: text(d.parliamentary_constituency_number),
+    part_number: text(d.part_number),
+    part_name: text(d.part_name),
+    serial_number: text(d.serial_number),
+    polling_station: text(d.polling_station),
+  };
+}
+
+export async function verifyVoter(body, meta) {
+  const { input, error } = validateVoter(body);
+  if (error) return error;
+  if (input.epic_number in DUMMY_VOTERS) return testDataOnLive('Voter ID', input.epic_number);
+
+  const label = `Voter ID check ${input.epic_number}`;
+  const charge = await chargeForCheck(meta.createdBy, 'VOTER', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'VOTER', reference: input.epic_number, inputName: input.name };
+  const { ok, status, data } = await callEko(EKO_VOTER_PATH(), { epic_number: input.epic_number });
+  const notFound = async (message) => {
+    // An EPIC number that is not on the electoral roll is not billed
+    const result = { epic_number: input.epic_number, found: false, message, name_entered: input.name || null };
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
+    return { status: 200, body: { id: String(record._id), ...result, ...(bal != null && { refunded: true }) } };
+  };
+
+  if (!ok && status === 422 && /not\s*found|no\s*record|invalid|does\s*not\s*exist/i.test(`${data?.code || ''} ${data?.message || ''}`)) {
+    return notFound(String(data?.message || 'Voter ID not found on the electoral roll').trim());
+  }
+  if (!ok) {
+    const e = {
+      code: status === 502 && [2483, 2484, 2485, 2486, 2487].includes(data?.status) ? 'PROVIDER_AUTH' : data?.code ? String(data.code).toUpperCase() : status >= 500 ? 'PROVIDER_ERROR' : 'VOTER_CHECK_FAILED',
+      message: String(data?.message || 'Could not verify the Voter ID. The Election Commission service may be down: try again later.').trim(),
+    };
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+
+  const result = voterResult(data.data || {}, input);
+  // Production answers an unknown EPIC number with status 0, data.status INVALID and no name
+  if (!result.found) return notFound('Voter ID not found on the electoral roll');
+  const record = await Verification.create({ ...common, status: 'VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  return { status: 200, body: { id: String(record._id), ...result } };
+}
+
+// ---------- Passport application verification (Eko: by Passport Seva file number) ----------
+export const PASSPORT_FILE_RE = /^[A-Z0-9]{8,20}$/;
+const EKO_PASSPORT_PATH = () => process.env.EKO_PASSPORT_PATH || '/v3/tools/kyc/passport';
+
+export function validatePassport(b = {}) {
+  const fileNumber = String(b.file_number ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!PASSPORT_FILE_RE.test(fileNumber)) return { error: err(400, 'INVALID_FILE_NUMBER', 'file_number must be the passport application file number from the Passport Seva receipt, 8 to 20 letters and digits (e.g. PA1000000000001)') };
+  const { error, input } = validateDl({ dl_number: 'XX00000000', dob: b.dob }); // same date of birth rules
+  if (error) return { error };
+  const name = String(b.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name && (name.length < 2 || name.length > 100)) return { error: err(400, 'INVALID_NAME', 'name must be 2 to 100 characters, or left out') };
+  return { input: { file_number: fileNumber, dob: input.dob, ...(name && { name }) } };
+}
+
+/** Eko's passport application record → what we return to clients (same shape in test mode). */
+export function passportResult(d = {}, input) {
+  const name = text(d.name);
+  return {
+    file_number: input.file_number,
+    found: !!name,
+    name,
+    name_entered: input.name || null,
+    name_match: input.name && name ? nameMatch(input.name, name) : null,
+    dob: text(d.dob) || input.dob,
+    application_type: text(d.application_type),
+    application_received_date: text(d.application_received_date),
+  };
+}
+
+export async function verifyPassport(body, meta) {
+  const { input, error } = validatePassport(body);
+  if (error) return error;
+  if (input.file_number in DUMMY_PASSPORTS) return testDataOnLive('passport file number', input.file_number);
+
+  const label = `Passport application check ${input.file_number}`;
+  const charge = await chargeForCheck(meta.createdBy, 'PASSPORT', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'PASSPORT', reference: input.file_number, inputName: input.name };
+  const { ok, status, data } = await callEko(EKO_PASSPORT_PATH(), input);
+  const notFound = async (message) => {
+    // Unknown file number or wrong date of birth: not billed
+    const result = { file_number: input.file_number, found: false, message, name_entered: input.name || null };
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
+    return { status: 200, body: { id: String(record._id), ...result, ...(bal != null && { refunded: true }) } };
+  };
+
+  if (!ok && status === 422 && /not\s*found|no\s*record|mismatch|invalid|does\s*not\s*exist/i.test(`${data?.code || ''} ${data?.message || ''}`)) {
+    return notFound(String(data?.message || 'Application not found, or the date of birth does not match').trim());
+  }
+  if (!ok) {
+    const e = {
+      code: status === 502 && [2483, 2484, 2485, 2486, 2487].includes(data?.status) ? 'PROVIDER_AUTH' : data?.code ? String(data.code).toUpperCase() : status >= 500 ? 'PROVIDER_ERROR' : 'PASSPORT_CHECK_FAILED',
+      message: String(data?.message || 'Could not verify the passport application. The Passport Seva service may be down: try again later.').trim(),
+    };
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+
+  const result = passportResult(data.data || {}, input);
+  // Production answers an unknown file number (or a wrong date of birth) with status 0, data.status INVALID and no name
+  if (!result.found) return notFound('Application not found, or the date of birth does not match the Passport Seva records');
+  const record = await Verification.create({ ...common, status: 'VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
   return { status: 200, body: { id: String(record._id), ...result } };
 }

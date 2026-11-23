@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan } from './kyc.js';
+import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, maskAccount, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult } from './kyc.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -17,7 +17,7 @@ export const DUMMY_PANS = {
   ABCDE1234F: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
   BNZPM2501F: { verified: true, name: 'Priya Nair', dob: '1988-11-03', category: 'individual', aadhaar_linked: true, aadhaar_number: '45XXXXXXXX19' },
   CQRPK7788L: { verified: true, name: 'Arjun Mehta', dob: '1995-04-27', category: 'individual', aadhaar_linked: false, aadhaar_number: null },
-  AAACV1234C: { verified: true, name: 'Verifitech Demo Private Limited', dob: '2015-06-10', category: 'company', aadhaar_linked: false, aadhaar_number: null },
+  AAACV1234C: { verified: true, name: 'ABC DEMO Private Limited', dob: '2015-06-10', category: 'company', aadhaar_linked: false, aadhaar_number: null },
   AAAFT4321H: { verified: true, name: 'Sharma & Sons', dob: '2009-02-14', category: 'firm', aadhaar_linked: false, aadhaar_number: null },
   AAAAA0000A: { verified: false },
 };
@@ -115,4 +115,111 @@ export function sandboxCibil(body) {
       enquiry_count: 1,
     },
   };
+}
+
+// GST test data: fixed GSTINs with distinct results (test keys / portal Test mode only)
+export const DUMMY_GSTINS = {
+  '29AAACV1234C1Z5': {
+    gstin: '29AAACV1234C1Z5', valid: true, gst_in_status: 'Active', legal_name_of_business: 'ABC DEMO Private Limited', trade_name_of_business: 'ABC DEMO',
+    taxpayer_type: 'Regular', constitution_of_business: 'Private Limited Company', date_of_registration: '01/07/2017', last_update_date: '01/02/2024', cancellation_date: '',
+    nature_of_business_activities: 'Supplier of Services, Recipient of Goods or Services', state_jurisdiction: 'Karnataka', center_jurisdiction: 'Commissionerate of Central Tax, Bangalore',
+    principal_place_address: '12, MG Towers, MG Road, Bengaluru, Karnataka 560001',
+    principal_place_split_address: { flat_number: '12', building_name: 'MG Towers', street: 'MG Road', location: 'Bengaluru', city: 'Bengaluru', district: 'Bengaluru Urban', state: 'Karnataka', pincode: '560001' },
+    additional_address_array: [],
+  },
+  '27AAAFT4321H1ZM': {
+    gstin: '27AAAFT4321H1ZM', valid: true, gst_in_status: 'Cancelled', legal_name_of_business: 'SHARMA & SONS', trade_name_of_business: 'SHARMA TRADERS',
+    taxpayer_type: 'Regular', constitution_of_business: 'Partnership', date_of_registration: '01/07/2017', last_update_date: '15/03/2023', cancellation_date: '31/03/2023',
+    nature_of_business_activities: 'Wholesale Business, Retail Business', state_jurisdiction: 'Maharashtra', center_jurisdiction: 'Commissionerate of Central Tax, Mumbai East',
+    principal_place_address: '4, Market Yard, Pune, Maharashtra 411037',
+    principal_place_split_address: { flat_number: '4', building_name: '', street: 'Market Yard', location: 'Pune', city: 'Pune', district: 'Pune', state: 'Maharashtra', pincode: '411037' },
+    additional_address_array: [],
+  },
+  '33AAAAA0000A1Z9': null, // not found
+};
+
+export function sandboxGst(body) {
+  const { input, error } = validateGst(body);
+  if (error) return { error };
+  if (!(input.gstin in DUMMY_GSTINS) || DUMMY_GSTINS[input.gstin] === null) {
+    return { data: { gstin: input.gstin, valid: false, found: false, message: `GSTIN not found in government records (in Test mode only ${Object.keys(DUMMY_GSTINS).slice(0, 2).join(' and ')} are on record)` } };
+  }
+  return { data: { ...gstResult(DUMMY_GSTINS[input.gstin], input), found: true } };
+}
+
+// Bank account test data (test keys / portal Test mode only)
+export const DUMMY_BANK_ACCOUNTS = {
+  '026291800001191': { name_at_bank: 'ROHIT SHARMA', bank_name: 'YES BANK', branch: 'SANTACRUZ, MUMBAI', city: 'MUMBAI', micr: '400532001', account_status: 'VALID', account_status_code: 'ACCOUNT_IS_VALID', reference_id: '5205950' },
+  '50100012345678': { name_at_bank: 'ABC DEMO PRIVATE LIMITED', bank_name: 'HDFC BANK', branch: 'MG ROAD, BENGALURU', city: 'BENGALURU', micr: '560240002', account_status: 'VALID', account_status_code: 'ACCOUNT_IS_VALID', reference_id: '5205951' },
+  '123456780000': null, // invalid account
+};
+
+export function sandboxBank(body) {
+  const { input, error } = validateBank(body);
+  if (error) return { error };
+  const d = DUMMY_BANK_ACCOUNTS[input.account];
+  if (!d) {
+    return { data: { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `Invalid account number (in Test mode only ${Object.keys(DUMMY_BANK_ACCOUNTS).slice(0, 2).join(' and ')} are valid)`, name_entered: input.name || null } };
+  }
+  return { data: bankResult(d, input) };
+}
+
+// Driving licence test data: licence number → { dob, record } (test keys / portal Test mode only)
+const dlRecord = (name, father, status, cov, issue, ntFrom, ntTo, addr) => ({
+  status, details_of_driving_licence: {
+    name, father_or_husband_name: father, status, date_of_issue: issue, date_of_last_transaction: issue, last_transacted_at: 'RTO, SAMPLE CITY',
+    address_list: [{ type: 'permanent', complete_address: addr }], cov_details: cov.map((c) => ({ cov: c, issue_date: issue })), photo: null,
+  },
+  dl_validity: { non_transport: { from: ntFrom, to: ntTo }, transport: { from: null, to: null }, hazardous_valid_till: null, hill_valid_till: null },
+  badge_details: [],
+});
+export const DUMMY_DLS = {
+  KA0120190001234: { dob: '1990-01-15', data: dlRecord('ROHIT SHARMA', 'RAMESH SHARMA', 'Active', ['MCWG', 'LMV'], '2019-03-12', '2019-03-12', '2039-01-14', '12, MG ROAD, BENGALURU, KARNATAKA 560001') },
+  MH0220100005678: { dob: '1985-06-20', data: dlRecord('PRIYA NAIR', 'SURESH NAIR', 'Expired', ['LMV'], '2010-07-01', '2010-07-01', '2025-06-19', '4, MARKET YARD, PUNE, MAHARASHTRA 411037') },
+};
+
+export function sandboxDl(body) {
+  const { input, error } = validateDl(body);
+  if (error) return { error };
+  const d = DUMMY_DLS[input.dl_number];
+  if (!d || d.dob !== input.dob) {
+    return { data: { dl_number: input.dl_number, found: false, active: false, status: 'NOT_FOUND', message: `Licence not found, or the date of birth does not match (in Test mode use KA0120190001234 with 1990-01-15, or MH0220100005678 with 1985-06-20)` } };
+  }
+  return { data: dlResult(d.data, input) };
+}
+
+// Voter ID test data (test keys / portal Test mode only)
+export const DUMMY_VOTERS = {
+  ABC1234567: {
+    epic_number: 'ABC1234567', name: 'Rohit Sharma', name_in_regional_lang: 'रोहित शर्मा', age: '36', dob: '1990-01-15', gender: 'Male',
+    relation_type: 'Father', relation_name: 'Ramesh Sharma', relation_name_in_regional_lang: 'रमेश शर्मा',
+    address: 'Ward 12, Sector 5, Noida', state: 'Uttar Pradesh',
+    split_address: { district: ['Gautam Buddha Nagar'], city: ['Noida'], state: [['Uttar Pradesh']], pincode: '201301', country: ['India'], address_line: 'Ward 12, Sector 5, Noida, Gautam Buddha Nagar, Uttar Pradesh - 201301' },
+    assembly_constituency: 'Noida (62)', assembly_constituency_number: '62', parliamentary_constituency: 'Gautam Buddha Nagar', parliamentary_constituency_number: '47',
+    part_number: '142', part_name: 'Sector 5 Ward', serial_number: '312', polling_station: 'Govt. School Noida Sec 5',
+  },
+};
+
+export function sandboxVoter(body) {
+  const { input, error } = validateVoter(body);
+  if (error) return { error };
+  const d = DUMMY_VOTERS[input.epic_number];
+  if (!d) return { data: { epic_number: input.epic_number, found: false, message: 'Voter ID not found on the electoral roll (in Test mode only ABC1234567 is on record)', name_entered: input.name || null } };
+  return { data: voterResult(d, input) };
+}
+
+// Passport application test data: file number → { dob, record } (test keys / portal Test mode only)
+export const DUMMY_PASSPORTS = {
+  PA1000000000001: { dob: '1990-01-15', data: { file_number: 'PA1000000000001', name: 'ROHIT SHARMA', dob: '1990-01-15', application_type: 'Normal', application_received_date: '2025-11-03' } },
+  PA1000000000002: { dob: '1985-06-20', data: { file_number: 'PA1000000000002', name: 'PRIYA NAIR', dob: '1985-06-20', application_type: 'Tatkal', application_received_date: '2026-02-17' } },
+};
+
+export function sandboxPassport(body) {
+  const { input, error } = validatePassport(body);
+  if (error) return { error };
+  const d = DUMMY_PASSPORTS[input.file_number];
+  if (!d || d.dob !== input.dob) {
+    return { data: { file_number: input.file_number, found: false, message: 'Application not found, or the date of birth does not match (in Test mode use PA1000000000001 with 1990-01-15, or PA1000000000002 with 1985-06-20)', name_entered: input.name || null } };
+  }
+  return { data: passportResult(d.data, input) };
 }

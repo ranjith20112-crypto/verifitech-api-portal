@@ -125,9 +125,7 @@ export function CibilResult({ r, id }) {
 
 export default function CibilPage() {
   const empty = { fullname: '', pan: '', mobile: '', gender: '' };
-  const [kind, setKind] = useState('report'); // 'report' = score + summary, 'pdf' = PDF report
-  const isPdf = kind === 'pdf';
-  const type = isPdf ? 'CIBIL_PDF' : 'CIBIL';
+  const type = 'CIBIL'; // score + summary; the report PDF is offered for download with the result
   const [f, setF] = useState(empty);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
@@ -145,7 +143,7 @@ export default function CibilPage() {
     if (!valid || loading || low) return;
     setLoading(true); setError(''); setResult(null);
     try {
-      setResult(await api(isPdf ? '/cibil/pdf' : '/cibil/report', { ...f, fullname: name }));
+      setResult(await api('/cibil/report', { ...f, fullname: name }));
     }
     catch (err) { setError(friendly(err)); }
     finally { setLoading(false); notifyWallet(); }
@@ -155,14 +153,7 @@ export default function CibilPage() {
     <>
       <div className="page-head"><h1>CIBIL credit report</h1><PriceTag wallet={wallet} type={type} testMode={testMode} /></div>
       <section className="card narrow">
-        <div className="segmented" role="radiogroup" aria-label="Report type" style={{ marginBottom: 12 }}>
-          {[['report', 'Score & summary'], ['pdf', 'PDF report']].map(([k, l]) => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} className={kind === k ? 'on' : ''} onClick={() => { if (!loading) { setKind(k); setResult(null); setError(''); } }}>{l}</button>
-          ))}
-        </div>
-        <p className="muted">{isPdf
-          ? <>Fetches the customer's <strong>CIBIL score</strong> and the official <strong>credit report as a PDF</strong>. The PDF is saved, so you can download it again later from History.</>
-          : <>Fetches the customer's <strong>CIBIL score</strong>, credit summary, accounts and a link to the <strong>full credit report</strong> from TransUnion CIBIL.</>} Enter the details exactly as on the customer's PAN card.</p>
+        <p className="muted">Fetches the customer's <strong>CIBIL score</strong>, credit summary and accounts from TransUnion CIBIL, with the <strong>full report as a PDF</strong> to download (also available later from History). Enter the details exactly as on the customer's PAN card.</p>
         {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Any valid details return a sample score. PAN <code>AAAAA0000A</code> = no credit history</span></div>}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>

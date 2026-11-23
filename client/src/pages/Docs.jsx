@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['cibil', 'CIBIL credit report'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -275,6 +275,150 @@ if data["report_pdf_url"]:
     open("report.pdf", "wb").write(pdf.content)`,
   };
 
+  const gst = {
+    curl: `curl -X POST ${B}/v1/gst/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"gstin":"29AAACV1234C1Z5","business_name":"ABC DEMO Private Limited"}'`,
+    node: `const res = await fetch('${B}/v1/gst/verify', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    gstin: '29AAACV1234C1Z5',                          // 15-character GSTIN
+    business_name: 'ABC DEMO Private Limited', // the name you expect; compared with the registered name
+  }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+if (!data.found) console.log('GSTIN not found');
+else console.log(data.gst_status, data.legal_name, '| name:', data.name_match);`,
+    python: `res = requests.post(
+    "${B}/v1/gst/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"gstin": "29AAACV1234C1Z5", "business_name": "ABC DEMO Private Limited"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+if not data["found"]:
+    print("GSTIN not found")
+else:
+    print(data["gst_status"], data["legal_name"], data["name_match"])`,
+  };
+
+  const bank = {
+    curl: `curl -X POST ${B}/v1/bank/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"account_number":"026291800001191","ifsc":"YESB0000262","name":"Rohit Sharma"}'`,
+    node: `const res = await fetch('${B}/v1/bank/verify', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    account_number: '026291800001191', // as a string, keeps leading zeros
+    ifsc: 'YESB0000262',
+    name: 'Rohit Sharma',              // optional: compared with the name at the bank
+  }),
+  signal: AbortSignal.timeout(45000),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.valid ? \`Valid: \${data.name_at_bank} (\${data.name_match})\` : \`Invalid: \${data.reason}\`);`,
+    python: `res = requests.post(
+    "${B}/v1/bank/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"account_number": "026291800001191", "ifsc": "YESB0000262", "name": "Rohit Sharma"},
+    timeout=45,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print(data["name_at_bank"], data["name_match"]) if data["valid"] else print("Invalid:", data["reason"])`,
+  };
+
+  const dl = {
+    curl: `curl -X POST ${B}/v1/dl/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"dl_number":"KA0120190001234","dob":"1990-01-15"}'`,
+    node: `const res = await fetch('${B}/v1/dl/verify', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ dl_number: 'KA0120190001234', dob: '1990-01-15' }), // dob: YYYY-MM-DD
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.found ? \`\${data.name}: \${data.status}, valid till \${data.validity.non_transport?.to}\` : 'Licence not found');`,
+    python: `res = requests.post(
+    "${B}/v1/dl/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"dl_number": "KA0120190001234", "dob": "1990-01-15"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print(data["name"], data["status"]) if data["found"] else print("Licence not found")`,
+  };
+
+  const voter = {
+    curl: `curl -X POST ${B}/v1/voter/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"epic_number":"ABC1234567","name":"Rohit Sharma"}'`,
+    node: `const res = await fetch('${B}/v1/voter/verify', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    epic_number: 'ABC1234567', // Voter ID (EPIC) number
+    name: 'Rohit Sharma',      // optional: compared with the name on the roll
+  }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.found ? \`\${data.name}, \${data.assembly_constituency} (\${data.name_match})\` : 'Voter ID not found');`,
+    python: `res = requests.post(
+    "${B}/v1/voter/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"epic_number": "ABC1234567", "name": "Rohit Sharma"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print(data["name"], data["state"]) if data["found"] else print("Voter ID not found")`,
+  };
+
+  const passport = {
+    curl: `curl -X POST ${B}/v1/passport/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"file_number":"PA1000000000001","dob":"1990-01-15","name":"Rohit Sharma"}'`,
+    node: `const res = await fetch('${B}/v1/passport/verify', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    file_number: 'PA1000000000001', // from the Passport Seva application receipt
+    dob: '1990-01-15',              // YYYY-MM-DD
+    name: 'Rohit Sharma',           // optional: compared with the applicant's name
+  }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.found ? \`\${data.name}: \${data.application_type}, received \${data.application_received_date}\` : 'Application not found');`,
+    python: `res = requests.post(
+    "${B}/v1/passport/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"file_number": "PA1000000000001", "dob": "1990-01-15", "name": "Rohit Sharma"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print(data["name"], data["application_type"]) if data["found"] else print("Application not found")`,
+  };
+
   const tabs = (o) => [
     { label: 'cURL', lang: 'bash', code: o.curl },
     { label: 'Node.js', lang: 'javascript', code: o.node },
@@ -290,7 +434,7 @@ if data["report_pdf_url"]:
 
       <article className="docs-body">
         <h1 id="overview">Integration guide</h1>
-        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening and CIBIL credit reports to your own website, app or back office with a few HTTPS calls.</p>
+        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID and passport verification to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
           <div><span>2</span><p>Build against the free sandbox</p></div>
@@ -627,6 +771,216 @@ Content-Type: application/json`}</Code>
         <Endpoint method="GET" path="/v1/cibil/pdf/{report_id}" />
         <p>Downloads the stored PDF. Send the same <code>X-API-Key</code> header; a key can only download its own account's reports. We keep a copy, so this link keeps working after the bureau's own link expires. <code>report_pdf_url</code> is <code>null</code> in test mode or if the bureau didn't return a PDF.</p>
 
+        <h2 id="gst">GST verification</h2>
+        <p>Checks a <strong>GSTIN</strong> against the government GST records and returns its registration status, legal and trade name, taxpayer type, constitution, registration and cancellation dates, jurisdiction and principal place of business. The business name you send is compared with the registered names (<code>name_match</code>).</p>
+        <Endpoint method="POST" path="/v1/gst/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>gstin</code></td><td>string</td><td>Yes</td><td>15-character GSTIN, e.g. <code>29ABCDE1234F1Z5</code> (state code, PAN, entity number, <code>Z</code>, check character)</td></tr>
+            <tr><td><code>business_name</code></td><td>string</td><td>Yes</td><td>The business name you expect for this GSTIN, 2 to 100 characters. Compared with the legal and trade name.</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(gst)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Found
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "gstin": "29AAACV1234C1Z5",
+  "found": true,
+  "valid": true,
+  "gst_status": "Active",
+  "active": true,
+  "legal_name": "ABC DEMO Private Limited",
+  "trade_name": "ABC DEMO",
+  "business_name_entered": "ABC DEMO Private Limited",
+  "name_match": "match",
+  "pan": "AAACV1234C",
+  "state": "Karnataka",
+  "taxpayer_type": "Regular",
+  "constitution_of_business": "Private Limited Company",
+  "date_of_registration": "01/07/2017",
+  "last_update_date": "01/02/2024",
+  "cancellation_date": null,
+  "nature_of_business_activities": ["Supplier of Services", "Recipient of Goods or Services"],
+  "state_jurisdiction": "Karnataka",
+  "center_jurisdiction": "Commissionerate of Central Tax, Bangalore",
+  "principal_address": "12, MG Towers, MG Road, Bengaluru, Karnataka 560001",
+  "principal_address_parts": { "flat_number": "12", "building_name": "MG Towers", "street": "MG Road", "city": "Bengaluru", "district": "Bengaluru Urban", "state": "Karnataka", "pincode": "560001", "…": "…" },
+  "additional_addresses": []
+}
+
+// Not found (not billed)
+{ "request_id": "…", "mode": "live", "gstin": "33AAAAA0000A1Z9", "valid": false, "found": false, "message": "GSTIN not found in government records" }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> check <code>active</code> (or <code>gst_status</code>: Active, Cancelled, Suspended, Inactive) before trusting a GSTIN: a cancelled registration is still <code>found</code>. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code>; common short forms (Pvt, Ltd, Co, M/s, &amp;) are expanded before comparing. A GSTIN that is not on record is not billed. Dates are <code>DD/MM/YYYY</code> as published by the GST portal.</div>
+
+        <h2 id="bank">Bank account verification</h2>
+        <p>Confirms a bank account exists and returns the <strong>account holder's name as registered with the bank</strong>, with the bank, branch and MICR. Works with all IMPS-enabled banks in India. This is a <strong>penny drop</strong>: ₹1 is sent to the account to check it, so the holder may see a ₹1 credit.</p>
+        <Endpoint method="POST" path="/v1/bank/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>account_number</code></td><td>string</td><td>Yes</td><td>6 to 20 characters. Send it as a string so leading zeros are kept.</td></tr>
+            <tr><td><code>ifsc</code></td><td>string</td><td>Yes</td><td>11-character IFSC of the branch, e.g. <code>HDFC0001234</code></td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>No</td><td>The name you expect, 2 to 100 characters. Compared with <code>name_at_bank</code> (<code>name_match</code>).</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(bank)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Valid account
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "account_number": "XXXXXXXXXXX1191",
+  "ifsc": "YESB0000262",
+  "valid": true,
+  "account_status": "VALID",
+  "account_status_code": "ACCOUNT_IS_VALID",
+  "name_at_bank": "ROHIT SHARMA",
+  "name_entered": "Rohit Sharma",
+  "name_match": "match",
+  "bank_name": "YES BANK",
+  "branch": "SANTACRUZ, MUMBAI",
+  "city": "MUMBAI",
+  "micr": "400532001",
+  "reference_id": "5205950"
+}
+
+// Invalid account (not billed)
+{ "request_id": "…", "mode": "live", "account_number": "XXXXXXXX0000", "ifsc": "HDFC0001234", "valid": false, "account_status": "INVALID", "reason": "…", "name_entered": null, "refunded": true }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> the bank's answer can take up to 30 seconds, so use a timeout of at least 45 seconds. If a request times out, check History before sending it again: the ₹1 may already have been sent. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent); titles such as Mr, Mrs and M/s are ignored. Invalid accounts are not billed. Banks that are not on IMPS (e.g. Deutsche Bank) return <code>422 BANK_UNREACHABLE</code>, also not billed.</div>
+
+        <h2 id="dl">Driving licence verification</h2>
+        <p>Checks a driving licence against the transport department (Sarathi) records and returns the holder's name, father's or husband's name, status, validity, vehicle classes, issue date, address and photo. The date of birth must match the licence.</p>
+        <Endpoint method="POST" path="/v1/dl/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>dl_number</code></td><td>string</td><td>Yes</td><td>Licence number starting with the state code, e.g. <code>KA0120190001234</code>. Spaces and dashes are ignored.</td></tr>
+            <tr><td><code>dob</code></td><td>string</td><td>Yes</td><td>Holder's date of birth, <code>YYYY-MM-DD</code></td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(dl)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Found
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "dl_number": "KA0120190001234",
+  "dob": "1990-01-15",
+  "found": true,
+  "status": "Active",
+  "active": true,
+  "name": "ROHIT SHARMA",
+  "father_or_husband_name": "RAMESH SHARMA",
+  "date_of_issue": "2019-03-12",
+  "date_of_last_transaction": "2019-03-12",
+  "last_transacted_at": "RTO, BENGALURU",
+  "addresses": [{ "type": "permanent", "address": "12, MG ROAD, BENGALURU, KARNATAKA 560001" }],
+  "vehicle_classes": [{ "cov": "MCWG", "issue_date": "2019-03-12" }, { "cov": "LMV", "issue_date": "2019-03-12" }],
+  "validity": {
+    "non_transport": { "from": "2019-03-12", "to": "2039-01-14" },
+    "transport": null,
+    "hazardous_valid_till": null,
+    "hill_valid_till": null
+  },
+  "badge_details": [],
+  "photo_base64": "/9j/4AAQSkZJRg…"
+}
+
+// Not found, or wrong date of birth (not billed)
+{ "request_id": "…", "mode": "live", "dl_number": "KA0120000000001", "found": false, "active": false, "status": "NOT_FOUND", "message": "…", "refunded": true }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> check <code>active</code> (or <code>status</code>: Active, Expired, Suspended) and <code>validity</code> before accepting a licence. <code>vehicle_classes</code> uses the RTO codes, e.g. <code>MCWG</code> (motorcycle with gear), <code>LMV</code> (car), <code>TRANS</code> (commercial). <code>photo_base64</code> is a JPEG returned only in this response: we don't store it, so save it on your side if you need it. A licence that is not found (or whose date of birth doesn't match) is not billed.</div>
+
+        <h2 id="voter">Voter ID verification</h2>
+        <p>Checks a Voter ID (<strong>EPIC</strong>) number against the Election Commission's electoral roll and returns the voter's name (also in the regional language), father's or husband's name, gender, age, address, assembly and parliamentary constituency, part, serial number and polling station.</p>
+        <Endpoint method="POST" path="/v1/voter/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>epic_number</code></td><td>string</td><td>Yes</td><td>The Voter ID (EPIC) number, usually 3 letters and 7 digits, e.g. <code>ABC1234567</code></td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>No</td><td>The name you expect, 2 to 100 characters. Compared with the name on the roll (<code>name_match</code>).</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(voter)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Found
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "epic_number": "ABC1234567",
+  "found": true,
+  "name": "Rohit Sharma",
+  "name_in_regional_lang": "रोहित शर्मा",
+  "name_entered": "Rohit Sharma",
+  "name_match": "match",
+  "age": "36",
+  "dob": "1990-01-15",
+  "gender": "Male",
+  "relation_type": "Father",
+  "relation_name": "Ramesh Sharma",
+  "relation_name_in_regional_lang": "रमेश शर्मा",
+  "address": "Ward 12, Sector 5, Noida",
+  "district": "Gautam Buddha Nagar",
+  "city": "Noida",
+  "state": "Uttar Pradesh",
+  "pincode": "201301",
+  "assembly_constituency": "Noida (62)",
+  "assembly_constituency_number": "62",
+  "parliamentary_constituency": "Gautam Buddha Nagar",
+  "parliamentary_constituency_number": "47",
+  "part_number": "142",
+  "part_name": "Sector 5 Ward",
+  "serial_number": "312",
+  "polling_station": "Govt. School Noida Sec 5"
+}
+
+// Not found (not billed)
+{ "request_id": "…", "mode": "live", "epic_number": "XYZ9999999", "found": false, "message": "Voter ID not found on the electoral roll", "name_entered": null, "refunded": true }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> <code>age</code> is as printed on the electoral roll; <code>dob</code> is often <code>null</code>. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An EPIC number that is not on the roll is not billed.</div>
+
+        <h2 id="passport">Passport verification</h2>
+        <p>Checks a passport application against the <strong>Passport Seva</strong> records using the <strong>file number</strong> printed on the application receipt (not the passport number in the passport) and the applicant's date of birth. Returns the applicant's name, the application type (Normal or Tatkal) and the date the application was received.</p>
+        <Endpoint method="POST" path="/v1/passport/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>file_number</code></td><td>string</td><td>Yes</td><td>Passport application file number, 8 to 20 letters and digits, e.g. <code>PA1000000000001</code></td></tr>
+            <tr><td><code>dob</code></td><td>string</td><td>Yes</td><td>Applicant's date of birth, <code>YYYY-MM-DD</code></td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>No</td><td>The name you expect, 2 to 100 characters. Compared with the applicant's name (<code>name_match</code>).</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(passport)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Found
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "file_number": "PA1000000000001",
+  "found": true,
+  "name": "ROHIT SHARMA",
+  "name_entered": "Rohit Sharma",
+  "name_match": "match",
+  "dob": "1990-01-15",
+  "application_type": "Normal",
+  "application_received_date": "2025-11-03"
+}
+
+// Not found, or wrong date of birth (not billed)
+{ "request_id": "…", "mode": "live", "file_number": "PA1000000000009", "found": false, "message": "…", "name_entered": null, "refunded": true }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> this confirms that a passport <em>application</em> exists for that person; it does not return the passport number or its expiry. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An application that is not found (or whose date of birth doesn't match) is not billed.</div>
+
         <h2 id="postman">Test with Postman</h2>
         <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
         <div className="postman-dl">
@@ -656,7 +1010,7 @@ Content-Type: application/json`}</Code>
               ['ABCDE1234F', true, 'Rohit Sharma', 'individual', '72XXXXXXXX67'],
               ['BNZPM2501F', true, 'Priya Nair', 'individual', '45XXXXXXXX19'],
               ['CQRPK7788L', true, 'Arjun Mehta', 'individual', null],
-              ['AAACV1234C', true, 'Verifitech Demo Private Limited', 'company', null],
+              ['AAACV1234C', true, 'ABC DEMO Private Limited', 'company', null],
               ['AAAFT4321H', true, 'Sharma & Sons', 'firm', null],
               ['AAAAA0000A', false],
             ].map(([pan, ok, name, cat, aad]) => (
@@ -676,7 +1030,7 @@ Content-Type: application/json`}</Code>
   "request_id": "…",
   "mode": "test",
   "verified": true,
-  "name": "Verifitech Demo Private Limited",
+  "name": "ABC DEMO Private Limited",
   "dob": "2015-06-10",
   "category": "company",
   "aadhaar_linked": false,
@@ -714,6 +1068,19 @@ Content-Type: application/json`}</Code>
             <tr><td>Sanctions screen</td><td>Any other name, 3–200 characters</td><td><code>result: clear</code>, no hits</td></tr>
             <tr><td>CIBIL report / PDF</td><td>Any valid details</td><td>Sample <code>credit_score</code> (650–849) with sample accounts; <code>report_url</code> and <code>report_pdf_url</code> are <code>null</code></td></tr>
             <tr><td>CIBIL report / PDF</td><td>PAN <code>AAAAA0000A</code></td><td><code>credit_score: null</code> (no credit history)</td></tr>
+            <tr><td>GST verify</td><td><code>29AAACV1234C1Z5</code></td><td><code>gst_status: Active</code>, ABC DEMO Private Limited</td></tr>
+            <tr><td>GST verify</td><td><code>27AAAFT4321H1ZM</code></td><td><code>gst_status: Cancelled</code>, <code>active: false</code></td></tr>
+            <tr><td>GST verify</td><td>Any other valid GSTIN</td><td><code>found: false</code> (not found)</td></tr>
+            <tr><td>Bank verify</td><td>Account <code>026291800001191</code> or <code>50100012345678</code>, any IFSC</td><td><code>valid: true</code>, sample holder name and bank</td></tr>
+            <tr><td>Bank verify</td><td>Any other account number</td><td><code>valid: false</code> (invalid account)</td></tr>
+            <tr><td>Driving licence</td><td><code>KA0120190001234</code> with dob <code>1990-01-15</code></td><td><code>status: Active</code>, Rohit Sharma</td></tr>
+            <tr><td>Driving licence</td><td><code>MH0220100005678</code> with dob <code>1985-06-20</code></td><td><code>status: Expired</code>, <code>active: false</code></td></tr>
+            <tr><td>Driving licence</td><td>Any other licence, or a wrong date of birth</td><td><code>found: false</code></td></tr>
+            <tr><td>Voter ID</td><td><code>ABC1234567</code></td><td><code>found: true</code>, Rohit Sharma, Noida</td></tr>
+            <tr><td>Voter ID</td><td>Any other EPIC number</td><td><code>found: false</code></td></tr>
+            <tr><td>Passport</td><td><code>PA1000000000001</code> with dob <code>1990-01-15</code></td><td><code>found: true</code>, Rohit Sharma, Normal</td></tr>
+            <tr><td>Passport</td><td><code>PA1000000000002</code> with dob <code>1985-06-20</code></td><td><code>found: true</code>, Priya Nair, Tatkal</td></tr>
+            <tr><td>Passport</td><td>Any other file number, or a wrong date of birth</td><td><code>found: false</code></td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>1111</code></td><td><code>status: pending</code> (always)</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>0000</code></td><td><code>status: failed</code> (customer declined)</td></tr>
@@ -726,7 +1093,7 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Limit</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL)</td></tr>
+            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL, GST, bank, driving licence, Voter ID, passport)</td></tr>
             <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>

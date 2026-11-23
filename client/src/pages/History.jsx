@@ -6,9 +6,14 @@ import { StatusTracker } from './AadhaarPage.jsx';
 import { useAuth } from '../auth.jsx';
 import { SanctionDetails } from './SanctionsPage.jsx';
 import { CibilResult } from './CibilPage.jsx';
+import { GstBanner, GstDetails } from './GstPage.jsx';
+import { BankBanner, BankDetails } from './BankPage.jsx';
+import { DlBanner, DlDetails } from './DlPage.jsx';
+import { VoterBanner, VoterDetails } from './VoterPage.jsx';
+import { PassportBanner, PassportDetails } from './PassportPage.jsx';
 
 export const typeLabel = (v) => (v.type === 'AADHAAR_PAN' ? 'AADHAAR → PAN' : v.type === 'AADHAAR' && v.view === 'status' ? 'AADHAAR STATUS' : v.type);
-const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened', CIBIL: 'PAN', CIBIL_PDF: 'PAN' }[t] || 'Aadhaar');
+const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened', CIBIL: 'PAN', CIBIL_PDF: 'PAN', GST: 'GSTIN', BANK: 'Account · IFSC', DL: 'Licence number', VOTER: 'EPIC number', PASSPORT: 'File number' }[t] || 'Aadhaar');
 
 function Detail({ id, onClose, onChanged }) {
   const [v, setV] = useState(null);
@@ -45,6 +50,11 @@ function Detail({ id, onClose, onChanged }) {
             {v.type === 'SANCTIONS' && v.result && <SanctionDetails r={v.result} query={v.result.query} />}
             {(v.type === 'CIBIL' || v.type === 'CIBIL_PDF') && v.inputName && <Field label="Name entered">{v.inputName}</Field>}
             {(v.type === 'CIBIL' || v.type === 'CIBIL_PDF') && v.result && <CibilResult r={v.result} id={v._id} />}
+            {v.type === 'GST' && v.result && <><GstBanner r={v.result} /><GstDetails r={v.result} /></>}
+            {v.type === 'BANK' && v.result && <><BankBanner r={v.result} /><BankDetails r={v.result} /></>}
+            {v.type === 'DL' && v.result && <><DlBanner r={v.result} /><DlDetails r={v.result} /></>}
+            {v.type === 'VOTER' && v.result && <><VoterBanner r={v.result} /><VoterDetails r={v.result} /></>}
+            {v.type === 'PASSPORT' && v.result && <><PassportBanner r={v.result} /><PassportDetails r={v.result} /></>}
             {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} view={v.view} />}
             {v.type === 'AADHAAR' && v.status === 'PENDING' && (
               <>
@@ -108,7 +118,7 @@ export default function History() {
           )}
           <input type="search" placeholder={isSuper ? 'Search name, PAN, contact, transaction, user…' : 'Search name, PAN, contact, transaction…'} value={q} onChange={(e) => setQ(e.target.value)} />
           <select value={filters.type} onChange={setF('type')} aria-label="Type">
-            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option><option value="CIBIL">CIBIL</option><option value="CIBIL_PDF">CIBIL PDF</option>
+            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option><option value="CIBIL">CIBIL</option><option value="CIBIL_PDF">CIBIL PDF</option><option value="GST">GST</option><option value="BANK">Bank account</option><option value="DL">Driving licence</option><option value="VOTER">Voter ID</option><option value="PASSPORT">Passport</option>
           </select>
           <select value={filters.status} onChange={setF('status')} aria-label="Status">
             <option value="">All statuses</option><option value="VERIFIED">Verified</option><option value="PENDING">Pending</option>

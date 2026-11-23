@@ -42,7 +42,7 @@ export function buildCollection(baseUrl) {
   return {
     info: {
       name: 'Verifitech API',
-      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening and CIBIL credit reports.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
+      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID and passport verification.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     variable: [
@@ -124,6 +124,61 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "console.log('Score:', r.credit_score, '| PDF:', r.report_pdf_url || 'none (test mode)');",
           ], 'Returns the score and report_pdf_url. Download the PDF with a GET to that URL using the same X-API-Key header. Test key: sample score, no PDF. Live key: each report is billed; the sample is skipped automatically.', skipIfLive),
+        ],
+      },
+      {
+        name: 'GST verification',
+        item: [
+          req('Verify a GSTIN', '/v1/gst/verify', { gstin: '29AAACV1234C1Z5', business_name: 'ABC DEMO Private Limited' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
+            "console.log(r.found ? r.gst_status + ' | ' + r.legal_name + ' | name ' + r.name_match : 'GSTIN not found');",
+          ], 'Test key: 29AAACV1234C1Z5 is active, 27AAAFT4321H1ZM is cancelled, any other GSTIN is not found. Live key: checks the real GST records (each GSTIN found is billed; not found is free).'),
+        ],
+      },
+      {
+        name: 'Bank account verification',
+        item: [
+          req('Verify a bank account (penny drop)', '/v1/bank/verify', { account_number: '026291800001191', ifsc: 'YESB0000262', name: 'Rohit Sharma' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('valid is true / false', () => pm.expect(r.valid).to.be.a('boolean'));",
+            "console.log(r.valid ? 'Valid: ' + r.name_at_bank + ' | ' + r.bank_name + ' | name ' + r.name_match : 'Invalid: ' + r.reason);",
+          ], 'Test key: 026291800001191 and 50100012345678 are valid, any other account is invalid. Live key: sends ₹1 to the real account (each valid account is billed; invalid accounts are free). The sample is skipped automatically with a live key.', skipIfLive),
+        ],
+      },
+      {
+        name: 'Driving licence verification',
+        item: [
+          req('Verify a driving licence', '/v1/dl/verify', { dl_number: 'KA0120190001234', dob: '1990-01-15' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
+            "console.log(r.found ? r.name + ' | ' + r.status + ' | ' + (r.vehicle_classes || []).map((c) => c.cov).join(', ') : 'Licence not found');",
+          ], 'Test key: KA0120190001234 with 1990-01-15 is active, MH0220100005678 with 1985-06-20 is expired; anything else is not found. Live key: checks the real transport department records (each licence found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+        ],
+      },
+      {
+        name: 'Voter ID verification',
+        item: [
+          req('Verify a Voter ID (EPIC)', '/v1/voter/verify', { epic_number: 'ABC1234567', name: 'Rohit Sharma' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
+            "console.log(r.found ? r.name + ' | ' + r.state + ' | ' + r.assembly_constituency + ' | name ' + r.name_match : 'Voter ID not found');",
+          ], 'Test key: ABC1234567 is found, any other EPIC number is not found. Live key: checks the real electoral roll (each Voter ID found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+        ],
+      },
+      {
+        name: 'Passport verification',
+        item: [
+          req('Verify a passport application', '/v1/passport/verify', { file_number: 'PA1000000000001', dob: '1990-01-15', name: 'Rohit Sharma' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
+            "console.log(r.found ? r.name + ' | ' + r.application_type + ' | received ' + r.application_received_date : 'Application not found');",
+          ], 'Test key: PA1000000000001 with 1990-01-15 and PA1000000000002 with 1985-06-20 are found; anything else is not found. Live key: checks the real Passport Seva records (each application found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {

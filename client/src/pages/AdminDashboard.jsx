@@ -11,6 +11,11 @@ export const TYPE_NAMES = {
   SANCTIONS: 'Sanctions screening',
   CIBIL: 'CIBIL credit report',
   CIBIL_PDF: 'CIBIL report (PDF)',
+  GST: 'GST verification',
+  BANK: 'Bank account verification',
+  DL: 'Driving licence verification',
+  VOTER: 'Voter ID verification',
+  PASSPORT: 'Passport application verification',
 };
 const TYPES = Object.keys(TYPE_NAMES);
 const PERIODS = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['month', 'This month'], ['all', 'All time']];
@@ -22,6 +27,11 @@ const OUTCOME = {
   SANCTIONS: ['Clear', 'Possible match'],
   CIBIL: ['Report with score', 'No credit history'],
   CIBIL_PDF: ['PDF report', 'No credit history'],
+  GST: ['Active GSTIN', 'Inactive / not found'],
+  BANK: ['Valid account', 'Invalid account'],
+  DL: ['Active licence', 'Not active / not found'],
+  VOTER: ['Voter ID found', 'Not found'],
+  PASSPORT: ['Application found', 'Not found'],
 };
 const n = (v) => (v || 0).toLocaleString('en-IN');
 

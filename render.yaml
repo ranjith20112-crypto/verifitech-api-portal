@@ -42,3 +42,21 @@ services:
         value: "3"
       - key: PRICE_SANCTIONS_INR
         value: "5"
+      - key: EKO_BASE_URL       # Eko GST verification (production)
+        value: https://api.eko.in:25002/ekoicici
+      - key: EKO_DEVELOPER_KEY
+        sync: false
+      - key: EKO_ACCESS_KEY     # Eko "Authenticator Key"
+        sync: false
+      - key: EKO_INITIATOR_ID   # registered mobile number on Eko
+        sync: false
+      - key: PRICE_GST_INR
+        value: "3"
+      - key: PRICE_BANK_INR     # bank account verification (penny drop)
+        value: "6"
+      - key: PRICE_DL_INR       # driving licence verification
+        value: "5"
+      - key: PRICE_VOTER_INR    # Voter ID verification
+        value: "5"
+      - key: PRICE_PASSPORT_INR # passport application verification
+        value: "5"

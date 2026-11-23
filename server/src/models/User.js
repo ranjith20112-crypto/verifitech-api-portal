@@ -22,6 +22,11 @@ const userSchema = new mongoose.Schema(
     priceSanctionsPaise: { type: Number, default: null, min: 0 },
     priceCibilPaise: { type: Number, default: null, min: 0 },
     priceCibilPdfPaise: { type: Number, default: null, min: 0 },
+    priceGstPaise: { type: Number, default: null, min: 0 },
+    priceBankPaise: { type: Number, default: null, min: 0 },
+    priceDlPaise: { type: Number, default: null, min: 0 },
+    priceVoterPaise: { type: Number, default: null, min: 0 },
+    pricePassportPaise: { type: Number, default: null, min: 0 },
     // API requests per minute per key for this client. null = the default set on the Client accounts page
     rateLimitPerMin: { type: Number, default: null, min: 1, max: 1000 },
     // Billing details printed on invoices (filled by the client or the super admin)
@@ -41,6 +46,11 @@ export const customPriceOf = (u) => ({
   SANCTIONS: rupeesOrNull(u.priceSanctionsPaise),
   CIBIL: rupeesOrNull(u.priceCibilPaise),
   CIBIL_PDF: rupeesOrNull(u.priceCibilPdfPaise),
+  GST: rupeesOrNull(u.priceGstPaise),
+  BANK: rupeesOrNull(u.priceBankPaise),
+  DL: rupeesOrNull(u.priceDlPaise),
+  VOTER: rupeesOrNull(u.priceVoterPaise),
+  PASSPORT: rupeesOrNull(u.pricePassportPaise),
 });
 
 userSchema.set('toJSON', {
@@ -50,7 +60,7 @@ userSchema.set('toJSON', {
     r.liveEnabled = r.liveEnabled !== false;
     r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
-    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise;
+    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise;
     return r;
   },
 });

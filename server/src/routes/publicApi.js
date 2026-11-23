@@ -8,8 +8,8 @@ import ReportFile from '../models/ReportFile.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
 import { rateLimitFor } from '../services/rateLimit.js';
-import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport } from '../services/kyc.js';
-import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf } from '../services/sandbox.js';
+import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport } from '../services/kyc.js';
+import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf, sandboxGst, sandboxBank, sandboxDl, sandboxVoter, sandboxPassport } from '../services/sandbox.js';
 
 const router = Router();
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message, request_id: res.locals.requestId } });
@@ -165,6 +165,76 @@ router.post('/cibil/pdf', async (req, res) => {
   const { id: reportId, has_pdf: hasPdf, ...data } = r.body;
   const base = (process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
   res.json({ request_id: id, mode: 'live', report_id: reportId, ...data, report_pdf_url: hasPdf ? `${base}/v1/cibil/pdf/${reportId}` : null });
+});
+
+// POST /v1/gst/verify { gstin, business_name } → GSTIN status, legal and trade name, registration and address details
+router.post('/gst/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxGst(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyGst(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/bank/verify { account_number, ifsc, name? } → penny drop: is the account valid, and the holder's name at the bank
+router.post('/bank/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxBank(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyBank(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/dl/verify { dl_number, dob } → licence holder, status, validity, vehicle classes, address and photo
+router.post('/dl/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxDl(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyDl(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/voter/verify { epic_number, name? } → voter's name, relative, age, address, constituency and polling station
+router.post('/voter/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxVoter(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyVoter(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/passport/verify { file_number, dob, name? } → passport application holder, type and received date
+router.post('/passport/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxPassport(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyPassport(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
 });
 
 // GET /v1/cibil/pdf/:report_id → the stored report PDF (same API key owner only)
