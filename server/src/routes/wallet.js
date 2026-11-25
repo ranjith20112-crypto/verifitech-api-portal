@@ -24,6 +24,7 @@ router.get('/', async (req, res) => {
     walletVisible: user?.walletVisible === true,
     ...(user?.walletVisible === true && { balance: toRupees(bal) }),
     prices: prices(user),
+    disabledProducts: user?.disabledProducts || [],
     blocked,
     empty: Object.values(blocked).some(Boolean),
     recharge: pending ? requestJSON(pending, { forClient: true }) : null,

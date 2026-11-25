@@ -27,6 +27,8 @@ const userSchema = new mongoose.Schema(
     priceDlPaise: { type: Number, default: null, min: 0 },
     priceVoterPaise: { type: Number, default: null, min: 0 },
     pricePassportPaise: { type: Number, default: null, min: 0 },
+    // Verifications the super admin has switched off for this client (empty = all on). CIBIL also covers CIBIL_PDF.
+    disabledProducts: { type: [String], default: [] },
     // API requests per minute per key for this client. null = the default set on the Client accounts page
     rateLimitPerMin: { type: Number, default: null, min: 1, max: 1000 },
     // Billing details printed on invoices (filled by the client or the super admin)
@@ -60,10 +62,17 @@ userSchema.set('toJSON', {
     r.liveEnabled = r.liveEnabled !== false;
     r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
+    r.disabledProducts = r.disabledProducts || [];
     delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise;
     return r;
   },
 });
+
+/** Verifications the super admin can switch on/off per client. */
+export const SERVICES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT'];
+/** True when this verification is switched on for the client. */
+export const productEnabled = (u, product) => !(u?.disabledProducts || []).includes(product === 'CIBIL_PDF' ? 'CIBIL' : product);
+export const disabledError = { code: 'SERVICE_DISABLED', message: 'This verification is not enabled for your account. Contact your administrator to enable it.' };
 
 /** True when this client may run real (billed) checks. */
 export const isLive = (u) => !!u && u.liveEnabled !== false;

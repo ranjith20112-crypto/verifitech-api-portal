@@ -367,12 +367,71 @@ export function WalletModal({ user, onClose, onChanged }) {
   );
 }
 
+export const SERVICE_LIST = [
+  ['PAN', 'PAN Verification'], ['AADHAAR', 'Aadhaar (DigiLocker)'], ['AADHAAR_PAN', 'Aadhaar → PAN check'],
+  ['SANCTIONS', 'Sanctions Screening (UN, OFAC, EU)'], ['CIBIL', 'Cibil Credit Report'], ['GST', 'GST Verification'],
+  ['BANK', 'Bank Account Verification'], ['DL', 'Driving License'], ['VOTER', "Voter's ID"], ['PASSPORT', 'Passport Verification'],
+];
+
+/** Super admin: switch individual verifications on or off for one client (portal and API). */
+function ServicesModal({ user, onClose, onSaved }) {
+  const [off, setOff] = useState(() => new Set(user.disabledProducts || []));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const toggle = (p) => setOff((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; });
+  const onCount = SERVICE_LIST.length - off.size;
+  async function save() {
+    setBusy(true); setError('');
+    try {
+      await send('PATCH', `/users/${user._id}`, { disabledProducts: [...off] });
+      onSaved(`Verifications saved for ${user.name || user.username}: ${onCount} of ${SERVICE_LIST.length} enabled.`);
+    } catch (e) { setError(friendly(e)); setBusy(false); }
+  }
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="sv-title" onClick={(e) => e.stopPropagation()}>
+        <div className="card-head">
+          <h2 id="sv-title">Verifications · {user.name || user.username}</h2>
+          <button className="ghost" aria-label="Close" onClick={onClose}>✕</button>
+        </div>
+        <p className="muted small">Choose which verifications this client can use. A switched-off verification is hidden from their menu and refused on the portal and the API (error <code>SERVICE_DISABLED</code>).</p>
+        <div className="svc-bulk">
+          <span className="small strong">{onCount} of {SERVICE_LIST.length} enabled</span>
+          <button type="button" className="secondary sm" onClick={() => setOff(new Set())}>Enable all</button>
+          <button type="button" className="secondary sm" onClick={() => setOff(new Set(SERVICE_LIST.map(([p]) => p)))}>Disable all</button>
+        </div>
+        <div className="svc-list">
+          {SERVICE_LIST.map(([p, label]) => (
+            <label key={p} className={`test-toggle pay-toggle svc-row${off.has(p) ? '' : ' on'}`}>
+              <input type="checkbox" checked={!off.has(p)} onChange={() => toggle(p)} />
+              <span className="switch" aria-hidden="true" />
+              <span className="svc-label">{label}</span>
+              <span className={`pill ${off.has(p) ? 'failed' : 'verified'}`}>{off.has(p) ? 'Off' : 'On'}</span>
+            </label>
+          ))}
+        </div>
+        {error && <Alert>{error}</Alert>}
+        <div className="form-actions">
+          <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Users() {
   const [users, setUsers] = useState(null);
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
   const [resetId, setResetId] = useState(null);
   const [walletUser, setWalletUser] = useState(null);
+  const [svcUser, setSvcUser] = useState(null);
 
   const load = () => api('/users').then(setUsers).catch((e) => setError(friendly(e)));
   useEffect(() => { load(); }, []);
@@ -414,7 +473,8 @@ export default function Users() {
                     <td><div className="strong">{u.name || '—'}</div>{u.billing?.address && <div className="small muted client-addr">{u.billing.address}</div>}<div className="small muted">Last login: {u.lastLoginAt ? fmtDate(u.lastLoginAt) : 'never'}</div></td>
                     <td className="mono small nowrap">{u.username}</td>
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span>
-                      <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div></td>
+                      <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div>
+                      <div className="small muted nowrap" style={{ marginTop: 4 }} title="Verifications enabled for this client">{SERVICE_LIST.length - (u.disabledProducts?.length || 0)}/{SERVICE_LIST.length} verifications</div></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span>
                       <div className="small muted" title="Whether the client sees their wallet">{u.walletVisible ? 'Shown to client' : 'Hidden'}</div></td>
                     <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}<br />CIBIL {inr(u.prices.CIBIL)}<br />CIBIL PDF {inr(u.prices.CIBIL_PDF)}<br />GST {inr(u.prices.GST)}<br />Bank {inr(u.prices.BANK)}<br />DL {inr(u.prices.DL)}<br />Voter ID {inr(u.prices.VOTER)}<br />Passport {inr(u.prices.PASSPORT)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
@@ -437,6 +497,7 @@ export default function Users() {
                       ) : (
                         <div className="row-actions client-actions">
                           <button className="sm" onClick={() => setWalletUser(u)}>Wallet</button>
+                          <button className="secondary sm" title="Choose which verifications this client can use" onClick={() => setSvcUser(u)}>Verifications</button>
                           <button className="secondary sm" title="Reset password" onClick={() => setResetId(u._id)}>Password</button>
                           <button className="secondary sm" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</button>
                           <button className="secondary sm danger" onClick={() => remove(u)}>Delete</button>
@@ -450,6 +511,7 @@ export default function Users() {
           </div>
         )}
       </section>
+    {svcUser && <ServicesModal user={svcUser} onClose={() => setSvcUser(null)} onSaved={(m) => { setSvcUser(null); setError(''); setMsg(m); load(); }} />}
     {walletUser && <WalletModal user={walletUser} onClose={() => setWalletUser(null)} onChanged={load} />}
     </>
   );

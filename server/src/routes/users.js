@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import User, { customPriceOf } from '../models/User.js';
+import User, { customPriceOf, SERVICES } from '../models/User.js';
 import Verification from '../models/Verification.js';
 import ApiKey from '../models/ApiKey.js';
 import { hashPassword } from '../auth.js';
@@ -52,12 +52,16 @@ router.post('/', async (req, res) => {
   res.status(201).json(user.toJSON());
 });
 
-// PATCH /api/users/:id { password?, active?, name?, liveEnabled?, walletVisible?, address? }
+// PATCH /api/users/:id { password?, active?, name?, liveEnabled?, walletVisible?, address?, disabledProducts? }
 router.patch('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
-  const { password, active, name, liveEnabled, walletVisible, address } = req.body || {};
+  const { password, active, name, liveEnabled, walletVisible, address, disabledProducts } = req.body || {};
+  if (disabledProducts !== undefined) {
+    if (!Array.isArray(disabledProducts) || disabledProducts.some((p) => !SERVICES.includes(p))) return fail(res, 'BAD_SERVICES', `disabledProducts must be a list of: ${SERVICES.join(', ')}`);
+    user.disabledProducts = [...new Set(disabledProducts)];
+  }
   if (typeof walletVisible === 'boolean') user.walletVisible = walletVisible;
   if (typeof address === 'string') user.set('billing.address', address.trim().slice(0, 300));
   if (typeof liveEnabled === 'boolean') {

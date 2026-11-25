@@ -33,16 +33,16 @@ const I = {
 const CLIENT_NAV = [
   { label: 'Verification APIs', links: [
     { to: '/', label: 'Dashboard', icon: I.dash, end: true },
-    { to: '/pan', label: 'PAN Verification', icon: I.pan },
-    { to: '/aadhaar', label: 'Aadhaar (DigiLocker)', icon: I.aadhaar, end: true },
-    { to: '/aadhaar-pan', label: 'Aadhaar → PAN check', icon: I.pan },
-    { to: '/sanctions', label: 'Sanctions Screening (UN, OFAC, EU)', icon: I.sanctions },
-    { to: '/cibil', label: 'Cibil Credit Report', icon: I.cibil },
-    { to: '/gst', label: 'GST Verification', icon: I.gst },
-    { to: '/bank', label: 'Bank Account Verification', icon: I.bank },
-    { to: '/dl', label: 'Driving License', icon: I.dl },
-    { to: '/voter', label: "Voter's ID", icon: I.voter },
-    { to: '/passport', label: 'Passport Verification', icon: I.passport },
+    { to: '/pan', label: 'PAN Verification', icon: I.pan, product: 'PAN' },
+    { to: '/aadhaar', label: 'Aadhaar (DigiLocker)', icon: I.aadhaar, end: true, product: 'AADHAAR' },
+    { to: '/aadhaar-pan', label: 'Aadhaar → PAN check', icon: I.pan, product: 'AADHAAR_PAN' },
+    { to: '/sanctions', label: 'Sanctions Screening (UN, OFAC, EU)', icon: I.sanctions, product: 'SANCTIONS' },
+    { to: '/cibil', label: 'Cibil Credit Report', icon: I.cibil, product: 'CIBIL' },
+    { to: '/gst', label: 'GST Verification', icon: I.gst, product: 'GST' },
+    { to: '/bank', label: 'Bank Account Verification', icon: I.bank, product: 'BANK' },
+    { to: '/dl', label: 'Driving License', icon: I.dl, product: 'DL' },
+    { to: '/voter', label: "Voter's ID", icon: I.voter, product: 'VOTER' },
+    { to: '/passport', label: 'Passport Verification', icon: I.passport, product: 'PASSPORT' },
     { to: '/history', label: 'History', icon: I.history },
     { to: '/statements', label: 'Usage statements', icon: I.invoice },
     { to: '/wallet', label: 'Wallet', icon: I.wallet, walletOnly: true },
@@ -148,8 +148,9 @@ export default function Layout() {
   const { testMode, ready: modeReady, wallet } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
+  // Verifications the super admin switched off are hidden from the menu.
   // The Wallet link shows only when the super admin has switched on "Show wallet" for this client
-  const sections = isSuper ? SUPER_NAV : CLIENT_NAV.map((sec) => ({ ...sec, links: sec.links.filter((l) => !l.walletOnly || wallet?.walletVisible) }));
+  const sections = isSuper ? SUPER_NAV : CLIENT_NAV.map((sec) => ({ ...sec, links: sec.links.filter((l) => (!l.walletOnly || wallet?.walletVisible) && !(l.product && wallet?.disabledProducts?.includes(l.product))) }));
   const links = sections.flatMap((s) => s.links);
   const current = links.find((l) => (l.end ? loc.pathname === l.to : loc.pathname.startsWith(l.to)))?.label || '';
   const display = user?.name || user?.username || '';

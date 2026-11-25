@@ -29,7 +29,7 @@ import dlRoutes from './routes/dl.js';
 import voterRoutes from './routes/voter.js';
 import passportRoutes from './routes/passport.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
-import { authRouter, requireAuth, requireClient, requireSuperAdmin } from './auth.js';
+import { authRouter, requireAuth, requireClient, requireSuperAdmin, requireService } from './auth.js';
 import { publicBase } from './services/sandbox.js';
 
 const app = express();
@@ -62,16 +62,16 @@ app.get('/api/health', (req, res) => res.json({
 app.use('/api/auth', limiter(20), authRouter); // 2 requests per login (challenge + login) → 10 logins/min
 
 // Paid calls need login
-app.use('/api/pan', requireClient, limiter(30), panRoutes);
-app.use('/api/aadhaar/init', requireClient, limiter(30));
-app.use('/api/aadhaar-pan', requireClient, limiter(30), aadhaarPanRoutes);
-app.use('/api/sanctions', requireClient, limiter(30), sanctionsRoutes);
-app.use('/api/cibil', requireClient, limiter(10), cibilRoutes);
-app.use('/api/gst', requireClient, limiter(30), gstRoutes);
-app.use('/api/bank', requireClient, limiter(30), bankRoutes);
-app.use('/api/dl', requireClient, limiter(30), dlRoutes);
-app.use('/api/voter', requireClient, limiter(30), voterRoutes);
-app.use('/api/passport', requireClient, limiter(30), passportRoutes);
+app.use('/api/pan', requireClient, requireService('PAN'), limiter(30), panRoutes);
+app.use('/api/aadhaar/init', requireClient, requireService('AADHAAR'), limiter(30));
+app.use('/api/aadhaar-pan', requireClient, requireService('AADHAAR_PAN'), limiter(30), aadhaarPanRoutes);
+app.use('/api/sanctions', requireClient, requireService('SANCTIONS'), limiter(30), sanctionsRoutes);
+app.use('/api/cibil', requireClient, requireService('CIBIL'), limiter(10), cibilRoutes);
+app.use('/api/gst', requireClient, requireService('GST'), limiter(30), gstRoutes);
+app.use('/api/bank', requireClient, requireService('BANK'), limiter(30), bankRoutes);
+app.use('/api/dl', requireClient, requireService('DL'), limiter(30), dlRoutes);
+app.use('/api/voter', requireClient, requireService('VOTER'), limiter(30), voterRoutes);
+app.use('/api/passport', requireClient, requireService('PASSPORT'), limiter(30), passportRoutes);
 // /api/aadhaar/fetch is public so the customer's return page works; it only returns details to logged-in users
 app.use('/api/aadhaar/fetch', limiter(40));
 app.use('/api/aadhaar', aadhaarRoutes);

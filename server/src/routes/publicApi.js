@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import ApiKey from '../models/ApiKey.js';
-import User, { isLive } from '../models/User.js';
+import User, { isLive, productEnabled, disabledError } from '../models/User.js';
 import ReportFile from '../models/ReportFile.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
@@ -55,6 +55,14 @@ const perKeyLimit = rateLimit({
 });
 
 router.use(apiKeyAuth, perKeyLimit);
+
+// Verifications the super admin switched off for this client are refused (fetching a stored CIBIL PDF stays allowed)
+const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT' };
+router.use((req, res, next) => {
+  const product = req.method === 'POST' && SERVICE_OF[req.path.replace(/^\/+|\/+$/g, '')];
+  if (product && !productEnabled(req.apiOwner, product)) return fail(res, 403, disabledError.code, disabledError.message);
+  next();
+});
 
 const meta = (req) => ({ createdBy: req.apiUser, source: 'api', apiKeyId: req.apiKey._id });
 
