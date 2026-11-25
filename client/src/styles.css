@@ -76,6 +76,13 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0 4px; }
 .topbar .menu { display: none; }
 .crumb { font-size: 14px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb .muted { font-weight: 500; } .sep { color: var(--border-strong); margin: 0 8px; }
+.top-me { border-top: 0; padding: 0 0 0 12px; margin-left: 4px; border-left: 1px solid var(--border); flex-shrink: 0; max-width: 220px; }
+.top-me .me-text { line-height: 1.2; }
+@media (max-width: 800px) { .top-me .me-text { display: none; } .top-me { padding-left: 8px; } }
+.logout-btn { background: none; border: 1px solid var(--border); box-shadow: none; color: var(--text-2); height: 34px; padding: 0 12px; margin: 0; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+.logout-btn:hover { background: var(--err-bg, #fdecec); color: var(--err, #c0362c); border-color: currentColor; }
+.logout-btn .ico svg { width: 18px; height: 18px; }
+@media (max-width: 800px) { .logout-btn { padding: 0 9px; } .logout-text { display: none; } }
 .env-pill { font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-bg); padding: 4px 10px; border-radius: 99px; }
 .env-pill.test { color: var(--warn); background: var(--warn-bg); }
 .content { padding: 28px 32px 48px; max-width: 1160px; width: 100%; }

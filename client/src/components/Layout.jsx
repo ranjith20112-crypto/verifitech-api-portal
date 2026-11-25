@@ -171,19 +171,11 @@ export default function Layout() {
             </div>
           ))}
         </nav>
-        {!installed && (
+        {isSuper && !installed && (
           <button className="install-btn" onClick={onInstall} disabled={installing} title="Install the portal as an app on this device">
             <span className="ico" aria-hidden>{I.install}</span>{installing ? 'Preparing…' : 'Install app'}
           </button>
         )}
-        <div className="me">
-          <div className="avatar" aria-hidden>{display.slice(0, 1).toUpperCase()}</div>
-          <div className="me-text">
-            <div className="me-name">{display}</div>
-            <div className="me-role">{isSuper ? 'Super admin' : 'Client'}</div>
-          </div>
-          <button className="icon-btn" title="Log out" aria-label="Log out" onClick={logout}>{I.out}</button>
-        </div>
       </aside>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       {help && (
@@ -270,6 +262,16 @@ export default function Layout() {
             </div>
           )}
           {isSuper && mode && <div className={`env-pill ${mode}`} title="Verification provider key mode">● {mode === 'live' ? 'Live' : 'Test'}</div>}
+          <div className="me top-me" title={display}>
+            <div className="avatar" aria-hidden>{display.slice(0, 1).toUpperCase()}</div>
+            <div className="me-text">
+              <div className="me-name">{display}</div>
+              <div className="me-role">{isSuper ? 'Super admin' : 'Client'}</div>
+            </div>
+          </div>
+          <button type="button" className="logout-btn" title="Log out" aria-label="Log out" onClick={logout}>
+            <span className="ico" aria-hidden>{I.out}</span><span className="logout-text">Log out</span>
+          </button>
         </header>
         {!isSuper && testMode && (
           <div className="test-banner" role="status">
