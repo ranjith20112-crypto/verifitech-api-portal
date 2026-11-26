@@ -8,7 +8,7 @@ const walletTxnSchema = new mongoose.Schema(
     amountPaise: { type: Number, required: true },            // always positive
     balanceAfterPaise: { type: Number, required: true },
     description: String,
-    product: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT'] },
+    product: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'] },
     verificationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Verification' },
     by: String,                                                // super admin username for credit/debit
   },

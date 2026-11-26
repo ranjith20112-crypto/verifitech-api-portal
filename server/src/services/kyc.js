@@ -4,7 +4,7 @@ import Verification from '../models/Verification.js';
 import WalletTxn from '../models/WalletTxn.js';
 import { chargeForCheck, refundCheck } from './wallet.js';
 import { DUMMY_PANS, DUMMY_AADHAARS, DUMMY_GSTINS, DUMMY_BANK_ACCOUNTS, DUMMY_DLS, DUMMY_VOTERS, DUMMY_PASSPORTS } from './sandbox.js';
-import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL } from '../bharatEverify.js';
+import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL, AADHAAR_VALIDATION_URL } from '../bharatEverify.js';
 import ReportFile from '../models/ReportFile.js';
 import { callEko, EKO_GSTIN_PATH } from '../eko.js';
 
@@ -917,4 +917,75 @@ export async function verifyPassport(body, meta) {
   const record = await Verification.create({ ...common, status: 'VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
   linkTxn(charge.txn, record);
   return { status: 200, body: { id: String(record._id), ...result } };
+}
+
+// ---------- Aadhaar validation by Aadhaar number (DigiVerification Aadhaar Validation V4) ----------
+export const maskAadhaarVal = (a) => `XXXXXXXX${String(a).slice(-4)}`;
+
+export function validateAadhaarVal(b = {}) {
+  const { aadhaar, error } = validateAadhaarNumber(b.aadhaar_number ?? b.id_number);
+  if (error) return { error };
+  return { input: { aadhaar_number: aadhaar } };
+}
+
+const bool = (v) => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null);
+
+/** DigiVerification's Aadhaar record → what we return to clients (same shape in test mode). Never the full Aadhaar number. */
+export function aadhaarValResult(d = {}, input) {
+  const found = !!(text(d.aadhaar_number) || text(d.age_range) || text(d.state) || text(d.gender));
+  return {
+    aadhaar_number: maskAadhaarVal(input.aadhaar_number),
+    found,
+    age_range: text(d.age_range),
+    gender: text(d.gender),
+    state: text(d.state),
+    mobile_linked: bool(d.is_mobile),
+    mobile_last_digits: text(d.last_digits),
+    less_info: bool(d.less_info),
+    remarks: text(d.remarks),
+  };
+}
+
+const aadhaarValNotFound = (data) => /E0002|no\s*record|not\s*(found|exist|valid)|does\s*not\s*exist|invalid\s*aadhaar/i.test(`${data?.code || ''} ${data?.response_code || ''} ${data?.message || ''} ${data?.data?.remarks || ''}`);
+
+export async function verifyAadhaarVal(body, meta) {
+  const { input, error } = validateAadhaarVal(body);
+  if (error) return error;
+  if (DUMMY_AADHAARS.includes(input.aadhaar_number)) return testDataOnLive('Aadhaar', maskAadhaarVal(input.aadhaar_number));
+
+  const masked = maskAadhaarVal(input.aadhaar_number);
+  const label = `Aadhaar validation ${masked}`;
+  const charge = await chargeForCheck(meta.createdBy, 'AADHAAR_VAL', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'AADHAAR_VAL', reference: masked };
+  const { ok, status, data } = await callBev(AADHAAR_VALIDATION_URL(), { id_number: input.aadhaar_number });
+  const notFound = async (message) => {
+    // Aadhaar number that doesn't exist: not billed
+    const result = { aadhaar_number: masked, found: false, message };
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
+    return { status: 200, body: { id: String(record._id), ...result, aadhaar_number: input.aadhaar_number, ...(bal != null && { refunded: true }) } };
+  };
+
+  if (!ok && status === 422 && aadhaarValNotFound(data)) {
+    return notFound(String(data?.message || 'This Aadhaar number does not exist in the UIDAI records').trim());
+  }
+  if (!ok) {
+    const e = { code: status === 502 ? 'PROVIDER_AUTH' : data?.code ? String(data.code).toUpperCase() : status >= 500 ? 'PROVIDER_ERROR' : 'AADHAAR_CHECK_FAILED', message: String(data?.message || 'Could not validate the Aadhaar. Try again later.').trim() };
+    // Don't show clients our own account/credential problems in detail
+    if (e.code === 'PROVIDER_AUTH' || /invalid user|partner id|onboarding|timestamp|request id|plan not set|wallet balance|service not allowed|contact to (support|admin)/i.test(e.message)) e.message = 'Aadhaar validation is temporarily unavailable. Please try again later.';
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+
+  const result = aadhaarValResult(data.data || {}, input);
+  if (!result.found) return notFound(String(data?.message || 'This Aadhaar number does not exist in the UIDAI records').trim());
+  const record = await Verification.create({ ...common, status: 'VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  // The full number goes back only to the client who sent it; the stored record keeps it masked
+  return { status: 200, body: { id: String(record._id), ...result, aadhaar_number: input.aadhaar_number } };
 }

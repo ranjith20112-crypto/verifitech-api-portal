@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, maskAccount, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult } from './kyc.js';
+import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, maskAccount, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult, validateAadhaarVal, aadhaarValResult, maskAadhaarVal } from './kyc.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -222,4 +222,17 @@ export function sandboxPassport(body) {
     return { data: { file_number: input.file_number, found: false, message: 'Application not found, or the date of birth does not match (in Test mode use PA1000000000001 with 1990-01-15, or PA1000000000002 with 1985-06-20)', name_entered: input.name || null } };
   }
   return { data: passportResult(d.data, input) };
+}
+
+// Aadhaar validation test data: the sandbox Aadhaar numbers → record (test keys / portal Test mode only)
+const AADHAAR_VAL_DATA = {
+  499118665246: { age_range: '30-40', aadhaar_number: 'XXXXXXXX5246', state: 'Karnataka', gender: 'M', last_digits: '210', is_mobile: true, remarks: 'success', less_info: false },
+};
+
+export function sandboxAadhaarVal(body) {
+  const { input, error } = validateAadhaarVal(body);
+  if (error) return { error };
+  const d = AADHAAR_VAL_DATA[input.aadhaar_number];
+  if (!d) return { data: { aadhaar_number: maskAadhaarVal(input.aadhaar_number), found: false, message: 'This Aadhaar number does not exist in the UIDAI records (in Test mode only 499118665246 is on record)', aadhaar_number: input.aadhaar_number } };
+  return { data: { ...aadhaarValResult(d, input), aadhaar_number: input.aadhaar_number } };
 }

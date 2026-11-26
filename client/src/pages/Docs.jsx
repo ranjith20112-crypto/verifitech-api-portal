@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['aadhaar-validation', 'Aadhaar validation'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -390,6 +390,31 @@ if not res.ok:
 print(data["name"], data["state"]) if data["found"] else print("Voter ID not found")`,
   };
 
+  const aadhaarVal = {
+    curl: `curl -X POST ${B}/v1/aadhaar-validation/verify \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"aadhaar_number":"499118665246"}'`,
+    node: `const res = await fetch('${B}/v1/aadhaar-validation/verify', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ aadhaar_number: '499118665246' }), // 12 digits, spaces allowed
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+console.log(data.found ? \`\${data.aadhaar_number} · \${data.gender} · \${data.age_range} · \${data.state}\` : 'Aadhaar not found');`,
+    python: `res = requests.post(
+    "${B}/v1/aadhaar-validation/verify",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"aadhaar_number": "499118665246"},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+print(data["aadhaar_number"], data["state"]) if data["found"] else print("Aadhaar not found")`,
+  };
+
   const passport = {
     curl: `curl -X POST ${B}/v1/passport/verify \\
   -H "X-API-Key: $VERIFITECH_API_KEY" \\
@@ -434,7 +459,7 @@ print(data["name"], data["application_type"]) if data["found"] else print("Appli
 
       <article className="docs-body">
         <h1 id="overview">Integration guide</h1>
-        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID and passport verification to your own website, app or back office with a few HTTPS calls.</p>
+        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification and Aadhaar validation to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
           <div><span>2</span><p>Build against the free sandbox</p></div>
@@ -981,6 +1006,38 @@ Content-Type: application/json`}</Code>
 { "request_id": "…", "mode": "live", "file_number": "PA1000000000009", "found": false, "message": "…", "name_entered": null, "refunded": true }`}</Code>
         <div className="callout"><strong>Good to know:</strong> this confirms that a passport <em>application</em> exists for that person; it does not return the passport number or its expiry. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An application that is not found (or whose date of birth doesn't match) is not billed.</div>
 
+        <h2 id="aadhaar-validation">Aadhaar validation</h2>
+        <p>Checks that an <strong>Aadhaar number</strong> exists in the UIDAI records, without an OTP. Returns the gender, age range, state and whether a mobile number is linked. Get the customer's consent before you call it.</p>
+        <Endpoint method="POST" path="/v1/aadhaar-validation/verify" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>aadhaar_number</code></td><td>string</td><td>Yes</td><td>12-digit Aadhaar number; spaces and dashes are ignored. The check digit is validated before the call.</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(aadhaarVal)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`// Found
+{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "aadhaar_number": "499118665246",
+  "found": true,
+  "age_range": "30-40",
+  "gender": "M",
+  "state": "Karnataka",
+  "mobile_linked": true,
+  "mobile_last_digits": "210",
+  "less_info": false,
+  "remarks": "success"
+}
+
+// Aadhaar number does not exist (not billed)
+{ "request_id": "…", "mode": "live", "aadhaar_number": "234567900000", "found": false, "message": "…", "refunded": true }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> the response echoes the Aadhaar number you sent; it is stored masked (last 4 digits) in History. <code>gender</code> is <code>M</code>, <code>F</code> or <code>T</code>. <code>mobile_last_digits</code> are the last 3 digits of the linked mobile. <code>less_info: true</code> means UIDAI returned limited details. An Aadhaar number that doesn't exist is not billed.</div>
+
         <h2 id="postman">Test with Postman</h2>
         <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
         <div className="postman-dl">
@@ -1081,6 +1138,8 @@ Content-Type: application/json`}</Code>
             <tr><td>Passport</td><td><code>PA1000000000001</code> with dob <code>1990-01-15</code></td><td><code>found: true</code>, Rohit Sharma, Normal</td></tr>
             <tr><td>Passport</td><td><code>PA1000000000002</code> with dob <code>1985-06-20</code></td><td><code>found: true</code>, Priya Nair, Tatkal</td></tr>
             <tr><td>Passport</td><td>Any other file number, or a wrong date of birth</td><td><code>found: false</code></td></tr>
+            <tr><td>Aadhaar validation</td><td><code>499118665246</code></td><td><code>found: true</code>, Karnataka</td></tr>
+            <tr><td>Aadhaar validation</td><td>Any other valid Aadhaar number</td><td><code>found: false</code></td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>1111</code></td><td><code>status: pending</code> (always)</td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Mobile (or email name) ending <code>0000</code></td><td><code>status: failed</code> (customer declined)</td></tr>
@@ -1093,7 +1152,7 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Limit</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL, GST, bank, driving licence, Voter ID, passport)</td></tr>
+            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL, GST, bank, driving licence, Voter ID, passport, Aadhaar validation)</td></tr>
             <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>
@@ -1127,6 +1186,7 @@ RateLimit-Reset: 37          # seconds until the window resets`}</Code>
             <tr><td>401</td><td><code>API_KEY_REVOKED</code></td><td>The key was revoked (or its account deleted)</td><td>Create a new key on the API Keys page</td></tr>
             <tr><td>402</td><td><code>WALLET_LOW</code></td><td>Your account balance is used up</td><td>Ask your administrator to recharge. Not charged.</td></tr>
             <tr><td>403</td><td><code>LIVE_NOT_ENABLED</code></td><td>Live key used while your account is in Test mode</td><td>Use a test key, or ask your administrator to enable Live mode</td></tr>
+            <tr><td>403</td><td><code>SERVICE_DISABLED</code></td><td>This verification is switched off for your account</td><td>Ask your administrator to enable it</td></tr>
             <tr><td>403</td><td><code>ACCOUNT_DISABLED</code></td><td>Your portal account is disabled</td><td>Contact Verifitech</td></tr>
             <tr><td>404</td><td><code>NOT_FOUND</code></td><td>Unknown transaction or endpoint</td><td>Check the id/path</td></tr>
             <tr><td>422</td><td><code>INVALID_INPUT</code></td><td>The source rejected the value</td><td>Check the details. Not billed.</td></tr>

@@ -23,6 +23,7 @@ import GstPage from './pages/GstPage.jsx';
 import BankPage from './pages/BankPage.jsx';
 import DlPage from './pages/DlPage.jsx';
 import VoterPage from './pages/VoterPage.jsx';
+import AadhaarValidationPage from './pages/AadhaarValidationPage.jsx';
 import PassportPage from './pages/PassportPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
@@ -67,6 +68,7 @@ function AppRoutes() {
             <Route path="/bank" element={<BankPage />} />
             <Route path="/dl" element={<DlPage />} />
             <Route path="/voter" element={<VoterPage />} />
+            <Route path="/aadhaar-validation" element={<AadhaarValidationPage />} />
             <Route path="/passport" element={<PassportPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />

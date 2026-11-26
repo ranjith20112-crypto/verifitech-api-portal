@@ -27,6 +27,7 @@ const userSchema = new mongoose.Schema(
     priceDlPaise: { type: Number, default: null, min: 0 },
     priceVoterPaise: { type: Number, default: null, min: 0 },
     pricePassportPaise: { type: Number, default: null, min: 0 },
+    priceAadhaarValPaise: { type: Number, default: null, min: 0 },
     // Verifications the super admin has switched off for this client (empty = all on). CIBIL also covers CIBIL_PDF.
     disabledProducts: { type: [String], default: [] },
     // API requests per minute per key for this client. null = the default set on the Client accounts page
@@ -53,6 +54,7 @@ export const customPriceOf = (u) => ({
   DL: rupeesOrNull(u.priceDlPaise),
   VOTER: rupeesOrNull(u.priceVoterPaise),
   PASSPORT: rupeesOrNull(u.pricePassportPaise),
+  AADHAAR_VAL: rupeesOrNull(u.priceAadhaarValPaise),
 });
 
 userSchema.set('toJSON', {
@@ -63,13 +65,13 @@ userSchema.set('toJSON', {
     r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
     r.disabledProducts = r.disabledProducts || [];
-    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise;
+    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise; delete r.priceAadhaarValPaise;
     return r;
   },
 });
 
 /** Verifications the super admin can switch on/off per client. */
-export const SERVICES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT'];
+export const SERVICES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'];
 /** True when this verification is switched on for the client. */
 export const productEnabled = (u, product) => !(u?.disabledProducts || []).includes(product === 'CIBIL_PDF' ? 'CIBIL' : product);
 export const disabledError = { code: 'SERVICE_DISABLED', message: 'This verification is not enabled for your account. Contact your administrator to enable it.' };

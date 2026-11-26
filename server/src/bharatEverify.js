@@ -9,6 +9,8 @@ import jwt from 'jsonwebtoken';
 //   CIBIL_PDF_URL    full URL of the CIBIL report PDF API, e.g. https://api.bharateverify.com/api/v4/cibil-report-download
 const BASE = () => (process.env.BEV_BASE_URL || 'https://uat-api.bharateverify.com').replace(/\/+$/, '');
 export const CIBIL_REPORT_URL = () => process.env.CIBIL_REPORT_URL || `${BASE()}/api/v4/cibil-bureau-report`;
+// Aadhaar validation V4 (DigiVerification): Aadhaar number → masked Aadhaar, age range, gender, state
+export const AADHAAR_VALIDATION_URL = () => process.env.AADHAAR_VALIDATION_URL || 'https://api.digiverification.com/api/v4/aadhaar-validation';
 export const CIBIL_PDF_URL = () => process.env.CIBIL_PDF_URL || 'https://api.bharateverify.com/api/v4/cibil-report-download';
 
 /** A fresh token for one request: { timestamp (seconds), partnerId, reqid } signed with HS256. */

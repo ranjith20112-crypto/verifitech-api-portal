@@ -10,10 +10,11 @@ const GST_LABEL = { VERIFIED: ['verified', 'ACTIVE'], NOT_VERIFIED: ['failed', '
 const BANK_LABEL = { VERIFIED: ['verified', 'VALID'], NOT_VERIFIED: ['failed', 'INVALID'] };
 // DL: VERIFIED = active licence, NOT_VERIFIED = expired / suspended / not found
 const DL_LABEL = { VERIFIED: ['verified', 'ACTIVE'], NOT_VERIFIED: ['failed', 'NOT ACTIVE'] };
+// AADHAAR_VAL also uses FOUND / NOT FOUND
 // VOTER: VERIFIED = on the electoral roll, NOT_VERIFIED = not found
 const VOTER_LABEL = { VERIFIED: ['verified', 'FOUND'], NOT_VERIFIED: ['failed', 'NOT FOUND'] };
 export function StatusPill({ status, type }) {
-  const [cls, label] = (type === 'SANCTIONS' && SANCTION_LABEL[status]) || ((type === 'CIBIL' || type === 'CIBIL_PDF') && CIBIL_LABEL[status]) || (type === 'GST' && GST_LABEL[status]) || (type === 'BANK' && BANK_LABEL[status]) || (type === 'DL' && DL_LABEL[status]) || ((type === 'VOTER' || type === 'PASSPORT') && VOTER_LABEL[status]) || [String(status).toLowerCase(), String(status).replace('_', ' ')];
+  const [cls, label] = (type === 'SANCTIONS' && SANCTION_LABEL[status]) || ((type === 'CIBIL' || type === 'CIBIL_PDF') && CIBIL_LABEL[status]) || (type === 'GST' && GST_LABEL[status]) || (type === 'BANK' && BANK_LABEL[status]) || (type === 'DL' && DL_LABEL[status]) || ((type === 'VOTER' || type === 'PASSPORT' || type === 'AADHAAR_VAL') && VOTER_LABEL[status]) || [String(status).toLowerCase(), String(status).replace('_', ' ')];
   return <span className={`pill ${cls}`}>{label}</span>;
 }
 

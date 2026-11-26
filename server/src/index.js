@@ -28,6 +28,7 @@ import bankRoutes from './routes/bank.js';
 import dlRoutes from './routes/dl.js';
 import voterRoutes from './routes/voter.js';
 import passportRoutes from './routes/passport.js';
+import aadhaarValidationRoutes from './routes/aadhaarValidation.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireAuth, requireClient, requireSuperAdmin, requireService } from './auth.js';
 import { publicBase } from './services/sandbox.js';
@@ -72,6 +73,7 @@ app.use('/api/bank', requireClient, requireService('BANK'), limiter(30), bankRou
 app.use('/api/dl', requireClient, requireService('DL'), limiter(30), dlRoutes);
 app.use('/api/voter', requireClient, requireService('VOTER'), limiter(30), voterRoutes);
 app.use('/api/passport', requireClient, requireService('PASSPORT'), limiter(30), passportRoutes);
+app.use('/api/aadhaar-validation', requireClient, requireService('AADHAAR_VAL'), limiter(30), aadhaarValidationRoutes);
 // /api/aadhaar/fetch is public so the customer's return page works; it only returns details to logged-in users
 app.use('/api/aadhaar/fetch', limiter(40));
 app.use('/api/aadhaar', aadhaarRoutes);

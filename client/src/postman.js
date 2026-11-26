@@ -42,7 +42,7 @@ export function buildCollection(baseUrl) {
   return {
     info: {
       name: 'Verifitech API',
-      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID and passport verification.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
+      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification and Aadhaar validation.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     variable: [
@@ -179,6 +179,17 @@ export function buildCollection(baseUrl) {
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.name + ' | ' + r.application_type + ' | received ' + r.application_received_date : 'Application not found');",
           ], 'Test key: PA1000000000001 with 1990-01-15 and PA1000000000002 with 1985-06-20 are found; anything else is not found. Live key: checks the real Passport Seva records (each application found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+        ],
+      },
+      {
+        name: 'Aadhaar validation',
+        item: [
+          req('Validate an Aadhaar number', '/v1/aadhaar-validation/verify', { aadhaar_number: '499118665246' }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
+            "console.log(r.found ? r.aadhaar_number + ' | ' + r.gender + ' | ' + r.age_range + ' | ' + r.state : 'Aadhaar not found');",
+          ], 'Test key: 499118665246 is found; any other valid Aadhaar number is not found. Live key: checks the real UIDAI records (each Aadhaar found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {

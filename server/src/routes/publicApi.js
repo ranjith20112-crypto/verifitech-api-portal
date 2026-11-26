@@ -8,8 +8,8 @@ import ReportFile from '../models/ReportFile.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
 import { rateLimitFor } from '../services/rateLimit.js';
-import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport } from '../services/kyc.js';
-import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf, sandboxGst, sandboxBank, sandboxDl, sandboxVoter, sandboxPassport } from '../services/sandbox.js';
+import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport, verifyAadhaarVal } from '../services/kyc.js';
+import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf, sandboxGst, sandboxBank, sandboxDl, sandboxVoter, sandboxPassport, sandboxAadhaarVal } from '../services/sandbox.js';
 
 const router = Router();
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message, request_id: res.locals.requestId } });
@@ -57,7 +57,7 @@ const perKeyLimit = rateLimit({
 router.use(apiKeyAuth, perKeyLimit);
 
 // Verifications the super admin switched off for this client are refused (fetching a stored CIBIL PDF stays allowed)
-const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT' };
+const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT', 'aadhaar-validation/verify': 'AADHAAR_VAL' };
 router.use((req, res, next) => {
   const product = req.method === 'POST' && SERVICE_OF[req.path.replace(/^\/+|\/+$/g, '')];
   if (product && !productEnabled(req.apiOwner, product)) return fail(res, 403, disabledError.code, disabledError.message);
@@ -226,6 +226,20 @@ router.post('/voter/verify', async (req, res) => {
     return res.json({ request_id: id, mode: 'test', ...r.data });
   }
   const r = await verifyVoter(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/aadhaar-validation/verify { aadhaar_number } → whether the Aadhaar exists: masked number, age range, gender, state, mobile linked
+router.post('/aadhaar-validation/verify', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxAadhaarVal(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await verifyAadhaarVal(req.body, meta(req));
   if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: _internal, ...data } = r.body;
   res.json({ request_id: id, mode: 'live', ...data });

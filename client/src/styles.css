@@ -53,11 +53,14 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0 4px; }
 
 /* ---------- App shell ---------- */
 .shell { display: flex; min-height: 100vh; }
-.sidebar { width: 264px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 14px 14px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-.sidebar-brand { padding: 2px 8px 22px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+.sidebar { width: 264px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 14px 14px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; }
+.sidebar-brand { padding: 2px 8px 18px; border-bottom: 1px solid var(--border); margin-bottom: 12px; flex-shrink: 0; }
 .nav-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 0 12px 8px; }
-.sidebar nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.sidebar nav a { color: var(--text-2); padding: 10px 12px; border-radius: var(--radius-sm); display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 500; position: relative; }
+.sidebar nav { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 4px 14px 8px; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.sidebar nav::-webkit-scrollbar { width: 6px; }
+.sidebar nav::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+.sidebar nav::-webkit-scrollbar-track { background: transparent; }
+.sidebar nav a { color: var(--text-2); padding: 8px 12px; line-height: 1.3; border-radius: var(--radius-sm); display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 500; position: relative; }
 .sidebar nav a:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
 .sidebar nav a.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .sidebar nav a.active::before { content: ''; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primary); }
@@ -220,7 +223,7 @@ td.nowrap { white-space: nowrap; }
 }
 
 /* ---------- Developers: API keys ---------- */
-.nav-section + .nav-section { margin-top: 18px; }
+.nav-section + .nav-section { margin-top: 14px; }
 .page-sub { margin: 6px 0 0; }
 .src-tag { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--primary); background: var(--primary-soft); padding: 2px 6px; border-radius: 5px; vertical-align: 1px; }
 .mode-explain { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
@@ -496,7 +499,7 @@ label.check input { width: auto; height: auto; }
 @media (max-width: 800px) { .filters.filters-4 { grid-template-columns: 1fr; } }
 
 /* PWA: install button, notifications */
-.install-btn { display: flex; align-items: center; gap: 10px; margin: 8px 12px; background: var(--surface-2) !important; color: var(--text) !important; border: 1px solid var(--border) !important; font-weight: 600; justify-content: center; }
+.install-btn { flex-shrink: 0; display: flex; align-items: center; gap: 10px; margin: 8px 12px; background: var(--surface-2) !important; color: var(--text) !important; border: 1px solid var(--border) !important; font-weight: 600; justify-content: center; }
 .install-btn .ico svg { width: 18px; height: 18px; fill: currentColor; display: block; }
 .icon-btn.bell svg { fill: var(--muted); }
 .icon-btn.bell.on svg { fill: var(--primary); }

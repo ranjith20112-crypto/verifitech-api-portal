@@ -60,3 +60,5 @@ services:
         value: "5"
       - key: PRICE_PASSPORT_INR # passport application verification
         value: "5"
+      - key: PRICE_AADHAAR_VAL_INR # Aadhaar validation (by linked mobile)
+        value: "5"

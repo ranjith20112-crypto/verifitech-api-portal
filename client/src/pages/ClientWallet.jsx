@@ -27,7 +27,7 @@ export default function ClientWallet() {
         <section className="card">
           <div className="wm-balance">
             <div><div className="wb-label">Current balance</div><div className="wb-value">{inr(data.balance)}</div></div>
-            {p && <div className="muted small">Price per check: PAN {inr(p.PAN)} · Aadhaar {inr(p.AADHAAR)} · Aadhaar → PAN {inr(p.AADHAAR_PAN)} · Sanctions {inr(p.SANCTIONS)}{p.CIBIL != null && <> · CIBIL {inr(p.CIBIL)}</>}{p.CIBIL_PDF != null && <> · CIBIL PDF {inr(p.CIBIL_PDF)}</>}{p.GST != null && <> · GST {inr(p.GST)}</>}{p.BANK != null && <> · Bank account {inr(p.BANK)}</>}{p.DL != null && <> · Driving licence {inr(p.DL)}</>}{p.VOTER != null && <> · Voter ID {inr(p.VOTER)}</>}{p.PASSPORT != null && <> · Passport {inr(p.PASSPORT)}</>}</div>}
+            {p && <div className="muted small">Price per check: PAN {inr(p.PAN)} · Aadhaar {inr(p.AADHAAR)} · Aadhaar → PAN {inr(p.AADHAAR_PAN)} · Sanctions {inr(p.SANCTIONS)}{p.CIBIL != null && <> · CIBIL {inr(p.CIBIL)}</>}{p.CIBIL_PDF != null && <> · CIBIL PDF {inr(p.CIBIL_PDF)}</>}{p.GST != null && <> · GST {inr(p.GST)}</>}{p.BANK != null && <> · Bank account {inr(p.BANK)}</>}{p.DL != null && <> · Driving licence {inr(p.DL)}</>}{p.VOTER != null && <> · Voter ID {inr(p.VOTER)}</>}{p.PASSPORT != null && <> · Passport {inr(p.PASSPORT)}</>}{p.AADHAAR_VAL != null && <> · Aadhaar validation {inr(p.AADHAAR_VAL)}</>}</div>}
           </div>
           {wallet && <RechargePanel wallet={wallet} text={wallet.empty ? 'Your balance is too low for some checks.' : 'Need more balance?'}
             sub={wallet.empty ? undefined : 'Send a request and your administrator will be notified to recharge your wallet.'} />}

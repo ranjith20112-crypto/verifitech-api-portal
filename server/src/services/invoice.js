@@ -106,7 +106,7 @@ let logoPng = null;
 try { logoPng = fs.readFileSync(logoPath); } catch { /* logo optional */ }
 
 /** Streams the invoice as a PDF into `out` (an HTTP response or any writable stream). */
-const SERVICE = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar -> PAN check', SANCTIONS: 'Sanctions screening', CIBIL: 'CIBIL credit report', CIBIL_PDF: 'CIBIL report (PDF)', GST: 'GST verification', BANK: 'Bank account verification', DL: 'Driving licence verification', VOTER: 'Voter ID verification', PASSPORT: 'Passport application verification' };
+const SERVICE = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar -> PAN check', SANCTIONS: 'Sanctions screening', CIBIL: 'CIBIL credit report', CIBIL_PDF: 'CIBIL report (PDF)', GST: 'GST verification', BANK: 'Bank account verification', DL: 'Driving licence verification', VOTER: 'Voter ID verification', PASSPORT: 'Passport application verification', AADHAAR_VAL: 'Aadhaar validation' };
 
 /** usage (optional) = { counts: [{ type, total, paise }], total, paise, from, to, untilNext } — checks paid from this recharge. */
 export function renderInvoicePdf(inv, out, usage) {
