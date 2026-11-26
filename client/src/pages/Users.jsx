@@ -373,9 +373,9 @@ export function WalletModal({ user, onClose, onChanged }) {
 }
 
 export const SERVICE_LIST = [
-  ['PAN', 'PAN Verification'], ['AADHAAR', 'Aadhaar (DigiLocker)'], ['AADHAAR_PAN', 'Aadhaar → PAN check'],
+  ['PAN', 'PAN Verification'], ['AADHAAR', 'Aadhaar (DigiLocker)'], ['AADHAAR_VAL', 'Aadhaar Validation'], ['AADHAAR_PAN', 'Aadhaar → PAN check'],
   ['SANCTIONS', 'Sanctions Screening (UN, OFAC, EU)'], ['CIBIL', 'Cibil Credit Report'], ['GST', 'GST Verification'],
-  ['BANK', 'Bank Account Verification'], ['DL', 'Driving License'], ['VOTER', "Voter's ID"], ['PASSPORT', 'Passport Verification'], ['AADHAAR_VAL', 'Aadhaar Validation'],
+  ['BANK', 'Bank Account Verification'], ['DL', 'Driving License'], ['VOTER', "Voter's ID"], ['PASSPORT', 'Passport Verification'],
 ];
 
 /** Super admin: switch individual verifications on or off for one client (portal and API). */
