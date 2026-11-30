@@ -60,5 +60,11 @@ services:
         value: "5"
       - key: PRICE_PASSPORT_INR # passport application verification
         value: "5"
-      - key: PRICE_AADHAAR_VAL_INR # Aadhaar validation (by linked mobile)
+      - key: PRICE_AADHAAR_VAL_INR # Aadhaar validation
         value: "5"
+      - key: PRICE_COURT_SEARCH_INR # court case search (eCourts)
+        value: "2"
+      - key: PRICE_LEGAL_CHECK_INR # legal / litigation check (eCourts)
+        value: "150"
+      - key: ECOURTS_API_KEY # eCourts India partner key (eci_live_…)
+        sync: false

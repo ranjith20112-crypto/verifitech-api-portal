@@ -28,6 +28,8 @@ const userSchema = new mongoose.Schema(
     priceVoterPaise: { type: Number, default: null, min: 0 },
     pricePassportPaise: { type: Number, default: null, min: 0 },
     priceAadhaarValPaise: { type: Number, default: null, min: 0 },
+    priceCourtSearchPaise: { type: Number, default: null, min: 0 },
+    priceLegalCheckPaise: { type: Number, default: null, min: 0 },
     // Verifications the super admin has switched off for this client (empty = all on). CIBIL also covers CIBIL_PDF.
     disabledProducts: { type: [String], default: [] },
     // API requests per minute per key for this client. null = the default set on the Client accounts page
@@ -55,6 +57,8 @@ export const customPriceOf = (u) => ({
   VOTER: rupeesOrNull(u.priceVoterPaise),
   PASSPORT: rupeesOrNull(u.pricePassportPaise),
   AADHAAR_VAL: rupeesOrNull(u.priceAadhaarValPaise),
+  COURT_SEARCH: rupeesOrNull(u.priceCourtSearchPaise),
+  LEGAL_CHECK: rupeesOrNull(u.priceLegalCheckPaise),
 });
 
 userSchema.set('toJSON', {
@@ -65,13 +69,13 @@ userSchema.set('toJSON', {
     r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
     r.disabledProducts = r.disabledProducts || [];
-    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise; delete r.priceAadhaarValPaise;
+    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise; delete r.priceAadhaarValPaise; delete r.priceCourtSearchPaise; delete r.priceLegalCheckPaise;
     return r;
   },
 });
 
 /** Verifications the super admin can switch on/off per client. */
-export const SERVICES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'];
+export const SERVICES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'LEGAL_CHECK'];
 /** True when this verification is switched on for the client. */
 export const productEnabled = (u, product) => !(u?.disabledProducts || []).includes(product === 'CIBIL_PDF' ? 'CIBIL' : product);
 export const disabledError = { code: 'SERVICE_DISABLED', message: 'This verification is not enabled for your account. Contact your administrator to enable it.' };

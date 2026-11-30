@@ -8,8 +8,8 @@ import User from '../models/User.js';
 import { Counter } from '../models/Invoice.js';
 import { financialYear } from './invoice.js';
 
-export const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'];
-export const TYPE_NAMES = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar → PAN check', SANCTIONS: 'Sanctions screening', CIBIL: 'CIBIL credit report', CIBIL_PDF: 'CIBIL report (PDF)', GST: 'GST verification', BANK: 'Bank account verification', DL: 'Driving licence verification', VOTER: 'Voter ID verification', PASSPORT: 'Passport application verification', AADHAAR_VAL: 'Aadhaar validation' };
+export const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'LEGAL_CHECK'];
+export const TYPE_NAMES = { PAN: 'PAN verification', AADHAAR: 'Aadhaar (DigiLocker)', AADHAAR_PAN: 'Aadhaar → PAN check', SANCTIONS: 'Sanctions screening', CIBIL: 'CIBIL credit report', CIBIL_PDF: 'CIBIL report (PDF)', GST: 'GST verification', BANK: 'Bank account verification', DL: 'Driving licence verification', VOTER: 'Voter ID verification', PASSPORT: 'Passport application verification', AADHAAR_VAL: 'Aadhaar validation', COURT_SEARCH: 'Court case search', LEGAL_CHECK: 'Legal check' };
 // How each outcome is worded per type
 const OUTCOME = {
   PAN: { VERIFIED: 'Verified', NOT_VERIFIED: 'Not found' },
@@ -23,7 +23,9 @@ const OUTCOME = {
   DL: { VERIFIED: 'Active licence', NOT_VERIFIED: 'Not active / not found' },
   VOTER: { VERIFIED: 'Voter ID found', NOT_VERIFIED: 'Not found' },
   PASSPORT: { VERIFIED: 'Application found', NOT_VERIFIED: 'Not found' },
-  AADHAAR_VAL: { VERIFIED: 'Aadhaar found', NOT_VERIFIED: 'No Aadhaar linked' },
+  AADHAAR_VAL: { VERIFIED: 'Valid Aadhaar', NOT_VERIFIED: 'Not found' },
+  COURT_SEARCH: { VERIFIED: 'No cases', NOT_VERIFIED: 'Cases found' },
+  LEGAL_CHECK: { VERIFIED: 'Clear', NOT_VERIFIED: 'Matches found', PENDING: 'In progress' },
 };
 export const outcomeOf = (v) => OUTCOME[v.type]?.[v.status] || v.status;
 export const MAX_ITEMS = 20000;

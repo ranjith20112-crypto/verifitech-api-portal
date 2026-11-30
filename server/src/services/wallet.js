@@ -7,7 +7,7 @@ const inr = (v, def) => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : def;
 };
-/** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR / PRICE_AADHAAR_PAN_INR / PRICE_SANCTIONS_INR / PRICE_CIBIL_INR / PRICE_CIBIL_PDF_INR / PRICE_GST_INR / PRICE_BANK_INR / PRICE_DL_INR / PRICE_VOTER_INR / PRICE_PASSPORT_INR / PRICE_AADHAAR_VAL_INR). */
+/** Default price per check in paise, from server/.env (PRICE_PAN_INR / PRICE_AADHAAR_INR / PRICE_AADHAAR_PAN_INR / PRICE_SANCTIONS_INR / PRICE_CIBIL_INR / PRICE_CIBIL_PDF_INR / PRICE_GST_INR / PRICE_BANK_INR / PRICE_DL_INR / PRICE_VOTER_INR / PRICE_PASSPORT_INR / PRICE_AADHAAR_VAL_INR / PRICE_COURT_SEARCH_INR / PRICE_LEGAL_CHECK_INR). */
 export const defaultPricePaise = (product) => {
   if (product === 'PAN') return inr(process.env.PRICE_PAN_INR, 400);
   if (product === 'AADHAAR_PAN') return inr(process.env.PRICE_AADHAAR_PAN_INR, 300);
@@ -20,17 +20,19 @@ export const defaultPricePaise = (product) => {
   if (product === 'VOTER') return inr(process.env.PRICE_VOTER_INR, 500);
   if (product === 'PASSPORT') return inr(process.env.PRICE_PASSPORT_INR, 500);
   if (product === 'AADHAAR_VAL') return inr(process.env.PRICE_AADHAAR_VAL_INR, 500);
+  if (product === 'COURT_SEARCH') return inr(process.env.PRICE_COURT_SEARCH_INR, 200);
+  if (product === 'LEGAL_CHECK') return inr(process.env.PRICE_LEGAL_CHECK_INR, 15000);
   return inr(process.env.PRICE_AADHAAR_INR, 400);
 };
 
 /** Price for a specific client: their custom price if the super admin set one, else the default. */
 export const pricePaise = (product, user) => {
-  const custom = { PAN: user?.pricePanPaise, AADHAAR: user?.priceAadhaarPaise, AADHAAR_PAN: user?.priceAadhaarPanPaise, SANCTIONS: user?.priceSanctionsPaise, CIBIL: user?.priceCibilPaise, CIBIL_PDF: user?.priceCibilPdfPaise, GST: user?.priceGstPaise, BANK: user?.priceBankPaise, DL: user?.priceDlPaise, VOTER: user?.priceVoterPaise, PASSPORT: user?.pricePassportPaise, AADHAAR_VAL: user?.priceAadhaarValPaise }[product];
+  const custom = { PAN: user?.pricePanPaise, AADHAAR: user?.priceAadhaarPaise, AADHAAR_PAN: user?.priceAadhaarPanPaise, SANCTIONS: user?.priceSanctionsPaise, CIBIL: user?.priceCibilPaise, CIBIL_PDF: user?.priceCibilPdfPaise, GST: user?.priceGstPaise, BANK: user?.priceBankPaise, DL: user?.priceDlPaise, VOTER: user?.priceVoterPaise, PASSPORT: user?.pricePassportPaise, AADHAAR_VAL: user?.priceAadhaarValPaise, COURT_SEARCH: user?.priceCourtSearchPaise, LEGAL_CHECK: user?.priceLegalCheckPaise }[product];
   return custom == null ? defaultPricePaise(product) : custom;
 };
 
 export const toRupees = (paise) => Math.round(paise) / 100;
-export const PRODUCTS = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'];
+export const PRODUCTS = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'LEGAL_CHECK'];
 export const prices = (user) => Object.fromEntries(PRODUCTS.map((p) => [p, toRupees(pricePaise(p, user))]));
 export const defaultPrices = () => Object.fromEntries(PRODUCTS.map((p) => [p, toRupees(defaultPricePaise(p))]));
 

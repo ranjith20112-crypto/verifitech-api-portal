@@ -48,10 +48,12 @@ export default function Dashboard() {
             <Stat label="Voter ID checks" value={sum(s.VOTER)} />
             <Stat label="Passport checks" value={sum(s.PASSPORT)} />
             <Stat label="Aadhaar validations" value={sum(s.AADHAAR_VAL)} />
+            <Stat label="Court case searches" value={sum(s.COURT_SEARCH)} />
+            <Stat label="Legal checks" value={sum(s.LEGAL_CHECK)} />
             <Stat label="Possible sanctions matches" value={s.SANCTIONS?.NOT_VERIFIED} tone={s.SANCTIONS?.NOT_VERIFIED ? 'err' : ''} />
             <Stat label="Verified" value={(s.PAN.VERIFIED || 0) + (s.AADHAAR.VERIFIED || 0) + (s.AADHAAR_PAN?.VERIFIED || 0)} tone="ok" />
             <Stat label="Waiting on customer" value={s.AADHAAR.PENDING} tone="warn" />
-            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0) + (s.SANCTIONS?.FAILED || 0) + (s.CIBIL?.FAILED || 0) + (s.CIBIL_PDF?.FAILED || 0) + (s.GST?.FAILED || 0) + (s.BANK?.FAILED || 0) + (s.DL?.FAILED || 0) + (s.VOTER?.FAILED || 0) + (s.PASSPORT?.FAILED || 0) + (s.AADHAAR_VAL?.FAILED || 0)} tone="err" />
+            <Stat label="Failed / not found" value={(s.PAN.FAILED || 0) + (s.PAN.NOT_VERIFIED || 0) + (s.AADHAAR.FAILED || 0) + (s.AADHAAR_PAN?.FAILED || 0) + (s.AADHAAR_PAN?.NOT_VERIFIED || 0) + (s.SANCTIONS?.FAILED || 0) + (s.CIBIL?.FAILED || 0) + (s.CIBIL_PDF?.FAILED || 0) + (s.GST?.FAILED || 0) + (s.BANK?.FAILED || 0) + (s.DL?.FAILED || 0) + (s.VOTER?.FAILED || 0) + (s.PASSPORT?.FAILED || 0) + (s.AADHAAR_VAL?.FAILED || 0) + (s.COURT_SEARCH?.FAILED || 0) + (s.LEGAL_CHECK?.FAILED || 0)} tone="err" />
           </div>
           <section className="card">
             <div className="card-head"><h2>Recent activity</h2><Link to="/history">View all →</Link></div>

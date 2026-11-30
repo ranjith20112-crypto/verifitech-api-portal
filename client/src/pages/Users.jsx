@@ -101,6 +101,8 @@ function PricingForm({ user, w, onSaved }) {
   const [vt, setVt] = useState(w.customPrice.VOTER ?? '');
   const [pp, setPp] = useState(w.customPrice.PASSPORT ?? '');
   const [av, setAv] = useState(w.customPrice.AADHAAR_VAL ?? '');
+  const [cs, setCs] = useState(w.customPrice.COURT_SEARCH ?? '');
+  const [lc, setLc] = useState(w.customPrice.LEGAL_CHECK ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ok = (v) => v === '' || /^\d+(\.\d{1,2})?$/.test(String(v));
@@ -119,8 +121,8 @@ function PricingForm({ user, w, onSaved }) {
         <h3 style={{ margin: 0 }}>Price per check for this client</h3>
         {Object.values(w.customPrice).some((v) => v != null) && <span className="pill pending">Custom</span>}
       </div>
-      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}, Sanctions {inr(w.defaultPrices.SANCTIONS)}, CIBIL report {inr(w.defaultPrices.CIBIL)}, CIBIL PDF {inr(w.defaultPrices.CIBIL_PDF)}, GST {inr(w.defaultPrices.GST)}, Bank account {inr(w.defaultPrices.BANK)}, Driving licence {inr(w.defaultPrices.DL)}, Voter ID {inr(w.defaultPrices.VOTER)}, Passport {inr(w.defaultPrices.PASSPORT)}, Aadhaar validation {inr(w.defaultPrices.AADHAAR_VAL)}).</p>
-      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap) && ok(sc) && ok(cb) && ok(cp) && ok(gs) && ok(bk) && ok(dl) && ok(vt) && ok(pp) && ok(av)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap), SANCTIONS: clean(sc), CIBIL: clean(cb), CIBIL_PDF: clean(cp), GST: clean(gs), BANK: clean(bk), DL: clean(dl), VOTER: clean(vt), PASSPORT: clean(pp), AADHAAR_VAL: clean(av) }); }}>
+      <p className="muted small">Amount deducted from this client's wallet for each check. Leave empty to use the default (PAN {inr(w.defaultPrices.PAN)}, Aadhaar {inr(w.defaultPrices.AADHAAR)}, Aadhaar → PAN {inr(w.defaultPrices.AADHAAR_PAN)}, Sanctions {inr(w.defaultPrices.SANCTIONS)}, CIBIL report {inr(w.defaultPrices.CIBIL)}, CIBIL PDF {inr(w.defaultPrices.CIBIL_PDF)}, GST {inr(w.defaultPrices.GST)}, Bank account {inr(w.defaultPrices.BANK)}, Driving licence {inr(w.defaultPrices.DL)}, Voter ID {inr(w.defaultPrices.VOTER)}, Passport {inr(w.defaultPrices.PASSPORT)}, Aadhaar validation {inr(w.defaultPrices.AADHAAR_VAL)}, Court case search {inr(w.defaultPrices.COURT_SEARCH)}, Legal check {inr(w.defaultPrices.LEGAL_CHECK)}).</p>
+      <form className="pricing-form" onSubmit={(e) => { e.preventDefault(); if (ok(pan) && ok(aad) && ok(ap) && ok(sc) && ok(cb) && ok(cp) && ok(gs) && ok(bk) && ok(dl) && ok(vt) && ok(pp) && ok(av) && ok(cs) && ok(lc)) save({ PAN: clean(pan), AADHAAR: clean(aad), AADHAAR_PAN: clean(ap), SANCTIONS: clean(sc), CIBIL: clean(cb), CIBIL_PDF: clean(cp), GST: clean(gs), BANK: clean(bk), DL: clean(dl), VOTER: clean(vt), PASSPORT: clean(pp), AADHAAR_VAL: clean(av), COURT_SEARCH: clean(cs), LEGAL_CHECK: clean(lc) }); }}>
         <div>
           <label htmlFor="pp">PAN verification</label>
           <div className="amount-input"><span>₹</span><input id="pp" inputMode="decimal" placeholder={String(w.defaultPrices.PAN)} value={pan} onChange={(e) => setPan(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
@@ -169,8 +171,16 @@ function PricingForm({ user, w, onSaved }) {
           <label htmlFor="pav">Aadhaar validation</label>
           <div className="amount-input"><span>₹</span><input id="pav" inputMode="decimal" placeholder={String(w.defaultPrices.AADHAAR_VAL)} value={av} onChange={(e) => setAv(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
         </div>
-        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap) || !ok(sc) || !ok(cb) || !ok(cp) || !ok(gs) || !ok(bk) || !ok(dl) || !ok(vt) || !ok(pp) || !ok(av)}>{busy ? 'Saving…' : 'Save prices'}</button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); setSc(''); setCb(''); setCp(''); setGs(''); setBk(''); setDl(''); setVt(''); setPp(''); setAv(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null, SANCTIONS: null, CIBIL: null, CIBIL_PDF: null, GST: null, BANK: null, DL: null, VOTER: null, PASSPORT: null, AADHAAR_VAL: null }); }}>Use default</button>
+        <div>
+          <label htmlFor="pcs">Court case search</label>
+          <div className="amount-input"><span>₹</span><input id="pcs" inputMode="decimal" placeholder={String(w.defaultPrices.COURT_SEARCH)} value={cs} onChange={(e) => setCs(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <div>
+          <label htmlFor="plc">Legal check</label>
+          <div className="amount-input"><span>₹</span><input id="plc" inputMode="decimal" placeholder={String(w.defaultPrices.LEGAL_CHECK)} value={lc} onChange={(e) => setLc(e.target.value.replace(/[^0-9.]/g, ''))} /></div>
+        </div>
+        <button disabled={busy || !ok(pan) || !ok(aad) || !ok(ap) || !ok(sc) || !ok(cb) || !ok(cp) || !ok(gs) || !ok(bk) || !ok(dl) || !ok(vt) || !ok(pp) || !ok(av) || !ok(cs) || !ok(lc)}>{busy ? 'Saving…' : 'Save prices'}</button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => { setPan(''); setAad(''); setAp(''); setSc(''); setCb(''); setCp(''); setGs(''); setBk(''); setDl(''); setVt(''); setPp(''); setAv(''); setCs(''); setLc(''); save({ PAN: null, AADHAAR: null, AADHAAR_PAN: null, SANCTIONS: null, CIBIL: null, CIBIL_PDF: null, GST: null, BANK: null, DL: null, VOTER: null, PASSPORT: null, AADHAAR_VAL: null, COURT_SEARCH: null, LEGAL_CHECK: null }); }}>Use default</button>
       </form>
       {error && <Alert>{error}</Alert>}
     </div>
@@ -374,7 +384,7 @@ export function WalletModal({ user, onClose, onChanged }) {
 
 export const SERVICE_LIST = [
   ['PAN', 'PAN Verification'], ['AADHAAR', 'Aadhaar (DigiLocker)'], ['AADHAAR_VAL', 'Aadhaar Validation'], ['AADHAAR_PAN', 'Aadhaar → PAN check'],
-  ['SANCTIONS', 'Sanctions Screening (UN, OFAC, EU)'], ['CIBIL', 'Cibil Credit Report'], ['GST', 'GST Verification'],
+  ['SANCTIONS', 'Sanctions Screening (UN, OFAC, EU)'], ['COURT_SEARCH', 'Court Case Search'], ['LEGAL_CHECK', 'Legal Check'], ['CIBIL', 'Cibil Credit Report'], ['GST', 'GST Verification'],
   ['BANK', 'Bank Account Verification'], ['DL', 'Driving License'], ['VOTER', "Voter's ID"], ['PASSPORT', 'Passport Verification'],
 ];
 
@@ -482,7 +492,7 @@ export default function Users() {
                       <div className="small muted nowrap" style={{ marginTop: 4 }} title="Verifications enabled for this client">{SERVICE_LIST.length - (u.disabledProducts?.length || 0)}/{SERVICE_LIST.length} verifications</div></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span>
                       <div className="small muted" title="Whether the client sees their wallet">{u.walletVisible ? 'Shown to client' : 'Hidden'}</div></td>
-                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}<br />CIBIL {inr(u.prices.CIBIL)}<br />CIBIL PDF {inr(u.prices.CIBIL_PDF)}<br />GST {inr(u.prices.GST)}<br />Bank {inr(u.prices.BANK)}<br />DL {inr(u.prices.DL)}<br />Voter ID {inr(u.prices.VOTER)}<br />Passport {inr(u.prices.PASSPORT)}<br />Aadhaar validation {inr(u.prices.AADHAAR_VAL)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
+                    <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}<br />CIBIL {inr(u.prices.CIBIL)}<br />CIBIL PDF {inr(u.prices.CIBIL_PDF)}<br />GST {inr(u.prices.GST)}<br />Bank {inr(u.prices.BANK)}<br />DL {inr(u.prices.DL)}<br />Voter ID {inr(u.prices.VOTER)}<br />Passport {inr(u.prices.PASSPORT)}<br />Aadhaar validation {inr(u.prices.AADHAAR_VAL)}<br />Court search {inr(u.prices.COURT_SEARCH)}<br />Legal check {inr(u.prices.LEGAL_CHECK)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
                     <td className="small nowrap">
                       <Link to={`/admin-keys?owner=${encodeURIComponent(u.username)}`} title="View this client's API keys">
                         {u.keys.live} live · {u.keys.test} test
@@ -491,7 +501,7 @@ export default function Users() {
                     </td>
                     <td className="small nowrap">
                       {u.checks?.total ? (
-                        <>{[['PAN', 'PAN'], ['AADHAAR', 'Aadhaar'], ['AADHAAR_PAN', 'Aadhaar → PAN'], ['SANCTIONS', 'Sanctions'], ['CIBIL', 'CIBIL'], ['CIBIL_PDF', 'CIBIL PDF'], ['GST', 'GST'], ['BANK', 'Bank account'], ['DL', 'Driving licence'], ['VOTER', 'Voter ID'], ['PASSPORT', 'Passport'], ['AADHAAR_VAL', 'Aadhaar validation']].map(([t, label]) => (
+                        <>{[['PAN', 'PAN'], ['AADHAAR', 'Aadhaar'], ['AADHAAR_PAN', 'Aadhaar → PAN'], ['SANCTIONS', 'Sanctions'], ['CIBIL', 'CIBIL'], ['CIBIL_PDF', 'CIBIL PDF'], ['GST', 'GST'], ['BANK', 'Bank account'], ['DL', 'Driving licence'], ['VOTER', 'Voter ID'], ['PASSPORT', 'Passport'], ['AADHAAR_VAL', 'Aadhaar validation'], ['COURT_SEARCH', 'Court search'], ['LEGAL_CHECK', 'Legal check']].map(([t, label]) => (
                           <div key={t}>{u.checks[t] ? <Link to={`/history?owner=${encodeURIComponent(u.username)}&type=${t}`} title={`View ${label} checks`}>{label} {u.checks[t]}</Link> : <span className="muted">{label} 0</span>}</div>
                         ))}<div className="strong" style={{ marginTop: 2 }}><Link to={`/history?owner=${encodeURIComponent(u.username)}`}>Total {u.checks.total} →</Link></div></>
                       ) : <span className="muted">None yet</span>}

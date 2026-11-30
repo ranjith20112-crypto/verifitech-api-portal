@@ -42,7 +42,7 @@ export function buildCollection(baseUrl) {
   return {
     info: {
       name: 'Verifitech API',
-      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification and Aadhaar validation.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
+      description: 'PAN, Aadhaar (DigiLocker), Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification, Aadhaar validation, court case search and legal checks.\n\n1. Import this collection and the TEST / LIVE environments.\n2. Paste your key from API Portal → API Keys into the environment\'s api_key.\n3. Select the environment (top right) and click Send.\n\nTest keys (vt_test_…) return sample data and are free. Live keys (vt_live_…) check real records and are billed to your account.',
       schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
     },
     variable: [
@@ -179,6 +179,32 @@ export function buildCollection(baseUrl) {
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.name + ' | ' + r.application_type + ' | received ' + r.application_received_date : 'Application not found');",
           ], 'Test key: PA1000000000001 with 1990-01-15 and PA1000000000002 with 1985-06-20 are found; anything else is not found. Live key: checks the real Passport Seva records (each application found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+        ],
+      },
+      {
+        name: 'Court case search',
+        item: [
+          req('Search court cases by name', '/v1/court/search', { name: 'Rohit Sharma', party: 'any', page: 1, page_size: 20 }, [
+            ...common,
+            "pm.test('Status 200', () => pm.response.to.have.status(200));",
+            "pm.test('cases is an array', () => pm.expect(r.cases).to.be.an('array'));",
+            "console.log(r.total_cases + ' case(s)'); (r.cases || []).forEach((c) => console.log(c.cnr + ' | ' + c.title + ' | ' + c.case_status));",
+          ], 'Test key: Rohit Sharma returns 2 sample cases; any other name returns none. Live key: searches real Indian court records (each search is billed).', skipIfLive),
+        ],
+      },
+      {
+        name: 'Legal check',
+        item: [
+          req('Submit a legal check', '/v1/legal-check', { subject_type: 'individual', name: 'Rohit Sharma', father_name: 'Ramesh Sharma', addresses: ['Sector 5, Noida, Uttar Pradesh'] }, [
+            ...common,
+            "pm.test('Accepted', () => pm.expect([200, 202]).to.include(pm.response.code));",
+            "if (r.check_id) pm.collectionVariables.set('legal_check_id', r.check_id);",
+            "console.log(r.status + (r.risk ? ' | risk ' + r.risk.band : '') + ' | check_id ' + r.check_id);",
+          ], 'Test key: completes at once with a sample report (Rohit Sharma has 2 matches; any other name is clear). Live key: queued, billed once when accepted; poll the next request until status is completed.', skipIfLive),
+          {
+            name: 'Get legal check status / report',
+            request: { method: 'GET', header: [{ key: 'X-API-Key', value: '{{api_key}}' }], url: '{{base_url}}/v1/legal-check/{{legal_check_id}}', description: 'Live key only: poll every 5 seconds until status is completed or failed. Test-key checks complete in the submit response.' },
+          },
         ],
       },
       {

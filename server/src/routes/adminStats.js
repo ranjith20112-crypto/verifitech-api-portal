@@ -7,7 +7,7 @@ import { lowBalancePaise, clearLowBalanceCache, prices } from '../services/walle
 
 // Super admin: how many checks of each type were run, across all clients (live checks only; Test mode isn't recorded)
 const router = Router();
-const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'];
+const TYPES = ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'LEGAL_CHECK'];
 const STATUS_KEY = { VERIFIED: 'verified', NOT_VERIFIED: 'notVerified', FAILED: 'failed', PENDING: 'pending' };
 
 /** Start of the selected period in India time (the business runs on IST). */

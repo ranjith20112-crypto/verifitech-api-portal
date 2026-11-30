@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['aadhaar-validation', 'Aadhaar validation'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['court-search', 'Court case search'], ['legal-check', 'Legal check'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['aadhaar-validation', 'Aadhaar validation'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -390,6 +390,63 @@ if not res.ok:
 print(data["name"], data["state"]) if data["found"] else print("Voter ID not found")`,
   };
 
+  const courtSearch = {
+    curl: `curl -X POST ${B}/v1/court/search \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"Rohit Sharma","party":"any","page":1,"page_size":20}'`,
+    node: `const res = await fetch('${B}/v1/court/search', {
+  method: 'POST',
+  headers: { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'Rohit Sharma', party: 'any', page: 1, page_size: 20 }),
+});
+const data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+for (const c of data.cases) console.log(c.cnr, c.title, c.case_status);`,
+    python: `res = requests.post(
+    "${B}/v1/court/search",
+    headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
+    json={"name": "Rohit Sharma", "party": "any", "page": 1, "page_size": 20},
+    timeout=30,
+)
+data = res.json()
+if not res.ok:
+    raise Exception(f"{data['error']['code']}: {data['error']['message']}")
+for c in data["cases"]:
+    print(c["cnr"], c["title"], c["case_status"])`,
+  };
+
+  const legalCheck = {
+    curl: `# 1. Submit (202 Accepted)
+curl -X POST ${B}/v1/legal-check \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"subject_type":"individual","name":"Rohit Sharma","father_name":"Ramesh Sharma","addresses":["Sector 5, Noida, Uttar Pradesh"]}'
+
+# 2. Poll every 5 seconds until status is completed or failed
+curl ${B}/v1/legal-check/CHECK_ID -H "X-API-Key: $VERIFITECH_API_KEY"`,
+    node: `const headers = { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' };
+let res = await fetch('${B}/v1/legal-check', {
+  method: 'POST', headers,
+  body: JSON.stringify({ subject_type: 'individual', name: 'Rohit Sharma', father_name: 'Ramesh Sharma' }),
+});
+let data = await res.json();
+if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
+while (data.status === 'queued' || data.status === 'running') {
+  await new Promise((r) => setTimeout(r, 5000));
+  data = await (await fetch(\`${B}/v1/legal-check/\${data.check_id}\`, { headers })).json();
+}
+console.log(data.status, data.risk?.band, data.summary?.strong_matches, 'strong matches');`,
+    python: `import time
+h = {"X-API-Key": os.environ["VERIFITECH_API_KEY"]}
+data = requests.post("${B}/v1/legal-check", headers=h, timeout=30,
+    json={"subject_type": "individual", "name": "Rohit Sharma", "father_name": "Ramesh Sharma"}).json()
+while data.get("status") in ("queued", "running"):
+    time.sleep(5)
+    data = requests.get(f"${B}/v1/legal-check/{data['check_id']}", headers=h, timeout=30).json()
+print(data["status"], data.get("risk", {}).get("band"), data.get("summary", {}).get("strong_matches"))`,
+  };
+
   const aadhaarVal = {
     curl: `curl -X POST ${B}/v1/aadhaar-validation/verify \\
   -H "X-API-Key: $VERIFITECH_API_KEY" \\
@@ -459,7 +516,7 @@ print(data["name"], data["application_type"]) if data["found"] else print("Appli
 
       <article className="docs-body">
         <h1 id="overview">Integration guide</h1>
-        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification and Aadhaar validation to your own website, app or back office with a few HTTPS calls.</p>
+        <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification, Aadhaar validation, court case search and legal checks to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
           <div><span>2</span><p>Build against the free sandbox</p></div>
@@ -1006,6 +1063,99 @@ Content-Type: application/json`}</Code>
 { "request_id": "…", "mode": "live", "file_number": "PA1000000000009", "found": false, "message": "…", "name_entered": null, "refunded": true }`}</Code>
         <div className="callout"><strong>Good to know:</strong> this confirms that a passport <em>application</em> exists for that person; it does not return the passport number or its expiry. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An application that is not found (or whose date of birth doesn't match) is not billed.</div>
 
+        <h2 id="court-search">Court case search</h2>
+        <p>Searches Indian court records (Supreme Court, High Courts, district courts and tribunals) for cases where a person or company is a party. Instant. Each call (each page) is billed, whether or not cases are found.</p>
+        <Endpoint method="POST" path="/v1/court/search" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Person or company name, 2 to 100 characters</td></tr>
+            <tr><td><code>party</code></td><td>string</td><td>No</td><td><code>any</code> (default), <code>petitioner</code> or <code>respondent</code></td></tr>
+            <tr><td><code>match</code></td><td>string</td><td>No</td><td><code>all</code> words (default), exact <code>phrase</code>, or <code>fuzzy</code> (spelling variations)</td></tr>
+            <tr><td><code>court_levels</code></td><td>string[]</td><td>No</td><td>Any of <code>SC</code>, <code>HC</code>, <code>DC</code>, <code>TRIBUNAL</code>. Leave out for all courts.</td></tr>
+            <tr><td><code>page</code>, <code>page_size</code></td><td>number</td><td>No</td><td>Page 1 to 50 (default 1); 1 to 50 cases per page (default 20). Newest filings first.</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(courtSearch)} />
+        <h4>Response <span className="muted">200 OK</span></h4>
+        <Code lang="json">{`{
+  "request_id": "7a2e…",
+  "mode": "live",
+  "name": "Rohit Sharma",
+  "party": "any",
+  "total_cases": 2,
+  "total_is_estimate": false,
+  "page": 1, "page_size": 20, "total_pages": 1, "has_next_page": false,
+  "cases": [
+    {
+      "cnr": "DLHC010012342024",
+      "title": "Rohit Sharma vs ABC Traders Pvt Ltd",
+      "case_type": "CS(COMM)",
+      "case_number": "CS(COMM)/245/2024",
+      "case_status": "PENDING",
+      "court_code": "DLHC01",
+      "court_level": "HC",
+      "filing_date": "2024-03-12",
+      "next_hearing_date": "2026-12-18",
+      "decision_date": null,
+      "petitioners": ["Rohit Sharma"],
+      "respondents": ["ABC Traders Pvt Ltd"],
+      "petitioner_advocates": ["Anil Mehta"],
+      "judges": ["Hon. Justice R. Kumar"],
+      "acts_and_sections": ["Commercial Courts Act, 2015"]
+    }
+  ]
+}`}</Code>
+        <div className="callout"><strong>Good to know:</strong> this matches on the name only, so common names return cases of other people with the same name. For an identity-matched check with a risk score, use the <a href="#legal-check">Legal check</a>. When <code>total_is_estimate</code> is true, <code>total_cases</code> is a lower bound.</div>
+
+        <h2 id="legal-check">Legal check</h2>
+        <p>A litigation background check on a person or company. It screens court records, matches cases using the name, father's name, address and date of birth (or CIN, GSTIN and directors for a company), and returns a risk score with the matched cases. It runs in the background (about 1–2 minutes): submit it, then poll until it finishes. Billed once when accepted; refunded if it fails.</p>
+        <Endpoint method="POST" path="/v1/legal-check" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>subject_type</code></td><td>string</td><td>No</td><td><code>individual</code> (default) or <code>company</code></td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>Individual</td><td>Full name, 2 to 100 characters</td></tr>
+            <tr><td><code>father_name</code></td><td>string</td><td>Individual</td><td>Father's name, 2 to 100 characters</td></tr>
+            <tr><td><code>date_of_birth</code></td><td>string</td><td>No</td><td><code>YYYY-MM-DD</code></td></tr>
+            <tr><td><code>company_name</code></td><td>string</td><td>Company</td><td>Company name, 2 to 150 characters</td></tr>
+            <tr><td><code>cin</code>, <code>gst</code></td><td>string</td><td>No</td><td>Company CIN and GSTIN</td></tr>
+            <tr><td><code>directors</code></td><td>string[]</td><td>No</td><td>Up to 10 director names</td></tr>
+            <tr><td><code>addresses</code></td><td>string[]</td><td>No</td><td>Up to 5 addresses (registered addresses for a company). Improves matching.</td></tr>
+            <tr><td><code>purpose</code>, <code>client_ref_no</code></td><td>string</td><td>No</td><td>Your own purpose (e.g. <code>vendor_onboarding</code>) and reference</td></tr>
+          </tbody>
+        </table></div>
+        <Endpoint method="GET" path="/v1/legal-check/{check_id}" />
+        <p>Poll every 5 seconds (the response has a <code>Retry-After</code> header while running). <code>status</code> is <code>queued</code>, <code>running</code>, <code>completed</code> or <code>failed</code>. Test keys return the completed sample report straight from the POST.</p>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(legalCheck)} />
+        <h4>Response</h4>
+        <Code lang="json">{`// POST → 202 Accepted
+{ "request_id": "…", "mode": "live", "check_id": "6650f1c2a4…", "subject_type": "individual", "subject": "Rohit Sharma", "father_name": "Ramesh Sharma", "status": "queued", "estimated_seconds": 90 }
+
+// GET once completed → 200 OK
+{
+  "request_id": "…", "mode": "live", "check_id": "6650f1c2a4…",
+  "subject_type": "individual", "subject": "Rohit Sharma", "father_name": "Ramesh Sharma",
+  "status": "completed",
+  "risk": { "score": 62, "band": "elevated", "headline": "1 pending commercial suit and 1 disposed cheque-bounce case", "rationale": ["…"], "confidence": 0.82 },
+  "summary": { "total_matches": 2, "strong_matches": 2, "records_screened": 148, "pending_matters": 1, "next_hearing_date": "2026-12-18" },
+  "matches": [
+    { "category": "litigation", "cnr": "DLHC010012342024", "case_number": "CS(COMM)/245/2024", "title": "Rohit Sharma vs ABC Traders Pvt Ltd",
+      "nature": "civil", "status": "pending", "filing_date": "2024-03-12", "next_hearing_date": "2026-12-18",
+      "court": { "name": "Delhi High Court", "type": "HC", "state": "Delhi" }, "role": "petitioner",
+      "acts": ["Commercial Courts Act, 2015"], "sections": [], "match_confidence": 91, "match_band": "confirmed", "severity": "medium", "convicted": false }
+  ],
+  "completed_at": "…"
+}
+
+// Failed (refunded)
+{ "request_id": "…", "mode": "live", "check_id": "…", "status": "failed", "error": { "code": "…", "message": "…" } }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> <code>match_band</code> says how sure the identity match is: <code>confirmed</code>, <code>probable</code> or <code>possible</code> (same name, not confirmed). <code>strong_matches</code> counts confirmed and probable. <code>risk.band</code> rates the cases themselves. This covers court records only, not sanctions, PEP or defaulter lists: use <a href="#sanctions">Sanctions screening</a> for those.</div>
+
         <h2 id="aadhaar-validation">Aadhaar validation</h2>
         <p>Checks that an <strong>Aadhaar number</strong> exists in the UIDAI records, without an OTP. Returns the gender, age range, state and whether a mobile number is linked. Get the customer's consent before you call it.</p>
         <Endpoint method="POST" path="/v1/aadhaar-validation/verify" />
@@ -1138,6 +1288,10 @@ Content-Type: application/json`}</Code>
             <tr><td>Passport</td><td><code>PA1000000000001</code> with dob <code>1990-01-15</code></td><td><code>found: true</code>, Rohit Sharma, Normal</td></tr>
             <tr><td>Passport</td><td><code>PA1000000000002</code> with dob <code>1985-06-20</code></td><td><code>found: true</code>, Priya Nair, Tatkal</td></tr>
             <tr><td>Passport</td><td>Any other file number, or a wrong date of birth</td><td><code>found: false</code></td></tr>
+            <tr><td>Court case search</td><td>Name <code>Rohit Sharma</code></td><td>2 cases (1 as petitioner, 1 as respondent)</td></tr>
+            <tr><td>Court case search</td><td>Any other name</td><td><code>total_cases: 0</code></td></tr>
+            <tr><td>Legal check</td><td>Name <code>Rohit Sharma</code> (any father's name)</td><td><code>completed</code>, risk elevated, 2 matches</td></tr>
+            <tr><td>Legal check</td><td>Any other name or company</td><td><code>completed</code>, risk low, no matches</td></tr>
             <tr><td>Aadhaar validation</td><td><code>499118665246</code></td><td><code>found: true</code>, Karnataka</td></tr>
             <tr><td>Aadhaar validation</td><td>Any other valid Aadhaar number</td><td><code>found: false</code></td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>
@@ -1152,7 +1306,7 @@ Content-Type: application/json`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Limit</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL, GST, bank, driving licence, Voter ID, passport, Aadhaar validation)</td></tr>
+            <tr><td className="strong">Requests per key</td><td>{L} per minute, across all <code>/v1</code> endpoints together (PAN, Aadhaar init, Aadhaar fetch, Aadhaar → PAN, sanctions, CIBIL, GST, bank, driving licence, Voter ID, passport, Aadhaar validation, court search, legal check)</td></tr>
             <tr><td className="strong">Window</td><td>1 minute, starting at your first request; the count resets when the window ends</td></tr>
             <tr><td className="strong">Applies to</td><td>Test and live keys alike, including sandbox calls</td></tr>
             <tr><td className="strong">Active keys per account</td><td>Up to 10</td></tr>

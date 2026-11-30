@@ -17,6 +17,8 @@ export const TYPE_NAMES = {
   VOTER: 'Voter ID verification',
   PASSPORT: 'Passport application verification',
   AADHAAR_VAL: 'Aadhaar validation',
+  COURT_SEARCH: 'Court case search',
+  LEGAL_CHECK: 'Legal check',
 };
 const TYPES = Object.keys(TYPE_NAMES);
 const PERIODS = [['today', 'Today'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['month', 'This month'], ['all', 'All time']];
@@ -34,6 +36,8 @@ const OUTCOME = {
   VOTER: ['Voter ID found', 'Not found'],
   PASSPORT: ['Application found', 'Not found'],
   AADHAAR_VAL: ['Valid Aadhaar', 'Not found'],
+  COURT_SEARCH: ['No cases', 'Cases found'],
+  LEGAL_CHECK: ['Clear', 'Matches found'],
 };
 const n = (v) => (v || 0).toLocaleString('en-IN');
 

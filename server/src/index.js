@@ -29,6 +29,7 @@ import dlRoutes from './routes/dl.js';
 import voterRoutes from './routes/voter.js';
 import passportRoutes from './routes/passport.js';
 import aadhaarValidationRoutes from './routes/aadhaarValidation.js';
+import { courtSearchRouter, legalCheckRouter } from './routes/legal.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
 import { authRouter, requireAuth, requireClient, requireSuperAdmin, requireService } from './auth.js';
 import { publicBase } from './services/sandbox.js';
@@ -67,6 +68,8 @@ app.use('/api/pan', requireClient, requireService('PAN'), limiter(30), panRoutes
 app.use('/api/aadhaar/init', requireClient, requireService('AADHAAR'), limiter(30));
 app.use('/api/aadhaar-pan', requireClient, requireService('AADHAAR_PAN'), limiter(30), aadhaarPanRoutes);
 app.use('/api/sanctions', requireClient, requireService('SANCTIONS'), limiter(30), sanctionsRoutes);
+app.use('/api/court-search', requireClient, requireService('COURT_SEARCH'), limiter(30), courtSearchRouter);
+app.use('/api/legal-check', requireClient, requireService('LEGAL_CHECK'), limiter(60), legalCheckRouter);
 app.use('/api/cibil', requireClient, requireService('CIBIL'), limiter(10), cibilRoutes);
 app.use('/api/gst', requireClient, requireService('GST'), limiter(30), gstRoutes);
 app.use('/api/bank', requireClient, requireService('BANK'), limiter(30), bankRoutes);

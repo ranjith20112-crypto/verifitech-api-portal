@@ -43,6 +43,7 @@ const FRIENDLY = {
 };
 export const friendly = (err) => {
   if (err?.code === 'WALLET_LOW') return err.message;
+  if (err?.code === 'NOT_FOUND' && /unknown api endpoint/i.test(err.message || '')) return 'This check is not available on the server yet. Please try again after the server is updated or restarted.';
   const msg = FRIENDLY[err?.code] || err?.message || 'Something went wrong';
   return err?.refunded ? `${msg} You were not charged for this check.` : msg;
 };

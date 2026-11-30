@@ -7,6 +7,7 @@ import User, { isLive, productEnabled, disabledError } from '../models/User.js';
 import ReportFile from '../models/ReportFile.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
+import { searchCourtCases, submitLegalCheck, getLegalCheck, sandboxCourtSearch, sandboxLegalCheck } from '../services/legal.js';
 import { rateLimitFor } from '../services/rateLimit.js';
 import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport, verifyAadhaarVal } from '../services/kyc.js';
 import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf, sandboxGst, sandboxBank, sandboxDl, sandboxVoter, sandboxPassport, sandboxAadhaarVal } from '../services/sandbox.js';
@@ -57,7 +58,7 @@ const perKeyLimit = rateLimit({
 router.use(apiKeyAuth, perKeyLimit);
 
 // Verifications the super admin switched off for this client are refused (fetching a stored CIBIL PDF stays allowed)
-const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT', 'aadhaar-validation/verify': 'AADHAAR_VAL' };
+const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT', 'aadhaar-validation/verify': 'AADHAAR_VAL', 'court/search': 'COURT_SEARCH', 'legal-check': 'LEGAL_CHECK' };
 router.use((req, res, next) => {
   const product = req.method === 'POST' && SERVICE_OF[req.path.replace(/^\/+|\/+$/g, '')];
   if (product && !productEnabled(req.apiOwner, product)) return fail(res, 403, disabledError.code, disabledError.message);
@@ -243,6 +244,47 @@ router.post('/aadhaar-validation/verify', async (req, res) => {
   if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: _internal, ...data } = r.body;
   res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/court/search { name, party?, match?, court_levels?, page?, page_size? } → court cases where the name is a party
+router.post('/court/search', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxCourtSearch(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await searchCourtCases(req.body, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/legal-check { subject_type, name, father_name | company_name, … } → 202 { check_id, status: queued }. Test keys complete at once.
+router.post('/legal-check', async (req, res) => {
+  const id = res.locals.requestId;
+  if (req.apiMode === 'test') {
+    const r = sandboxLegalCheck(req.body);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    const { id: checkId, ...data } = r.data;
+    return res.json({ request_id: id, mode: 'test', check_id: checkId, ...data });
+  }
+  const r = await submitLegalCheck(req.body, meta(req));
+  if (r.status !== 202) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: checkId, ...data } = r.body;
+  res.status(202).json({ request_id: id, mode: 'live', check_id: checkId, ...data });
+});
+
+// GET /v1/legal-check/:check_id → { status: queued | running | completed | failed, report fields once completed }
+router.get('/legal-check/:checkId', async (req, res) => {
+  const id = res.locals.requestId;
+  if (/^test_/.test(req.params.checkId)) return fail(res, 404, 'NOT_FOUND', 'Test-key legal checks complete immediately: the report is in the POST /v1/legal-check response.');
+  if (!/^[0-9a-f]{24}$/.test(req.params.checkId)) return fail(res, 404, 'NOT_FOUND', 'No legal check with this id');
+  const r = await getLegalCheck(req.params.checkId, req.apiUser);
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: checkId, ...data } = r.body;
+  if (['queued', 'running'].includes(data.status)) res.set('Retry-After', '5');
+  res.json({ request_id: id, mode: 'live', check_id: checkId, ...data });
 });
 
 // POST /v1/passport/verify { file_number, dob, name? } → passport application holder, type and received date

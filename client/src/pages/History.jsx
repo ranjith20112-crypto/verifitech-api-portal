@@ -12,11 +12,21 @@ import { DlBanner, DlDetails } from './DlPage.jsx';
 import { VoterBanner, VoterDetails } from './VoterPage.jsx';
 import { AadhaarValBanner, AadhaarValDetails } from './AadhaarValidationPage.jsx';
 import { PassportBanner, PassportDetails } from './PassportPage.jsx';
+import { CourtSearchBanner, CourtCases } from './CourtSearchPage.jsx';
+import { LegalBanner, LegalReport, useLegalPoll } from './LegalCheckPage.jsx';
+
+/** Legal check in History: shows the report, and keeps a running check up to date. */
+function LegalHistory({ v, poll, onDone }) {
+  const initial = v.status === 'FAILED' ? { ...v.result, status: 'failed', error: v.error, refunded: true } : { ...v.result, id: poll ? v._id : undefined };
+  const r = useLegalPoll(initial, onDone);
+  return <><LegalBanner r={r} /><LegalReport r={r} /></>;
+}
 
 export const typeLabel = (v) => (v.type === 'AADHAAR_PAN' ? 'AADHAAR → PAN' : v.type === 'AADHAAR' && v.view === 'status' ? 'AADHAAR STATUS' : v.type);
-const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened', CIBIL: 'PAN', CIBIL_PDF: 'PAN', GST: 'GSTIN', BANK: 'Account · IFSC', DL: 'Licence number', VOTER: 'EPIC number', PASSPORT: 'File number', AADHAAR_VAL: 'Aadhaar' }[t] || 'Aadhaar');
+const refLabel = (t) => ({ PAN: 'PAN', SANCTIONS: 'Name screened', CIBIL: 'PAN', CIBIL_PDF: 'PAN', GST: 'GSTIN', BANK: 'Account · IFSC', DL: 'Licence number', VOTER: 'EPIC number', PASSPORT: 'File number', AADHAAR_VAL: 'Aadhaar', COURT_SEARCH: 'Name searched', LEGAL_CHECK: 'Subject' }[t] || 'Aadhaar');
 
 function Detail({ id, onClose, onChanged }) {
+  const { isSuper } = useAuth();
   const [v, setV] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api(`/verifications/${id}`).then(setV).catch((e) => setError(friendly(e))); }, [id]);
@@ -57,6 +67,8 @@ function Detail({ id, onClose, onChanged }) {
             {v.type === 'VOTER' && v.result && <><VoterBanner r={v.result} /><VoterDetails r={v.result} /></>}
             {v.type === 'PASSPORT' && v.result && <><PassportBanner r={v.result} /><PassportDetails r={v.result} /></>}
             {v.type === 'AADHAAR_VAL' && v.result && <><AadhaarValBanner r={v.result} /><AadhaarValDetails r={v.result} /></>}
+            {v.type === 'COURT_SEARCH' && v.result && <><CourtSearchBanner r={v.result} /><CourtCases r={v.result} /></>}
+            {v.type === 'LEGAL_CHECK' && v.result && <LegalHistory v={v} poll={!isSuper} onDone={onChanged} />}
             {v.type === 'AADHAAR' && v.status === 'VERIFIED' && v.result && <StatusTracker txn={v.transactionId} view={v.view} />}
             {v.type === 'AADHAAR' && v.status === 'PENDING' && (
               <>
@@ -120,7 +132,7 @@ export default function History() {
           )}
           <input type="search" placeholder={isSuper ? 'Search name, PAN, contact, transaction, user…' : 'Search name, PAN, contact, transaction…'} value={q} onChange={(e) => setQ(e.target.value)} />
           <select value={filters.type} onChange={setF('type')} aria-label="Type">
-            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option><option value="CIBIL">CIBIL</option><option value="CIBIL_PDF">CIBIL PDF</option><option value="GST">GST</option><option value="BANK">Bank account</option><option value="DL">Driving licence</option><option value="VOTER">Voter ID</option><option value="PASSPORT">Passport</option><option value="AADHAAR_VAL">Aadhaar validation</option>
+            <option value="">All types</option><option value="PAN">PAN</option><option value="AADHAAR">Aadhaar</option><option value="AADHAAR_PAN">Aadhaar → PAN</option><option value="SANCTIONS">Sanctions</option><option value="CIBIL">CIBIL</option><option value="CIBIL_PDF">CIBIL PDF</option><option value="GST">GST</option><option value="BANK">Bank account</option><option value="DL">Driving licence</option><option value="VOTER">Voter ID</option><option value="PASSPORT">Passport</option><option value="AADHAAR_VAL">Aadhaar validation</option><option value="COURT_SEARCH">Court case search</option><option value="LEGAL_CHECK">Legal check</option>
           </select>
           <select value={filters.status} onChange={setF('status')} aria-label="Status">
             <option value="">All statuses</option><option value="VERIFIED">Verified</option><option value="PENDING">Pending</option>

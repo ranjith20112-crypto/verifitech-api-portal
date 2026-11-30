@@ -24,6 +24,8 @@ import BankPage from './pages/BankPage.jsx';
 import DlPage from './pages/DlPage.jsx';
 import VoterPage from './pages/VoterPage.jsx';
 import AadhaarValidationPage from './pages/AadhaarValidationPage.jsx';
+import CourtSearchPage from './pages/CourtSearchPage.jsx';
+import LegalCheckPage from './pages/LegalCheckPage.jsx';
 import PassportPage from './pages/PassportPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
@@ -69,6 +71,8 @@ function AppRoutes() {
             <Route path="/dl" element={<DlPage />} />
             <Route path="/voter" element={<VoterPage />} />
             <Route path="/aadhaar-validation" element={<AadhaarValidationPage />} />
+            <Route path="/court-search" element={<CourtSearchPage />} />
+            <Route path="/legal-check" element={<LegalCheckPage />} />
             <Route path="/passport" element={<PassportPage />} />
             <Route path="/history" element={<History />} />
             <Route path="/keys" element={<ApiKeys />} />

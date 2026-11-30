@@ -17,7 +17,7 @@ router.get('/', async (req, res) => {
   const limit = 20;
   const filter = scope(req);
   if (req.role === 'superadmin' && req.query.owner) filter.createdBy = String(req.query.owner).toLowerCase().slice(0, 60);
-  if (['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL'].includes(type)) filter.type = type;
+  if (['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'LEGAL_CHECK'].includes(type)) filter.type = type;
   if (['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'].includes(status)) filter.status = status;
   if (q && String(q).trim()) {
     const re = new RegExp(esc(String(q).trim().slice(0, 50)), 'i');
@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
 // GET /api/verifications/stats
 router.get('/stats', async (req, res) => {
   const rows = await Verification.aggregate([{ $match: scope(req) }, { $group: { _id: { type: '$type', status: '$status' }, n: { $sum: 1 } } }]);
-  const stats = { total: 0, PAN: {}, AADHAAR: {}, AADHAAR_PAN: {}, SANCTIONS: {}, CIBIL: {}, CIBIL_PDF: {}, GST: {}, BANK: {}, DL: {}, VOTER: {}, PASSPORT: {}, AADHAAR_VAL: {} };
+  const stats = { total: 0, PAN: {}, AADHAAR: {}, AADHAAR_PAN: {}, SANCTIONS: {}, CIBIL: {}, CIBIL_PDF: {}, GST: {}, BANK: {}, DL: {}, VOTER: {}, PASSPORT: {}, AADHAAR_VAL: {}, COURT_SEARCH: {}, LEGAL_CHECK: {} };
   for (const r of rows) {
     (stats[r._id.type] ||= {})[r._id.status] = r.n;
     stats.total += r.n;
