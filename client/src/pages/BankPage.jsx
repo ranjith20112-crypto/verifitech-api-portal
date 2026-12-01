@@ -4,6 +4,7 @@ import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
 import { Alert, CopyButton, PriceTag } from '../components/ui.jsx';
+import BankBulk from './BankBulk.jsx';
 
 const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const ACCOUNT_RE = /^[0-9A-Z]{6,20}$/;
@@ -21,7 +22,7 @@ export function BankBanner({ r }) {
         <div className="ac-icon" aria-hidden>✘</div>
         <div className="ac-body">
           <div className="ac-title">Invalid bank account</div>
-          <div className="ac-sub">{r.account_number} · {r.ifsc}{r.reason ? ` · ${r.reason}` : ''}{r.refunded ? ' · You were not charged.' : ''}</div>
+          <div className="ac-sub"><span className="acct-no">{r.account_number}</span> · {r.ifsc}{r.reason ? ` · ${r.reason}` : ''}{r.refunded ? ' · You were not charged.' : ''}</div>
         </div>
       </div>
     );
@@ -32,7 +33,7 @@ export function BankBanner({ r }) {
       <div className="ac-icon" aria-hidden>✔</div>
       <div className="ac-body">
         <div className="ac-title">Valid account: {r.name_at_bank || 'name not returned'}</div>
-        <div className="ac-sub">{[r.bank_name, r.branch, r.account_number].filter(Boolean).join(' · ')}{m && r.name_match !== 'match' ? ` · ${m[1]}` : ''}</div>
+        <div className="ac-sub"><span className="acct-no">{r.account_number}</span> · {r.ifsc}{[r.bank_name, r.branch].filter(Boolean).map((x) => ` · ${x}`).join('')}{m && r.name_match !== 'match' ? ` · ${m[1]}` : ''}</div>
       </div>
     </div>
   );
@@ -50,7 +51,7 @@ export function BankDetails({ r }) {
       <dl className="kv">
         <dt>Account holder (at bank)</dt><dd className="strong">{r.name_at_bank || '—'}</dd>
         {r.name_entered && <><dt>Name entered</dt><dd>{r.name_entered}{m && <span className={`pill ${m[0]}`} style={{ marginLeft: 6 }}>{m[1]}</span>}</dd></>}
-        <dt>Account number</dt><dd className="mono">{r.account_number}</dd>
+        <dt>Account number</dt><dd className="mono acct-no">{r.account_number}</dd>
         <dt>IFSC</dt><dd className="mono">{r.ifsc}</dd>
         <dt>Status</dt><dd><span className="pill verified">{r.account_status || 'VALID'}</span></dd>
         <dt>Bank</dt><dd>{r.bank_name || '—'}</dd>
@@ -73,6 +74,7 @@ export default function BankPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState('single');
   const wallet = useWallet();
   const { testMode } = useTestMode();
   const low = !testMode && !!wallet?.blocked?.BANK;
@@ -107,7 +109,13 @@ export default function BankPage() {
             </span>
           </div>
         )}
-        {low && <RechargePanel wallet={wallet} />}
+        {low && tab === 'single' && <RechargePanel wallet={wallet} />}
+        {tab === 'bulk' && !testMode && !!wallet?.blocked?.BANK_BULK && <RechargePanel wallet={wallet} />}
+        <div className="segmented" role="tablist" style={{ margin: '14px 0 6px' }}>
+          <button type="button" role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'on' : ''} onClick={() => setTab('single')}>Single check</button>
+          <button type="button" role="tab" aria-selected={tab === 'bulk'} className={tab === 'bulk' ? 'on' : ''} onClick={() => setTab('bulk')}>Bulk upload (CSV)</button>
+        </div>
+        {tab === 'bulk' ? <BankBulk testMode={testMode} low={!testMode && !!wallet?.blocked?.BANK_BULK} /> : <>
         <form onSubmit={submit}>
           <div className="grid2">
             <div>
@@ -132,6 +140,7 @@ export default function BankPage() {
         {result && <BankBanner r={result} />}
         {result && <BankDetails r={result} />}
         {result?.mode === 'test' && <TestNote what="This is sample data: no money was sent and no bank was contacted." />}
+        </>}
       </section>
     </>
   );

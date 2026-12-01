@@ -19,6 +19,7 @@ const verificationSchema = new mongoose.Schema(
     createdBy: { type: String, index: true }, // username who ran the check
     source: { type: String, enum: ['portal', 'api'], default: 'portal' },
     apiKeyId: { type: mongoose.Schema.Types.ObjectId, ref: 'ApiKey' },
+    bulkId: { type: mongoose.Schema.Types.ObjectId, ref: 'BankBulk', index: true }, // bank checks run as part of a bulk upload
     chargedPaise: { type: Number, default: 0 }, // what the client's wallet paid for this check (0 if refunded)
   },
   { timestamps: true }

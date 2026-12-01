@@ -48,6 +48,7 @@ export function buildCollection(baseUrl) {
     variable: [
       { key: 'base_url', value: baseUrl },
       { key: 'transaction_id', value: '' },
+      { key: 'bulk_id', value: '' },
     ],
     item: [
       {
@@ -134,7 +135,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.gst_status + ' | ' + r.legal_name + ' | name ' + r.name_match : 'GSTIN not found');",
-          ], 'Test key: 29AAACV1234C1Z5 is active, 27AAAFT4321H1ZM is cancelled, any other GSTIN is not found. Live key: checks the real GST records (each GSTIN found is billed; not found is free).'),
+          ], 'Test key: 29AAACV1234C1Z5 is active, 27AAAFT4321H1ZM is cancelled, any other GSTIN is not found. Live key: checks the real GST records (each completed check is billed, found or not found; only errors are refunded).'),
         ],
       },
       {
@@ -145,7 +146,26 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('valid is true / false', () => pm.expect(r.valid).to.be.a('boolean'));",
             "console.log(r.valid ? 'Valid: ' + r.name_at_bank + ' | ' + r.bank_name + ' | name ' + r.name_match : 'Invalid: ' + r.reason);",
-          ], 'Test key: 026291800001191 (IFSC YESB0000262) and 50100012345678 (IFSC HDFC0001234) are valid; any other account, or a wrong IFSC, is invalid. Live key: sends ₹1 to the real account (each valid account is billed; invalid accounts are free). The sample is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: 026291800001191 (IFSC YESB0000262) and 50100012345678 (IFSC HDFC0001234) are valid; any other account, or a wrong IFSC, is invalid. Live key: sends ₹1 to the real account (valid and invalid accounts are billed; only errors are refunded). The sample is skipped automatically with a live key.', skipIfLive),
+          req('Bulk: submit up to 100 accounts', '/v1/bank/bulk', { entries: [
+            { reference_id: 'cust-1', account_number: '026291800001191', ifsc: 'YESB0000262', name: 'Rohit Sharma' },
+            { reference_id: 'cust-2', account_number: '50100012345678', ifsc: 'HDFC0001234' },
+            { reference_id: 'cust-3', account_number: '50100012345678', ifsc: 'SBIN0001234' },
+          ] }, [
+            ...common,
+            "pm.test('Accepted', () => pm.expect([200, 202]).to.include(pm.response.code));",
+            "if (r.bulk_id) { pm.collectionVariables.set('bulk_id', r.bulk_id); console.log('Saved bulk_id', r.bulk_id, '| status', r.status); }",
+            "(r.rows || []).forEach((x) => console.log(x.reference_id + ' | ' + x.status + ' | ' + (x.name_at_bank || x.reason || '')));",
+          ], 'Saves bulk_id for the next request. Test key: every row is answered at once from the sample data (cust-3 has a wrong IFSC, so it is invalid). Live key: rows are checked by the bank; poll the next request until status is COMPLETED (valid and invalid rows are billed at the bulk bank price; only failed rows are refunded). The sample is skipped automatically with a live key.', skipIfLive),
+          {
+            name: 'Bulk: get results',
+            event: [{ listen: 'test', script: { type: 'text/javascript', exec: [
+              ...common,
+              "pm.test('Status 200', () => pm.response.to.have.status(200));",
+              "console.log(r.status + ' | valid ' + r.valid + ' | invalid ' + r.invalid + ' | pending ' + r.pending);",
+            ] } }],
+            request: { method: 'GET', header: [{ key: 'X-API-Key', value: '{{api_key}}' }], url: '{{base_url}}/v1/bank/bulk/{{bulk_id}}', description: 'Uses the bulk_id saved by the submit request. Free: poll every 5 to 10 seconds while status is PROCESSING.' },
+          },
         ],
       },
       {
@@ -156,7 +176,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.name + ' | ' + r.status + ' | ' + (r.vehicle_classes || []).map((c) => c.cov).join(', ') : 'Licence not found');",
-          ], 'Test key: KA0120190001234 with 1990-01-15 is active, MH0220100005678 with 1985-06-20 is expired; anything else is not found. Live key: checks the real transport department records (each licence found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: KA0120190001234 with 1990-01-15 is active, MH0220100005678 with 1985-06-20 is expired; anything else is not found. Live key: checks the real transport department records (each completed check is billed, found or not found; only errors are refunded). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {
@@ -167,7 +187,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.name + ' | ' + r.state + ' | ' + r.assembly_constituency + ' | name ' + r.name_match : 'Voter ID not found');",
-          ], 'Test key: ABC1234567 is found, any other EPIC number is not found. Live key: checks the real electoral roll (each Voter ID found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: ABC1234567 is found, any other EPIC number is not found. Live key: checks the real electoral roll (each completed check is billed, found or not found; only errors are refunded). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {
@@ -178,7 +198,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.name + ' | ' + r.application_type + ' | received ' + r.application_received_date : 'Application not found');",
-          ], 'Test key: PA1000000000001 with 1990-01-15 and PA1000000000002 with 1985-06-20 are found; anything else is not found. Live key: checks the real Passport Seva records (each application found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: PA1000000000001 with 1990-01-15 and PA1000000000002 with 1985-06-20 are found; anything else is not found. Live key: checks the real Passport Seva records (each completed check is billed, found or not found; only errors are refunded). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {
@@ -215,7 +235,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('found is true / false', () => pm.expect(r.found).to.be.a('boolean'));",
             "console.log(r.found ? r.aadhaar_number + ' | ' + r.gender + ' | ' + r.age_range + ' | ' + r.state : 'Aadhaar not found');",
-          ], 'Test key: 499118665246 is found; any other valid Aadhaar number is not found. Live key: checks the real UIDAI records (each Aadhaar found is billed; not found is free). The sample is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: 499118665246 is found; any other valid Aadhaar number is not found. Live key: checks the real UIDAI records (each completed check is billed, found or not found; only errors are refunded). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {

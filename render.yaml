@@ -66,5 +66,7 @@ services:
         value: "2"
       - key: PRICE_LEGAL_CHECK_INR # legal / litigation check (eCourts)
         value: "150"
+      - key: PRICE_BANK_BULK_INR # bulk bank verification, per account
+        value: "20"
       - key: ECOURTS_API_KEY # eCourts India partner key (eci_live_…)
         sync: false

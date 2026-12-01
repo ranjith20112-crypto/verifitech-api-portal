@@ -24,6 +24,7 @@ const userSchema = new mongoose.Schema(
     priceCibilPdfPaise: { type: Number, default: null, min: 0 },
     priceGstPaise: { type: Number, default: null, min: 0 },
     priceBankPaise: { type: Number, default: null, min: 0 },
+    priceBankBulkPaise: { type: Number, default: null, min: 0 }, // per account in a bulk bank upload
     priceDlPaise: { type: Number, default: null, min: 0 },
     priceVoterPaise: { type: Number, default: null, min: 0 },
     pricePassportPaise: { type: Number, default: null, min: 0 },
@@ -53,6 +54,7 @@ export const customPriceOf = (u) => ({
   CIBIL_PDF: rupeesOrNull(u.priceCibilPdfPaise),
   GST: rupeesOrNull(u.priceGstPaise),
   BANK: rupeesOrNull(u.priceBankPaise),
+  BANK_BULK: rupeesOrNull(u.priceBankBulkPaise),
   DL: rupeesOrNull(u.priceDlPaise),
   VOTER: rupeesOrNull(u.priceVoterPaise),
   PASSPORT: rupeesOrNull(u.pricePassportPaise),
@@ -69,7 +71,7 @@ userSchema.set('toJSON', {
     r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
     r.disabledProducts = r.disabledProducts || [];
-    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise; delete r.priceAadhaarValPaise; delete r.priceCourtSearchPaise; delete r.priceLegalCheckPaise;
+    delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceBankBulkPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise; delete r.priceAadhaarValPaise; delete r.priceCourtSearchPaise; delete r.priceLegalCheckPaise;
     return r;
   },
 });

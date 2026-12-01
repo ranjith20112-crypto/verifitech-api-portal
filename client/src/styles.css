@@ -615,3 +615,10 @@ table.by-client tfoot td { border-top: 2px solid var(--border-strong); backgroun
 .svc-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 0; border-bottom: 1px solid var(--border); cursor: pointer; }
 .svc-row:last-child { border-bottom: 0; }
 .svc-row .svc-label { flex: 1; font-size: 14px; font-weight: 500; }
+
+/* Bank bulk upload */
+.bulk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bulk-head h3 { margin: 0; }
+
+/* Bank account number: shown in full and highlighted */
+.acct-no { font-family: var(--mono, ui-monospace, monospace); font-weight: 700; color: var(--primary); letter-spacing: .02em; }

@@ -27,12 +27,15 @@ export const clientRefId = () => `VT${Date.now()}${randomInt(100, 999)}`;
  * POSTs to an Eko endpoint with fresh security headers. Returns { ok, status, data } and never throws.
  * ok = HTTP 200 and body status 0 (Eko reports business errors as 200 with a non-zero status).
  */
-export async function callEko(path, body) {
+export async function callEko(path, body, { method = 'POST' } = {}) {
   if (!ekoConfigured()) return { ok: false, status: 503, data: { status: -1, message: 'GST verification is not configured (EKO_DEVELOPER_KEY / EKO_ACCESS_KEY / EKO_INITIATOR_ID missing in server/.env)' } };
   const { timestamp, secretKey } = ekoSignature(process.env.EKO_ACCESS_KEY);
+  const params = { initiator_id: process.env.EKO_INITIATOR_ID, client_ref_id: clientRefId(), ...body };
+  // GET calls (e.g. bulk status) send the parameters as a query string instead of a JSON body
+  const url = method === 'GET' ? `${BASE()}${path}?${new URLSearchParams(params)}` : `${BASE()}${path}`;
   try {
-    const res = await fetch(`${BASE()}${path}`, {
-      method: 'POST',
+    const res = await fetch(url, {
+      method,
       headers: {
         developer_key: process.env.EKO_DEVELOPER_KEY,
         'secret-key': secretKey,
@@ -40,7 +43,7 @@ export async function callEko(path, body) {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ initiator_id: process.env.EKO_INITIATOR_ID, client_ref_id: clientRefId(), ...body }),
+      ...(method !== 'GET' && { body: JSON.stringify(params) }),
       signal: AbortSignal.timeout(30000),
     });
     let data;

@@ -9,6 +9,8 @@ import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
 import { searchCourtCases, submitLegalCheck, getLegalCheck, sandboxCourtSearch, sandboxLegalCheck } from '../services/legal.js';
 import { rateLimitFor } from '../services/rateLimit.js';
+import { validateRows, submitBulkTest, submitBulkLive, refreshBulk, bulkView, BULK_MAX } from '../services/bankBulk.js';
+import BankBulk from '../models/BankBulk.js';
 import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport, verifyAadhaarVal } from '../services/kyc.js';
 import { sandboxPan, sandboxInit, sandboxFetch, isSandboxTxn, sandboxAadhaarPan, sandboxSanctions, sandboxCibil, sandboxCibilPdf, sandboxGst, sandboxBank, sandboxDl, sandboxVoter, sandboxPassport, sandboxAadhaarVal } from '../services/sandbox.js';
 
@@ -58,7 +60,7 @@ const perKeyLimit = rateLimit({
 router.use(apiKeyAuth, perKeyLimit);
 
 // Verifications the super admin switched off for this client are refused (fetching a stored CIBIL PDF stays allowed)
-const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT', 'aadhaar-validation/verify': 'AADHAAR_VAL', 'court/search': 'COURT_SEARCH', 'legal-check': 'LEGAL_CHECK' };
+const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'bank/bulk': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT', 'aadhaar-validation/verify': 'AADHAAR_VAL', 'court/search': 'COURT_SEARCH', 'legal-check': 'LEGAL_CHECK' };
 router.use((req, res, next) => {
   const product = req.method === 'POST' && SERVICE_OF[req.path.replace(/^\/+|\/+$/g, '')];
   if (product && !productEnabled(req.apiOwner, product)) return fail(res, 403, disabledError.code, disabledError.message);
@@ -202,6 +204,29 @@ router.post('/bank/verify', async (req, res) => {
   if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: _internal, ...data } = r.body;
   res.json({ request_id: id, mode: 'live', ...data });
+});
+
+// POST /v1/bank/bulk { entries: [{ reference_id?, account_number, ifsc, name? }] } → starts a bulk check; poll GET /v1/bank/bulk/:bulk_id
+const bulkOut = (v) => {
+  const { id, source: _s, file_name: _f, created_at, ...rest } = v;
+  return { bulk_id: id, created_at, ...rest };
+};
+router.post('/bank/bulk', async (req, res) => {
+  const id = res.locals.requestId;
+  const { inputs, error } = validateRows(req.body?.entries ?? req.body?.rows);
+  if (error) return res.status(error.status).json({ error: { ...error.body.error, request_id: id } });
+  const opts = { createdBy: req.apiUser, source: 'api', apiKeyId: req.apiKey._id };
+  const r = req.apiMode === 'test' ? await submitBulkTest(inputs, opts) : await submitBulkLive(inputs, opts);
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  res.status(r.body.status === 'PROCESSING' ? 202 : 200).json({ request_id: id, ...bulkOut(r.body) });
+});
+
+// GET /v1/bank/bulk/:bulkId → progress and per-row results (free; poll every 5–10 seconds while status is PROCESSING)
+router.get('/bank/bulk/:bulkId', async (req, res) => {
+  const id = res.locals.requestId;
+  const job = /^[0-9a-f]{24}$/.test(req.params.bulkId) && await BankBulk.findOne({ _id: req.params.bulkId, createdBy: req.apiUser, mode: req.apiMode });
+  if (!job) return fail(res, 404, 'NOT_FOUND', `No bulk bank check with this bulk_id for this account and ${req.apiMode} key`);
+  res.json({ request_id: id, ...bulkOut(bulkView(await refreshBulk(job))) });
 });
 
 // POST /v1/dl/verify { dl_number, dob } → licence holder, status, validity, vehicle classes, address and photo

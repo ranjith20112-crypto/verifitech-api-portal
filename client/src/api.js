@@ -24,6 +24,7 @@ export async function api(path, body, method) {
     err.code = e.code;
     err.status = res.status;
     err.refunded = !!e.refunded;
+    if (Array.isArray(e.rows)) err.rows = e.rows; // bulk uploads: which rows were rejected
     throw err;
   }
   return data;

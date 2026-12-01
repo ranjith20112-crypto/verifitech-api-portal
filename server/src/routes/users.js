@@ -129,7 +129,7 @@ router.put('/:id/rate-limit', async (req, res) => {
   res.json({ custom: user.rateLimitPerMin ?? null, effective: await rateLimitFor(user), default: await defaultRateLimit() });
 });
 
-// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS, CIBIL, CIBIL_PDF, GST, BANK, DL, VOTER, PASSPORT, AADHAAR_VAL, COURT_SEARCH, LEGAL_CHECK } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
+// PUT /api/users/:id/pricing { PAN, AADHAAR, AADHAAR_PAN, SANCTIONS, CIBIL, CIBIL_PDF, GST, BANK, BANK_BULK, DL, VOTER, PASSPORT, AADHAAR_VAL, COURT_SEARCH, LEGAL_CHECK } — custom ₹ per check; null/empty = default. A product left out keeps its current price.
 router.put('/:id/pricing', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
@@ -140,7 +140,7 @@ router.put('/:id/pricing', async (req, res) => {
     if (!Number.isFinite(n) || n < 0 || n > 10000 || !/^\d+(\.\d{1,2})?$/.test(String(v).trim())) return { error: true };
     return { value: Math.round(n * 100) };
   };
-  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise', CIBIL: 'priceCibilPaise', CIBIL_PDF: 'priceCibilPdfPaise', GST: 'priceGstPaise', BANK: 'priceBankPaise', DL: 'priceDlPaise', VOTER: 'priceVoterPaise', PASSPORT: 'pricePassportPaise', AADHAAR_VAL: 'priceAadhaarValPaise', COURT_SEARCH: 'priceCourtSearchPaise', LEGAL_CHECK: 'priceLegalCheckPaise' };
+  const FIELDS = { PAN: 'pricePanPaise', AADHAAR: 'priceAadhaarPaise', AADHAAR_PAN: 'priceAadhaarPanPaise', SANCTIONS: 'priceSanctionsPaise', CIBIL: 'priceCibilPaise', CIBIL_PDF: 'priceCibilPdfPaise', GST: 'priceGstPaise', BANK: 'priceBankPaise', BANK_BULK: 'priceBankBulkPaise', DL: 'priceDlPaise', VOTER: 'priceVoterPaise', PASSPORT: 'pricePassportPaise', AADHAAR_VAL: 'priceAadhaarValPaise', COURT_SEARCH: 'priceCourtSearchPaise', LEGAL_CHECK: 'priceLegalCheckPaise' };
   const updates = {};
   for (const [product, field] of Object.entries(FIELDS)) {
     if (!(product in (req.body || {}))) continue;

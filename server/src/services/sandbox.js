@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, maskAccount, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult, validateAadhaarVal, aadhaarValResult, maskAadhaarVal } from './kyc.js';
+import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult, validateAadhaarVal, aadhaarValResult, maskAadhaarVal } from './kyc.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -159,7 +159,11 @@ export function sandboxBank(body) {
   if (error) return { error };
   const d = DUMMY_BANK_ACCOUNTS[input.account];
   if (!d) {
-    return { data: { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `Invalid account number (in Test mode only ${Object.keys(DUMMY_BANK_ACCOUNTS).slice(0, 2).join(' and ')} are valid)`, name_entered: input.name || null } };
+    return { data: { account_number: input.account, ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `Invalid account number (in Test mode only ${Object.keys(DUMMY_BANK_ACCOUNTS).slice(0, 2).join(' and ')} are valid)`, name_entered: input.name || null } };
+  }
+  // Like the real bank check: the account only verifies with its own branch IFSC
+  if (d.ifsc !== input.ifsc) {
+    return { data: { account_number: input.account, ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `IFSC does not match this account (in Test mode use ${d.ifsc} for this account)`, name_entered: input.name || null } };
   }
   // Like the real bank check: the account only verifies with its own branch IFSC
   if (d.ifsc !== input.ifsc) {

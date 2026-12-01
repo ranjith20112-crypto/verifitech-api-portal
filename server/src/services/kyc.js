@@ -7,6 +7,7 @@ import { DUMMY_PANS, DUMMY_AADHAARS, DUMMY_GSTINS, DUMMY_BANK_ACCOUNTS, DUMMY_DL
 import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL, AADHAAR_VALIDATION_URL } from '../bharatEverify.js';
 import ReportFile from '../models/ReportFile.js';
 import { callEko, EKO_GSTIN_PATH } from '../eko.js';
+import { lookupIfsc, ifscNotFoundMessage, withBranch } from './ifsc.js';
 
 // Live mode: refuse the published test numbers before charging, so a client who types one by mistake isn't billed.
 const testDataOnLive = (what, value) => err(400, 'TEST_DATA_ON_LIVE',
@@ -537,13 +538,12 @@ export function gstResult(raw = {}, input) {
 /** Eko answers "GSTIN not found" as a business error: treat it as a completed lookup with no record. */
 const gstNotFound = (data) => /not\s*found|does\s*not\s*exist|no\s*record|invalid\s*gstin/i.test(String(data?.message || data?.data?.message || ''));
 
-// Eko does not bill a GSTIN that is not on record, so neither do we: the check is saved and refunded
-async function gstNotFoundResult({ common, charge, label, input, meta }) {
+// A GSTIN that is not on record is a completed check, so it is charged (only errors are refunded)
+async function gstNotFoundResult({ common, charge, input, meta }) {
   const message = 'GSTIN not found in government records';
-  const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result: { gstin: input.gstin, valid: false, found: false, business_name_entered: input.business_name, message }, ...meta });
+  const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result: { gstin: input.gstin, valid: false, found: false, business_name_entered: input.business_name, message }, chargedPaise: charge.pricePaise, ...meta });
   linkTxn(charge.txn, record);
-  const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
-  return { status: 200, body: { id: String(record._id), gstin: input.gstin, valid: false, found: false, message, ...(bal != null && { refunded: true }) } };
+  return { status: 200, body: { id: String(record._id), gstin: input.gstin, valid: false, found: false, message } };
 }
 
 export async function verifyGst(body, meta) {
@@ -584,6 +584,7 @@ export async function verifyGst(body, meta) {
 // ---------- Bank account verification (Eko penny drop: ₹1 is sent to the account) ----------
 export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 export const BANK_ACCOUNT_RE = /^[0-9A-Z]{6,20}$/;
+// Bank account numbers are shown and stored in full (the client's own data, by the admin's choice). Kept for reference.
 export const maskAccount = (a) => `${'X'.repeat(Math.max(0, String(a).length - 4))}${String(a).slice(-4)}`;
 const EKO_BANK_PATH = () => process.env.EKO_BANK_PATH || '/v3/tools/kyc/bank-account/sync';
 
@@ -605,7 +606,7 @@ export function bankResult(raw = {}, input) {
   const holder = text(d.name_at_bank ?? d.verified_beneficiary_name);
   const status = text(d.account_status);
   return {
-    account_number: maskAccount(input.account),
+    account_number: input.account,
     ifsc: input.ifsc,
     valid: /^valid$/i.test(status || '') || /ACCOUNT_IS_VALID/i.test(String(d.account_status_code || '')),
     account_status: status,
@@ -628,22 +629,24 @@ export async function verifyBank(body, meta) {
   const { input, error } = validateBank(body);
   if (error) return error;
   if (DUMMY_BANK_ACCOUNTS[input.account]) return testDataOnLive('bank account', input.account);
+  // IMPS only looks at the bank code, so a wrong branch IFSC would still pass: refuse IFSCs that do not exist (not charged)
+  const branchInfo = await lookupIfsc(input.ifsc);
+  if (branchInfo && !branchInfo.found) return err(400, 'IFSC_NOT_FOUND', ifscNotFoundMessage(input.ifsc));
 
-  const label = `Bank account check ${maskAccount(input.account)} ${input.ifsc}`;
+  const label = `Bank account check ${input.account} ${input.ifsc}`;
   const charge = await chargeForCheck(meta.createdBy, 'BANK', label);
   if (charge.error) return charge.error;
 
-  const common = { type: 'BANK', reference: `${maskAccount(input.account)} · ${input.ifsc}`, inputName: input.name };
+  const common = { type: 'BANK', reference: `${input.account} · ${input.ifsc}`, inputName: input.name };
   const { ok, status, data } = await callEko(EKO_BANK_PATH(), { bank_account: input.account, ifsc: input.ifsc });
 
   if (!ok && status === 422 && bankAccountInvalid(data)) {
-    // A failed penny drop is not billed by Eko, so we refund it too
+    // An invalid account is a completed check, so it is charged; only errors (below) are refunded
     const reason = String(data?.message || 'The bank reported this account as invalid').trim();
-    const result = { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason, name_entered: input.name || null };
-    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    const result = { account_number: input.account, ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason, name_entered: input.name || null };
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
     linkTxn(charge.txn, record);
-    const bal = await refundCheck(charge.txn, `Refund: ${label} invalid`);
-    return { status: 200, body: { id: String(record._id), ...result, ...(bal != null && { refunded: true }) } };
+    return { status: 200, body: { id: String(record._id), ...result } };
   }
   if (!ok) {
     const imps = /imps/i.test(`${data?.code || ''} ${data?.message || ''}`);
@@ -659,7 +662,7 @@ export async function verifyBank(body, meta) {
     return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
   }
 
-  const result = { ...bankResult(data.data || {}, input), tid: text(data.data?.tid) };
+  const result = { ...withBranch(bankResult(data.data || {}, input), branchInfo), tid: text(data.data?.tid) };
   const record = await Verification.create({ ...common, status: result.valid ? 'VERIFIED' : 'NOT_VERIFIED', result: { ...result, name: result.name_at_bank }, chargedPaise: charge.pricePaise, ...meta });
   linkTxn(charge.txn, record);
   const { tid: _tid, ...out } = result;
@@ -728,12 +731,11 @@ export async function verifyDl(body, meta) {
   const common = { type: 'DL', reference: maskDl(input.dl_number) };
   const { ok, status, data } = await callEko(EKO_DL_PATH(), input);
   const notFound = async (message) => {
-    // Unknown licence or wrong date of birth: not billed
+    // Not found is a completed check, so it is charged (only errors are refunded)
     const result = { dl_number: maskDl(input.dl_number), found: false, active: false, status: 'NOT_FOUND', message };
-    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
     linkTxn(charge.txn, record);
-    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
-    return { status: 200, body: { id: String(record._id), ...result, dl_number: input.dl_number, ...(bal != null && { refunded: true }) } };
+    return { status: 200, body: { id: String(record._id), ...result, dl_number: input.dl_number } };
   };
 
   if (!ok && status === 422 && /not\s*found|no\s*record|mismatch|invalid/i.test(`${data?.code || ''} ${data?.message || ''}`)) {
@@ -818,12 +820,11 @@ export async function verifyVoter(body, meta) {
   const common = { type: 'VOTER', reference: input.epic_number, inputName: input.name };
   const { ok, status, data } = await callEko(EKO_VOTER_PATH(), { epic_number: input.epic_number });
   const notFound = async (message) => {
-    // An EPIC number that is not on the electoral roll is not billed
+    // Not found is a completed check, so it is charged (only errors are refunded)
     const result = { epic_number: input.epic_number, found: false, message, name_entered: input.name || null };
-    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
     linkTxn(charge.txn, record);
-    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
-    return { status: 200, body: { id: String(record._id), ...result, ...(bal != null && { refunded: true }) } };
+    return { status: 200, body: { id: String(record._id), ...result } };
   };
 
   if (!ok && status === 422 && /not\s*found|no\s*record|invalid|does\s*not\s*exist/i.test(`${data?.code || ''} ${data?.message || ''}`)) {
@@ -889,12 +890,11 @@ export async function verifyPassport(body, meta) {
   const common = { type: 'PASSPORT', reference: input.file_number, inputName: input.name };
   const { ok, status, data } = await callEko(EKO_PASSPORT_PATH(), input);
   const notFound = async (message) => {
-    // Unknown file number or wrong date of birth: not billed
+    // Not found is a completed check, so it is charged (only errors are refunded)
     const result = { file_number: input.file_number, found: false, message, name_entered: input.name || null };
-    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
     linkTxn(charge.txn, record);
-    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
-    return { status: 200, body: { id: String(record._id), ...result, ...(bal != null && { refunded: true }) } };
+    return { status: 200, body: { id: String(record._id), ...result } };
   };
 
   if (!ok && status === 422 && /not\s*found|no\s*record|mismatch|invalid|does\s*not\s*exist/i.test(`${data?.code || ''} ${data?.message || ''}`)) {
@@ -961,12 +961,11 @@ export async function verifyAadhaarVal(body, meta) {
   const common = { type: 'AADHAAR_VAL', reference: masked };
   const { ok, status, data } = await callBev(AADHAAR_VALIDATION_URL(), { id_number: input.aadhaar_number });
   const notFound = async (message) => {
-    // Aadhaar number that doesn't exist: not billed
+    // Not found is a completed check, so it is charged (only errors are refunded)
     const result = { aadhaar_number: masked, found: false, message };
-    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, ...meta });
+    const record = await Verification.create({ ...common, status: 'NOT_VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
     linkTxn(charge.txn, record);
-    const bal = await refundCheck(charge.txn, `Refund: ${label} not found`);
-    return { status: 200, body: { id: String(record._id), ...result, aadhaar_number: input.aadhaar_number, ...(bal != null && { refunded: true }) } };
+    return { status: 200, body: { id: String(record._id), ...result, aadhaar_number: input.aadhaar_number } };
   };
 
   if (!ok && status === 422 && aadhaarValNotFound(data)) {

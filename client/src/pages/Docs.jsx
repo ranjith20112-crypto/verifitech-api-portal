@@ -33,7 +33,7 @@ function Endpoint({ method, path, children }) {
 
 const TOC = [
   ['overview', 'Overview'], ['auth', 'Authentication'], ['modes', 'Test & live'], ['billing', 'Billing'], ['pan', 'PAN verification'],
-  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['court-search', 'Court case search'], ['legal-check', 'Legal check'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['aadhaar-validation', 'Aadhaar validation'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
+  ['aadhaar', 'Aadhaar (DigiLocker)'], ['aadhaar-pan', 'Aadhaar → PAN check'], ['sanctions', 'Sanctions screening'], ['court-search', 'Court case search'], ['legal-check', 'Legal check'], ['cibil', 'CIBIL credit report'], ['gst', 'GST verification'], ['bank', 'Bank account verification'], ['bank-bulk', 'Bulk bank verification'], ['dl', 'Driving licence'], ['voter', 'Voter ID'], ['passport', 'Passport'], ['aadhaar-validation', 'Aadhaar validation'], ['postman', 'Test with Postman'], ['sandbox', 'Sandbox test data'], ['limits', 'Rate limits'], ['errors', 'Errors'], ['checklist', 'Go-live checklist'],
 ];
 
 export default function Docs() {
@@ -337,6 +337,67 @@ if not res.ok:
 print(data["name_at_bank"], data["name_match"]) if data["valid"] else print("Invalid:", data["reason"])`,
   };
 
+  const bankBulk = {
+    curl: `# 1. Submit up to 100 accounts
+curl -X POST ${B}/v1/bank/bulk \\
+  -H "X-API-Key: $VERIFITECH_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"entries":[
+        {"reference_id":"cust-1","account_number":"026291800001191","ifsc":"YESB0000262","name":"Rohit Sharma"},
+        {"reference_id":"cust-2","account_number":"50100012345678","ifsc":"HDFC0001234"}
+      ]}'
+
+# 2. Poll with the bulk_id from step 1 until status is COMPLETED
+curl ${B}/v1/bank/bulk/BULK_ID -H "X-API-Key: $VERIFITECH_API_KEY"`,
+    node: `const headers = { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' };
+
+// 1. Submit up to 100 accounts
+let res = await fetch('${B}/v1/bank/bulk', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({
+    entries: [
+      { reference_id: 'cust-1', account_number: '026291800001191', ifsc: 'YESB0000262', name: 'Rohit Sharma' },
+      { reference_id: 'cust-2', account_number: '50100012345678', ifsc: 'HDFC0001234' },
+    ],
+  }),
+  signal: AbortSignal.timeout(60000),
+});
+let job = await res.json();
+if (!res.ok) throw new Error(\`\${job.error.code}: \${job.error.message}\`);
+
+// 2. Poll every 10 seconds until the bank has answered every row
+while (job.status === 'PROCESSING') {
+  await new Promise((r) => setTimeout(r, 10000));
+  res = await fetch(\`${B}/v1/bank/bulk/\${job.bulk_id}\`, { headers });
+  job = await res.json();
+}
+for (const r of job.rows) console.log(r.reference_id, r.status, r.name_at_bank || r.reason);`,
+    python: `import time
+headers = {"X-API-Key": os.environ["VERIFITECH_API_KEY"]}
+
+# 1. Submit up to 100 accounts
+res = requests.post(
+    "${B}/v1/bank/bulk",
+    headers=headers,
+    json={"entries": [
+        {"reference_id": "cust-1", "account_number": "026291800001191", "ifsc": "YESB0000262", "name": "Rohit Sharma"},
+        {"reference_id": "cust-2", "account_number": "50100012345678", "ifsc": "HDFC0001234"},
+    ]},
+    timeout=60,
+)
+job = res.json()
+if not res.ok:
+    raise Exception(f"{job['error']['code']}: {job['error']['message']}")
+
+# 2. Poll every 10 seconds until the bank has answered every row
+while job["status"] == "PROCESSING":
+    time.sleep(10)
+    job = requests.get(f"${B}/v1/bank/bulk/{job['bulk_id']}", headers=headers, timeout=30).json()
+for r in job["rows"]:
+    print(r.get("reference_id"), r["status"], r.get("name_at_bank") or r.get("reason"))`,
+  };
+
   const dl = {
     curl: `curl -X POST ${B}/v1/dl/verify \\
   -H "X-API-Key: $VERIFITECH_API_KEY" \\
@@ -562,9 +623,13 @@ Content-Type: application/json`}</Code>
             <tr><td><code>/v1/sanctions/screen</code></td><td>Yes, per completed screening (clear or possible match)</td></tr>
             <tr><td><code>/v1/cibil/report</code></td><td>Yes, per report returned (also when there is no credit history)</td></tr>
             <tr><td><code>/v1/cibil/pdf</code></td><td>Yes, per report returned. Downloading the PDF afterwards is free.</td></tr>
+            <tr><td><code>/v1/gst/verify</code>, <code>/v1/dl/verify</code>, <code>/v1/voter/verify</code>, <code>/v1/passport/verify</code>, <code>/v1/aadhaar-validation/verify</code></td><td>Yes, per completed check (also when the record is not found)</td></tr>
+            <tr><td><code>/v1/bank/verify</code></td><td>Yes, per completed check (valid or invalid account)</td></tr>
+            <tr><td><code>/v1/bank/bulk</code></td><td>Yes, per account at the bulk bank price (valid or invalid); rows that fail are refunded</td></tr>
+            <tr><td><code>/v1/court/search</code>, <code>/v1/legal-check</code></td><td>Yes, per completed search or check (also when nothing is found)</td></tr>
             <tr><td><code>/v1/aadhaar/fetch</code></td><td>No, poll as often as needed (within the rate limit)</td></tr>
             <tr><td>Invalid input (HTTP 400)</td><td>No, rejected before charging</td></tr>
-            <tr><td>Upstream failure (422 / 5xx)</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error)</td></tr>
+            <tr><td>Upstream failure (422 / 5xx), timeout, provider down</td><td>Charged then refunded automatically (<code>"refunded": true</code> in the error). This is the only case that is refunded: a completed check is billed whatever the result.</td></tr>
           </tbody>
         </table></div>
         <p>If the account balance is used up, the call is refused with <code>402 WALLET_LOW</code> and nothing is charged. Ask your administrator to recharge (or click <strong>Request recharge</strong> in the portal).</p>
@@ -895,9 +960,9 @@ Content-Type: application/json`}</Code>
   "additional_addresses": []
 }
 
-// Not found (not billed)
+// Not found (billed: the check was completed)
 { "request_id": "…", "mode": "live", "gstin": "33AAAAA0000A1Z9", "valid": false, "found": false, "message": "GSTIN not found in government records" }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> check <code>active</code> (or <code>gst_status</code>: Active, Cancelled, Suspended, Inactive) before trusting a GSTIN: a cancelled registration is still <code>found</code>. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code>; common short forms (Pvt, Ltd, Co, M/s, &amp;) are expanded before comparing. A GSTIN that is not on record is not billed. Dates are <code>DD/MM/YYYY</code> as published by the GST portal.</div>
+        <div className="callout"><strong>Good to know:</strong> check <code>active</code> (or <code>gst_status</code>: Active, Cancelled, Suspended, Inactive) before trusting a GSTIN: a cancelled registration is still <code>found</code>. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code>; common short forms (Pvt, Ltd, Co, M/s, &amp;) are expanded before comparing. A GSTIN that is not on record is billed (the check was completed); only errors are refunded. Dates are <code>DD/MM/YYYY</code> as published by the GST portal.</div>
 
         <h2 id="bank">Bank account verification</h2>
         <p>Confirms a bank account exists and returns the <strong>account holder's name as registered with the bank</strong>, with the bank, branch and MICR. Works with all IMPS-enabled banks in India. This is a <strong>penny drop</strong>: ₹1 is sent to the account to check it, so the holder may see a ₹1 credit.</p>
@@ -918,7 +983,7 @@ Content-Type: application/json`}</Code>
 {
   "request_id": "7a2e…",
   "mode": "live",
-  "account_number": "XXXXXXXXXXX1191",
+  "account_number": "026291800001191",
   "ifsc": "YESB0000262",
   "valid": true,
   "account_status": "VALID",
@@ -933,9 +998,61 @@ Content-Type: application/json`}</Code>
   "reference_id": "5205950"
 }
 
-// Invalid account (not billed)
-{ "request_id": "…", "mode": "live", "account_number": "XXXXXXXX0000", "ifsc": "HDFC0001234", "valid": false, "account_status": "INVALID", "reason": "…", "name_entered": null, "refunded": true }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> the bank's answer can take up to 30 seconds, so use a timeout of at least 45 seconds. If a request times out, check History before sending it again: the ₹1 may already have been sent. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent); titles such as Mr, Mrs and M/s are ignored. Invalid accounts are not billed. Banks that are not on IMPS (e.g. Deutsche Bank) return <code>422 BANK_UNREACHABLE</code>, also not billed.</div>
+// Invalid account (billed: the check was completed)
+{ "request_id": "…", "mode": "live", "account_number": "123456780000", "ifsc": "HDFC0001234", "valid": false, "account_status": "INVALID", "reason": "…", "name_entered": null }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> the bank's answer can take up to 30 seconds, so use a timeout of at least 45 seconds. If a request times out, check History before sending it again: the ₹1 may already have been sent. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent); titles such as Mr, Mrs and M/s are ignored. Valid and invalid accounts are both billed (the bank answered); only errors are refunded. Banks that are not on IMPS (e.g. Deutsche Bank) return <code>422 BANK_UNREACHABLE</code>, also not billed. An IFSC that is not in the RBI IFSC list returns <code>400 IFSC_NOT_FOUND</code> before any money is sent (not billed): the IMPS network only reads the bank code, so without this check a wrong branch IFSC could still pass.</div>
+
+        <h2 id="bank-bulk">Bulk bank verification</h2>
+        <p>Checks up to <strong>100 bank accounts in one request</strong> (penny drop, same as above). Submit the list, then poll with the <code>bulk_id</code> until <code>status</code> is <code>COMPLETED</code>. Clients can also upload a CSV file in the portal (Bank Account Verification → Bulk upload).</p>
+        <Endpoint method="POST" path="/v1/bank/bulk" />
+        <h4>Request body</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>entries</code></td><td>array</td><td>Yes</td><td>1 to 100 accounts</td></tr>
+            <tr><td><code>entries[].account_number</code></td><td>string</td><td>Yes</td><td>6 to 20 characters, as a string so leading zeros are kept</td></tr>
+            <tr><td><code>entries[].ifsc</code></td><td>string</td><td>Yes</td><td>11-character IFSC of the branch</td></tr>
+            <tr><td><code>entries[].name</code></td><td>string</td><td>No</td><td>Expected holder name, compared with <code>name_at_bank</code></td></tr>
+            <tr><td><code>entries[].reference_id</code></td><td>string</td><td>No</td><td>Your own ID for the row (1 to 40 letters, digits or <code>. _ : / -</code>, unique in the request). Returned on that row so you can match results.</td></tr>
+          </tbody>
+        </table></div>
+        <p>If any row has a mistake, nothing is run and you get <code>400 INVALID_ROWS</code> with an <code>error.rows</code> list (<code>row</code>, <code>code</code>, <code>message</code>).</p>
+        <Endpoint method="GET" path="/v1/bank/bulk/{bulk_id}" />
+        <p>Returns the progress and every row. Free to call; poll every 5 to 10 seconds while <code>status</code> is <code>PROCESSING</code>. Use the same key mode (test or live) that submitted it.</p>
+        <h4>Example</h4>
+        <Tabs tabs={tabs(bankBulk)} />
+        <h4>Response <span className="muted">202 Accepted (live, while processing) · 200 OK (completed)</span></h4>
+        <Code lang="json">{`{
+  "request_id": "7a2e…",
+  "bulk_id": "6750c1f2a9e4b1d2c3f40a11",
+  "created_at": "2026-12-01T10:15:00.000Z",
+  "mode": "live",
+  "status": "COMPLETED",       // PROCESSING, COMPLETED or FAILED
+  "error": null,
+  "total": 2, "pending": 0, "valid": 1, "invalid": 1, "failed": 0,
+  "rows": [
+    {
+      "row": 1,
+      "reference_id": "cust-1",
+      "account_number": "026291800001191",
+      "ifsc": "YESB0000262",
+      "name_entered": "Rohit Sharma",
+      "status": "VERIFIED",      // PENDING, VERIFIED (valid), NOT_VERIFIED (invalid) or FAILED
+      "valid": true,
+      "account_status": "VALID",
+      "name_at_bank": "ROHIT SHARMA",
+      "name_match": "match",
+      "bank_name": "YES BANK",
+      "branch": "SANTACRUZ, MUMBAI",
+      "city": "MUMBAI",
+      "micr": "400532001",
+      "bank_reference_id": "5205950"
+    },
+    { "row": 2, "reference_id": "cust-2", "account_number": "50100012345678", "ifsc": "HDFC0001234",
+      "name_entered": null, "status": "NOT_VERIFIED", "valid": false, "account_status": "INVALID", "reason": "…" }
+  ]
+}`}</Code>
+        <div className="callout"><strong>Good to know:</strong> your balance must cover every row before the request runs (otherwise <code>402 WALLET_LOW</code> and nothing is charged). Each row is billed at the bulk bank verification price (per account, shown on your Wallet page); valid and invalid rows are billed; only rows that fail (a server or bank error) are refunded automatically. If the submit request times out, do not send it again straight away: check History in the portal first, because the ₹1 penny drops may already have gone out. Test keys answer every row at once from the sandbox data, free.</div>
 
         <h2 id="dl">Driving licence verification</h2>
         <p>Checks a driving licence against the transport department (Sarathi) records and returns the holder's name, father's or husband's name, status, validity, vehicle classes, issue date, address and photo. The date of birth must match the licence.</p>
@@ -977,9 +1094,9 @@ Content-Type: application/json`}</Code>
   "photo_base64": "/9j/4AAQSkZJRg…"
 }
 
-// Not found, or wrong date of birth (not billed)
-{ "request_id": "…", "mode": "live", "dl_number": "KA0120000000001", "found": false, "active": false, "status": "NOT_FOUND", "message": "…", "refunded": true }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> check <code>active</code> (or <code>status</code>: Active, Expired, Suspended) and <code>validity</code> before accepting a licence. <code>vehicle_classes</code> uses the RTO codes, e.g. <code>MCWG</code> (motorcycle with gear), <code>LMV</code> (car), <code>TRANS</code> (commercial). <code>photo_base64</code> is a JPEG returned only in this response: we don't store it, so save it on your side if you need it. A licence that is not found (or whose date of birth doesn't match) is not billed.</div>
+// Not found, or wrong date of birth (billed: the check was completed)
+{ "request_id": "…", "mode": "live", "dl_number": "KA0120000000001", "found": false, "active": false, "status": "NOT_FOUND", "message": "…" }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> check <code>active</code> (or <code>status</code>: Active, Expired, Suspended) and <code>validity</code> before accepting a licence. <code>vehicle_classes</code> uses the RTO codes, e.g. <code>MCWG</code> (motorcycle with gear), <code>LMV</code> (car), <code>TRANS</code> (commercial). <code>photo_base64</code> is a JPEG returned only in this response: we don't store it, so save it on your side if you need it. A licence that is not found (or whose date of birth doesn't match) is billed (the check was completed); only errors are refunded.</div>
 
         <h2 id="voter">Voter ID verification</h2>
         <p>Checks a Voter ID (<strong>EPIC</strong>) number against the Election Commission's electoral roll and returns the voter's name (also in the regional language), father's or husband's name, gender, age, address, assembly and parliamentary constituency, part, serial number and polling station.</p>
@@ -1026,9 +1143,9 @@ Content-Type: application/json`}</Code>
   "polling_station": "Govt. School Noida Sec 5"
 }
 
-// Not found (not billed)
-{ "request_id": "…", "mode": "live", "epic_number": "XYZ9999999", "found": false, "message": "Voter ID not found on the electoral roll", "name_entered": null, "refunded": true }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> <code>age</code> is as printed on the electoral roll; <code>dob</code> is often <code>null</code>. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An EPIC number that is not on the roll is not billed.</div>
+// Not found (billed: the check was completed)
+{ "request_id": "…", "mode": "live", "epic_number": "XYZ9999999", "found": false, "message": "Voter ID not found on the electoral roll", "name_entered": null }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> <code>age</code> is as printed on the electoral roll; <code>dob</code> is often <code>null</code>. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An EPIC number that is not on the roll is billed (the check was completed); only errors are refunded.</div>
 
         <h2 id="passport">Passport verification</h2>
         <p>Checks a passport application against the <strong>Passport Seva</strong> records using the <strong>file number</strong> printed on the application receipt (not the passport number in the passport) and the applicant's date of birth. Returns the applicant's name, the application type (Normal or Tatkal) and the date the application was received.</p>
@@ -1059,9 +1176,9 @@ Content-Type: application/json`}</Code>
   "application_received_date": "2025-11-03"
 }
 
-// Not found, or wrong date of birth (not billed)
-{ "request_id": "…", "mode": "live", "file_number": "PA1000000000009", "found": false, "message": "…", "name_entered": null, "refunded": true }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> this confirms that a passport <em>application</em> exists for that person; it does not return the passport number or its expiry. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An application that is not found (or whose date of birth doesn't match) is not billed.</div>
+// Not found, or wrong date of birth (billed: the check was completed)
+{ "request_id": "…", "mode": "live", "file_number": "PA1000000000009", "found": false, "message": "…", "name_entered": null }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> this confirms that a passport <em>application</em> exists for that person; it does not return the passport number or its expiry. <code>name_match</code> is <code>match</code>, <code>partial</code>, <code>mismatch</code> or <code>null</code> (no name sent). An application that is not found (or whose date of birth doesn't match) is billed (the check was completed); only errors are refunded.</div>
 
         <h2 id="court-search">Court case search</h2>
         <p>Searches Indian court records (Supreme Court, High Courts, district courts and tribunals) for cases where a person or company is a party. Instant. Each call (each page) is billed, whether or not cases are found.</p>
@@ -1184,9 +1301,9 @@ Content-Type: application/json`}</Code>
   "remarks": "success"
 }
 
-// Aadhaar number does not exist (not billed)
-{ "request_id": "…", "mode": "live", "aadhaar_number": "234567900000", "found": false, "message": "…", "refunded": true }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> the response echoes the Aadhaar number you sent; it is stored masked (last 4 digits) in History. <code>gender</code> is <code>M</code>, <code>F</code> or <code>T</code>. <code>mobile_last_digits</code> are the last 3 digits of the linked mobile. <code>less_info: true</code> means UIDAI returned limited details. An Aadhaar number that doesn't exist is not billed.</div>
+// Aadhaar number does not exist (billed: the check was completed)
+{ "request_id": "…", "mode": "live", "aadhaar_number": "234567900000", "found": false, "message": "…" }`}</Code>
+        <div className="callout"><strong>Good to know:</strong> the response echoes the Aadhaar number you sent; it is stored masked (last 4 digits) in History. <code>gender</code> is <code>M</code>, <code>F</code> or <code>T</code>. <code>mobile_last_digits</code> are the last 3 digits of the linked mobile. <code>less_info: true</code> means UIDAI returned limited details. An Aadhaar number that doesn't exist is billed (the check was completed); only errors are refunded.</div>
 
         <h2 id="postman">Test with Postman</h2>
         <p>Try every endpoint without writing code. The collection already has the requests, sample bodies and automatic checks.</p>
@@ -1280,6 +1397,7 @@ Content-Type: application/json`}</Code>
             <tr><td>GST verify</td><td>Any other valid GSTIN</td><td><code>found: false</code> (not found)</td></tr>
             <tr><td>Bank verify</td><td>Account <code>026291800001191</code> with IFSC <code>YESB0000262</code>, or <code>50100012345678</code> with IFSC <code>HDFC0001234</code> (a wrong IFSC returns <code>valid: false</code>)</td><td><code>valid: true</code>, sample holder name and bank</td></tr>
             <tr><td>Bank verify</td><td>Any other account number</td><td><code>valid: false</code> (invalid account)</td></tr>
+            <tr><td>Bulk bank</td><td>Same accounts as Bank verify, up to 100 per request</td><td>Completes at once (<code>status: COMPLETED</code>), each row answered as above</td></tr>
             <tr><td>Driving licence</td><td><code>KA0120190001234</code> with dob <code>1990-01-15</code></td><td><code>status: Active</code>, Rohit Sharma</td></tr>
             <tr><td>Driving licence</td><td><code>MH0220100005678</code> with dob <code>1985-06-20</code></td><td><code>status: Expired</code>, <code>active: false</code></td></tr>
             <tr><td>Driving licence</td><td>Any other licence, or a wrong date of birth</td><td><code>found: false</code></td></tr>

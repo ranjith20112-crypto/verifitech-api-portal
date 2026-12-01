@@ -68,10 +68,10 @@ export async function countChecks(owner, from, to) {
 
 /** Every check in the statement's period, oldest first. */
 export async function statementItems(st, limit = MAX_ITEMS) {
-  const rows = await Verification.find(matchFor(st.owner, st.from, st.to), { type: 1, status: 1, reference: 1, contact: 1, uid: 1, source: 1, createdAt: 1, chargedPaise: 1 })
+  const rows = await Verification.find(matchFor(st.owner, st.from, st.to), { type: 1, status: 1, reference: 1, contact: 1, uid: 1, source: 1, createdAt: 1, chargedPaise: 1, bulkId: 1 })
     .sort({ createdAt: 1 }).limit(limit).lean();
   return rows.map((v) => ({
-    _id: v._id, at: v.createdAt, type: v.type, service: TYPE_NAMES[v.type] || v.type,
+    _id: v._id, at: v.createdAt, type: v.type, service: v.bulkId ? 'Bulk bank verification' : TYPE_NAMES[v.type] || v.type,
     reference: v.reference || v.contact || v.uid || '—', result: outcomeOf(v), source: v.source === 'api' ? 'API' : 'Portal', amount: (v.chargedPaise || 0) / 100,
   }));
 }
