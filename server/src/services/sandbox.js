@@ -165,10 +165,6 @@ export function sandboxBank(body) {
   if (d.ifsc !== input.ifsc) {
     return { data: { account_number: input.account, ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `IFSC does not match this account (in Test mode use ${d.ifsc} for this account)`, name_entered: input.name || null } };
   }
-  // Like the real bank check: the account only verifies with its own branch IFSC
-  if (d.ifsc !== input.ifsc) {
-    return { data: { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `IFSC does not match this account (in Test mode use ${d.ifsc} for this account)`, name_entered: input.name || null } };
-  }
   return { data: bankResult(d, input) };
 }
 
