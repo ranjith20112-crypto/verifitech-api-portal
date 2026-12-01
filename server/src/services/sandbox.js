@@ -149,8 +149,8 @@ export function sandboxGst(body) {
 
 // Bank account test data (test keys / portal Test mode only)
 export const DUMMY_BANK_ACCOUNTS = {
-  '026291800001191': { name_at_bank: 'ROHIT SHARMA', bank_name: 'YES BANK', branch: 'SANTACRUZ, MUMBAI', city: 'MUMBAI', micr: '400532001', account_status: 'VALID', account_status_code: 'ACCOUNT_IS_VALID', reference_id: '5205950' },
-  '50100012345678': { name_at_bank: 'ABC DEMO PRIVATE LIMITED', bank_name: 'HDFC BANK', branch: 'MG ROAD, BENGALURU', city: 'BENGALURU', micr: '560240002', account_status: 'VALID', account_status_code: 'ACCOUNT_IS_VALID', reference_id: '5205951' },
+  '026291800001191': { ifsc: 'YESB0000262', name_at_bank: 'ROHIT SHARMA', bank_name: 'YES BANK', branch: 'SANTACRUZ, MUMBAI', city: 'MUMBAI', micr: '400532001', account_status: 'VALID', account_status_code: 'ACCOUNT_IS_VALID', reference_id: '5205950' },
+  '50100012345678': { ifsc: 'HDFC0001234', name_at_bank: 'ABC DEMO PRIVATE LIMITED', bank_name: 'HDFC BANK', branch: 'MG ROAD, BENGALURU', city: 'BENGALURU', micr: '560240002', account_status: 'VALID', account_status_code: 'ACCOUNT_IS_VALID', reference_id: '5205951' },
   '123456780000': null, // invalid account
 };
 
@@ -160,6 +160,10 @@ export function sandboxBank(body) {
   const d = DUMMY_BANK_ACCOUNTS[input.account];
   if (!d) {
     return { data: { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `Invalid account number (in Test mode only ${Object.keys(DUMMY_BANK_ACCOUNTS).slice(0, 2).join(' and ')} are valid)`, name_entered: input.name || null } };
+  }
+  // Like the real bank check: the account only verifies with its own branch IFSC
+  if (d.ifsc !== input.ifsc) {
+    return { data: { account_number: maskAccount(input.account), ifsc: input.ifsc, valid: false, account_status: 'INVALID', reason: `IFSC does not match this account (in Test mode use ${d.ifsc} for this account)`, name_entered: input.name || null } };
   }
   return { data: bankResult(d, input) };
 }
