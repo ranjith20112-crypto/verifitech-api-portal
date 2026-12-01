@@ -1278,7 +1278,7 @@ Content-Type: application/json`}</Code>
             <tr><td>GST verify</td><td><code>29AAACV1234C1Z5</code></td><td><code>gst_status: Active</code>, ABC DEMO Private Limited</td></tr>
             <tr><td>GST verify</td><td><code>27AAAFT4321H1ZM</code></td><td><code>gst_status: Cancelled</code>, <code>active: false</code></td></tr>
             <tr><td>GST verify</td><td>Any other valid GSTIN</td><td><code>found: false</code> (not found)</td></tr>
-            <tr><td>Bank verify</td><td>Account <code>026291800001191</code> or <code>50100012345678</code>, any IFSC</td><td><code>valid: true</code>, sample holder name and bank</td></tr>
+            <tr><td>Bank verify</td><td>Account <code>026291800001191</code> with IFSC <code>YESB0000262</code>, or <code>50100012345678</code> with IFSC <code>HDFC0001234</code> (a wrong IFSC returns <code>valid: false</code>)</td><td><code>valid: true</code>, sample holder name and bank</td></tr>
             <tr><td>Bank verify</td><td>Any other account number</td><td><code>valid: false</code> (invalid account)</td></tr>
             <tr><td>Driving licence</td><td><code>KA0120190001234</code> with dob <code>1990-01-15</code></td><td><code>status: Active</code>, Rohit Sharma</td></tr>
             <tr><td>Driving licence</td><td><code>MH0220100005678</code> with dob <code>1985-06-20</code></td><td><code>status: Expired</code>, <code>active: false</code></td></tr>
