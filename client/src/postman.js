@@ -145,7 +145,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('valid is true / false', () => pm.expect(r.valid).to.be.a('boolean'));",
             "console.log(r.valid ? 'Valid: ' + r.name_at_bank + ' | ' + r.bank_name + ' | name ' + r.name_match : 'Invalid: ' + r.reason);",
-          ], 'Test key: 026291800001191 and 50100012345678 are valid, any other account is invalid. Live key: sends ₹1 to the real account (each valid account is billed; invalid accounts are free). The sample is skipped automatically with a live key.', skipIfLive),
+          ], 'Test key: 026291800001191 (IFSC YESB0000262) and 50100012345678 (IFSC HDFC0001234) are valid; any other account, or a wrong IFSC, is invalid. Live key: sends ₹1 to the real account (each valid account is billed; invalid accounts are free). The sample is skipped automatically with a live key.', skipIfLive),
         ],
       },
       {
