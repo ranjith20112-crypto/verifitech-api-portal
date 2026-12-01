@@ -96,7 +96,7 @@ export default function BankPage() {
 
   return (
     <>
-      <div className="page-head"><h1>Bank account verification</h1><PriceTag wallet={wallet} type="BANK" testMode={testMode} /></div>
+      <div className="page-head"><h1>Bank account verification</h1><PriceTag wallet={wallet} type={tab === 'bulk' ? 'BANK_BULK' : 'BANK'} testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Confirms a bank account is real and returns the <strong>account holder's name as registered with the bank</strong>, plus the bank and branch. Works with all IMPS-enabled banks in India. <strong>₹1 is sent to the account</strong> to check it (penny drop).</p>
         {testMode && (
@@ -115,7 +115,7 @@ export default function BankPage() {
           <button type="button" role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'on' : ''} onClick={() => setTab('single')}>Single check</button>
           <button type="button" role="tab" aria-selected={tab === 'bulk'} className={tab === 'bulk' ? 'on' : ''} onClick={() => setTab('bulk')}>Bulk upload (CSV)</button>
         </div>
-        {tab === 'bulk' ? <BankBulk testMode={testMode} low={!testMode && !!wallet?.blocked?.BANK_BULK} /> : <>
+        {tab === 'bulk' ? <BankBulk testMode={testMode} low={!testMode && !!wallet?.blocked?.BANK_BULK} price={wallet?.prices?.BANK_BULK} /> : <>
         <form onSubmit={submit}>
           <div className="grid2">
             <div>

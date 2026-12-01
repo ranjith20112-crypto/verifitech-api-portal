@@ -77,6 +77,36 @@ export async function chargeForCheck(username, product, description) {
   return { txn, pricePaise: price, balancePaise: user.walletPaise };
 }
 
+/**
+ * Takes one amount for a batch (e.g. a bulk upload: price per account × number of accounts) as a single wallet
+ * transaction. Returns { txn, amountPaise, balancePaise } or { error } like chargeForCheck when the balance is too low.
+ */
+export async function chargeAmount(username, product, amountPaise, description) {
+  if (amountPaise <= 0) return { txn: null, amountPaise: 0 };
+  const user = await User.findOneAndUpdate({ username, walletPaise: { $gte: amountPaise } }, { $inc: { walletPaise: -amountPaise } }, { new: true });
+  if (!user) {
+    return { error: { status: 402, body: { error: { code: 'WALLET_LOW', message: 'Your account balance is not enough for this upload, so nothing was run. Request a recharge from your administrator, or upload fewer rows.' } } } };
+  }
+  let txn;
+  try {
+    txn = await WalletTxn.create({ owner: username, type: 'charge', amountPaise, balanceAfterPaise: user.walletPaise, description, product });
+  } catch (e) {
+    await User.updateOne({ username }, { $inc: { walletPaise: amountPaise } });
+    throw e;
+  }
+  if (user.walletPaise < await lowBalancePaise()) alertLowBalance(user, user.walletPaise, 'low');
+  return { txn, amountPaise, balancePaise: user.walletPaise };
+}
+
+/** Gives back part (or all) of a batch charge, e.g. one failed row of a bulk upload. Returns the new balance or null. */
+export async function refundAmount(owner, product, amountPaise, reason) {
+  if (!(amountPaise > 0)) return null;
+  const user = await User.findOneAndUpdate({ username: owner }, { $inc: { walletPaise: amountPaise } }, { new: true });
+  if (!user) return null;
+  await WalletTxn.create({ owner, type: 'refund', amountPaise, balanceAfterPaise: user.walletPaise, description: reason, product });
+  return user.walletPaise;
+}
+
 // ---------- Low-balance alerts for the super admin ----------
 let thresholdCache = { at: 0, paise: 10000 };
 /** Low-balance threshold in paise (Dashboard → Client wallets; default ₹100). Cached for 15 s. */

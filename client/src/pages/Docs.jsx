@@ -1016,7 +1016,7 @@ Content-Type: application/json`}</Code>
             <tr><td><code>entries[].reference_id</code></td><td>string</td><td>No</td><td>Your own ID for the row (1 to 40 letters, digits or <code>. _ : / -</code>, unique in the request). Returned on that row so you can match results.</td></tr>
           </tbody>
         </table></div>
-        <p>If any row has a mistake, nothing is run and you get <code>400 INVALID_ROWS</code> with an <code>error.rows</code> list (<code>row</code>, <code>code</code>, <code>message</code>).</p>
+        <p>If any row has a mistake, nothing is run and you get <code>400 INVALID_ROWS</code> with an <code>error.rows</code> list (<code>row</code>, <code>code</code>, <code>message</code>). The same <code>account_number</code> + <code>ifsc</code> may appear only once per request (<code>DUPLICATE_ROW</code>): repeated penny drops to one account can get it blocked by the bank.</p>
         <Endpoint method="GET" path="/v1/bank/bulk/{bulk_id}" />
         <p>Returns the progress and every row. Free to call; poll every 5 to 10 seconds while <code>status</code> is <code>PROCESSING</code>. Use the same key mode (test or live) that submitted it.</p>
         <h4>Example</h4>
@@ -1052,7 +1052,7 @@ Content-Type: application/json`}</Code>
       "name_entered": null, "status": "NOT_VERIFIED", "valid": false, "account_status": "INVALID", "reason": "…" }
   ]
 }`}</Code>
-        <div className="callout"><strong>Good to know:</strong> your balance must cover every row before the request runs (otherwise <code>402 WALLET_LOW</code> and nothing is charged). Each row is billed at the bulk bank verification price (per account, shown on your Wallet page); valid and invalid rows are billed; only rows that fail (a server or bank error) are refunded automatically. If the submit request times out, do not send it again straight away: check History in the portal first, because the ₹1 penny drops may already have gone out. Test keys answer every row at once from the sandbox data, free.</div>
+        <div className="callout"><strong>Good to know:</strong> your balance must cover every row before the request runs (otherwise <code>402 WALLET_LOW</code> and nothing is charged). The request is billed once: bulk bank verification price per account × number of rows (e.g. ₹5 × 6 = ₹30), and the response shows <code>price_per_account</code>, <code>amount_charged</code> and <code>amount_refunded</code>; valid and invalid rows are billed; only rows that fail (a server or bank error) are refunded automatically. If the submit request times out, do not send it again straight away: check History in the portal first, because the ₹1 penny drops may already have gone out. Test keys answer every row at once from the sandbox data, free.</div>
 
         <h2 id="dl">Driving licence verification</h2>
         <p>Checks a driving licence against the transport department (Sarathi) records and returns the holder's name, father's or husband's name, status, validity, vehicle classes, issue date, address and photo. The date of birth must match the licence.</p>

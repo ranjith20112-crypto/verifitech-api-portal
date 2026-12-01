@@ -9,6 +9,7 @@ const rowSchema = new mongoose.Schema(
     ifsc: String,
     name: String,               // name entered (optional), for the name-match check
     status: { type: String, enum: ['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'], default: 'PENDING' },
+    retry: { type: Boolean, default: false }, // the bulk route rejected it: re-check through the single route
     result: mongoose.Schema.Types.Mixed,
     verificationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Verification' },
     txnId: { type: mongoose.Schema.Types.ObjectId, ref: 'WalletTxn' },
@@ -25,6 +26,10 @@ const bankBulkSchema = new mongoose.Schema(
     apiKeyId: { type: mongoose.Schema.Types.ObjectId, ref: 'ApiKey' },
     status: { type: String, enum: ['PROCESSING', 'COMPLETED', 'FAILED'], default: 'PROCESSING' },
     error: { code: String, message: String },
+    unitPaise: { type: Number, default: 0 },     // price per account (bulk bank price) at upload time
+    chargedPaise: { type: Number, default: 0 },  // one wallet charge for the file: unitPaise × rows
+    refundedPaise: { type: Number, default: 0 }, // given back for rows that failed (errors only)
+    chargeTxnId: { type: mongoose.Schema.Types.ObjectId, ref: 'WalletTxn' },
     ekoBulkRefId: String,       // bulk_reference_id from Eko, used to poll the status
     ekoTid: String,
     lastPolledAt: Date,

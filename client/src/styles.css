@@ -622,3 +622,5 @@ table.by-client tfoot td { border-top: 2px solid var(--border-strong); backgroun
 
 /* Bank account number: shown in full and highlighted */
 .acct-no { font-family: var(--mono, ui-monospace, monospace); font-weight: 700; color: var(--primary); letter-spacing: .02em; }
+.bulk-total { background: var(--primary-soft); border-color: var(--primary-ring); }
+.bulk-total strong { color: var(--primary); font-size: 15px; }

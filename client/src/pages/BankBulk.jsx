@@ -6,6 +6,7 @@ const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const ACCOUNT_RE = /^[0-9A-Z]{6,20}$/;
 const STATUS = { VERIFIED: ['verified', 'Valid'], NOT_VERIFIED: ['failed', 'Invalid'], FAILED: ['failed', 'Failed'], PENDING: ['pending', 'Checking…'] };
 const MATCH = { match: 'Matches', partial: 'Partly matches', mismatch: 'Does not match' };
+const inr = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** Small CSV parser: commas, quoted fields ("a, b"), "" inside quotes, CRLF. */
 function parseCsv(textIn) {
@@ -44,6 +45,7 @@ function readRows(textIn) {
   const col = (names, fallback) => { const i = head.findIndex((h) => names.includes(h)); return hasHead ? i : fallback; };
   const a = col(ACC_HEAD, 0), f = col(IFSC_HEAD, 1), n = col(NAME_HEAD, 2);
   if (hasHead && (a < 0 || f < 0)) return { rows: [], problems: ['The header row needs an "account_number" column and an "ifsc" column'] };
+  const firstRow = new Map(); // account|ifsc → first row number
   const rows = (hasHead ? grid.slice(1) : grid).map((r, i) => {
     const account_number = String(r[a] ?? '').replace(/[\s-]/g, '').toUpperCase();
     const ifsc = String(r[f] ?? '').replace(/\s+/g, '').toUpperCase();
@@ -51,6 +53,9 @@ function readRows(textIn) {
     const err = !ACCOUNT_RE.test(account_number) ? 'Account number must be 6 to 20 digits'
       : !IFSC_RE.test(ifsc) ? 'IFSC must be 11 characters, e.g. HDFC0001234'
       : name && name.length < 2 ? 'Name is too short' : null;
+    const key = `${account_number}|${ifsc}`;
+    if (!err && firstRow.has(key)) return { line: i + 1, account_number, ifsc, name, err: `Duplicate of row ${firstRow.get(key)} (same account and IFSC)`, dup: true };
+    if (!err) firstRow.set(key, i + 1);
     return { line: i + 1, account_number, ifsc, name, err };
   });
   return { rows, problems: [] };
@@ -69,12 +74,11 @@ function downloadCsv(filename, lines) {
 const TEMPLATE = [['account_number', 'ifsc', 'name']];
 const TEST_SAMPLE = [
   ['account_number', 'ifsc', 'name'],
-  ['026291800001191', 'YESB0000262', 'Rohit Sharma'],             // valid, name matches
-  ['50100012345678', 'HDFC0001234', 'ABC Demo Private Limited'], // valid, name matches
-  ['026291800001191', 'YESB0000262', 'Priya Nair'],               // valid, name does not match
-  ['50100012345678', 'SBIN0001234', ''],                          // wrong IFSC: invalid
-  ['123456780000', 'HDFC0001234', ''],                            // unknown account: invalid
-];
+  ['026291800001191', 'YESB0000262', 'Rohit Sharma'], // valid, name matches
+  ['50100012345678', 'HDFC0001234', 'Priya Nair'],    // valid, name does not match
+  ['50100012345678', 'SBIN0001234', ''],              // wrong IFSC: invalid
+  ['123456780000', 'HDFC0001234', ''],                // unknown account: invalid
+];  // every account + IFSC appears once: duplicates are refused
 
 function Results({ job }) {
   const exportCsv = () => downloadCsv(`bank-results-${job.id.slice(-6)}.csv`, [
@@ -92,6 +96,12 @@ function Results({ job }) {
         {job.failed > 0 && <> <span className="pill failed">{job.failed} failed</span></>}
         {job.pending > 0 && <> <span className="pill pending">{job.pending} checking…</span></>}
       </p>
+      {job.mode === 'live' && job.price_per_account != null && (
+        <div className="cost-line">
+          <span>Charged: <strong>{job.total} × {inr(job.price_per_account)} = {inr(job.amount_charged)}</strong></span>
+          {job.amount_refunded > 0 && <span>Refunded for failed rows: {inr(job.amount_refunded)} · Net {inr(job.amount_charged - job.amount_refunded)}</span>}
+        </div>
+      )}
       {job.pending > 0 && <p className="small muted">The bank is checking these accounts. This page updates by itself; you can also leave and come back later.</p>}
       {job.error && <Alert>{job.error.message}{' '}You were not charged.</Alert>}
       <div className="table-wrap">
@@ -121,7 +131,7 @@ function Results({ job }) {
   );
 }
 
-export default function BankBulk({ testMode, low }) {
+export default function BankBulk({ testMode, low, price }) {
   const [file, setFile] = useState(null);       // { name, rows, problems }
   const [job, setJob] = useState(null);
   const [uploads, setUploads] = useState([]);
@@ -183,12 +193,12 @@ export default function BankBulk({ testMode, low }) {
   return (
     <>
       <p className="muted">
-        Upload a CSV file with up to <strong>{maxRows}</strong> accounts: columns <code>account_number</code>, <code>ifsc</code> and an optional <code>name</code>.
-        {testMode ? ' In Test mode every row is answered from the sample data and nothing is charged.' : ' Each account is charged at the bulk bank price, whether it is valid or invalid. Only failed checks (a server or bank error) are refunded.'}
+        Upload a CSV file with up to <strong>{maxRows}</strong> accounts: columns <code>account_number</code>, <code>ifsc</code> and an optional <code>name</code>. Each account may appear <strong>only once</strong> per file.
+        {testMode ? ' In Test mode every row is answered from the sample data and nothing is charged.' : ` The total is worked out from the number of rows: ${price != null ? `${inr(price)} per account` : 'the bulk price per account'} × rows, deducted once when you upload. Valid and invalid accounts are charged; only rows that fail (a server or bank error) are refunded.`}
       </p>
       <div className="form-actions" style={{ marginTop: 0 }}>
         <button type="button" className="secondary sm" onClick={() => downloadCsv('bank-bulk-template.csv', TEMPLATE)}>Download CSV template</button>
-        {testMode && <button type="button" className="secondary sm" onClick={() => downloadCsv('bank-bulk-test-sample.csv', TEST_SAMPLE)}>Download test sample (5 rows)</button>}
+        {testMode && <button type="button" className="secondary sm" onClick={() => downloadCsv('bank-bulk-test-sample.csv', TEST_SAMPLE)}>Download test sample (4 rows)</button>}
       </div>
       <label htmlFor="bulk-file">CSV file</label>
       <input id="bulk-file" ref={input} type="file" accept=".csv,text/csv" onChange={pick} />
@@ -198,9 +208,16 @@ export default function BankBulk({ testMode, low }) {
       {file && !file.problems.length && (
         <div className="cost-line">
           <span><strong>{file.rows.length}</strong> row(s) in {file.name}</span>
-          <span>{bad.length ? <span className="err-text">{bad.length} row(s) need fixing</span> : tooMany ? <span className="err-text">More than {maxRows} rows: split the file</span> : 'Ready to verify'}</span>
+          <span>{bad.length ? <span className="err-text">{bad.length} row(s) need fixing{bad.some((r) => r.dup) ? ` (${bad.filter((r) => r.dup).length} duplicate${bad.filter((r) => r.dup).length === 1 ? '' : 's'})` : ''}</span> : tooMany ? <span className="err-text">More than {maxRows} rows: split the file</span> : 'Ready to verify'}</span>
         </div>
       )}
+      {ready && !testMode && price != null && (
+        <div className="cost-line bulk-total">
+          <span>Amount to be deducted</span>
+          <span><strong>{file.rows.length} account{file.rows.length === 1 ? '' : 's'} × {inr(price)} = {inr(price * file.rows.length)}</strong></span>
+        </div>
+      )}
+      {ready && testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> {file.rows.length} account{file.rows.length === 1 ? '' : 's'} · Free in test mode</span></div>}
       {bad.length > 0 && (
         <div className="table-wrap" style={{ marginTop: 10 }}>
           <table className="compact">
@@ -210,7 +227,7 @@ export default function BankBulk({ testMode, low }) {
         </div>
       )}
       <div className="form-actions">
-        <button type="button" disabled={!ready || loading || low} onClick={submit}>{loading ? 'Uploading…' : `Verify ${file?.rows.length || ''} account${file?.rows.length === 1 ? '' : 's'}`}</button>
+        <button type="button" disabled={!ready || loading || low} onClick={submit}>{loading ? 'Uploading…' : `Verify ${file?.rows.length || ''} account${file?.rows.length === 1 ? '' : 's'}${ready && !testMode && price != null ? ` (${inr(price * file.rows.length)})` : ''}`}</button>
       </div>
       {error && <Alert>{error}</Alert>}
       {rowErrors.length > 0 && <ul className="small">{rowErrors.map((r) => <li key={r.row}>Row {r.row}: {r.message}</li>)}</ul>}

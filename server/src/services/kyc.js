@@ -622,6 +622,24 @@ export function bankResult(raw = {}, input) {
   };
 }
 
+/**
+ * One penny drop through Eko's single (sync) route, without charging: used to re-check bulk rows that the bulk route
+ * rejected. Returns { status: 'VERIFIED' | 'NOT_VERIFIED', result } for a real bank answer, or { status: 'FAILED', reason }.
+ */
+export async function bankSyncCheck(input) {
+  const { ok, status, data } = await callEko(EKO_BANK_PATH(), { bank_account: input.account, ifsc: input.ifsc });
+  if (!ok && status === 422 && bankAccountInvalid(data)) {
+    return { status: 'NOT_VERIFIED', result: { valid: false, account_status: 'INVALID', reason: String(data?.message || 'The bank reported this account as invalid').trim() } };
+  }
+  const st = `${data?.data?.account_status || ''} ${data?.data?.account_status_code || ''}`;
+  if (!ok || (!/ACCOUNT_IS_VALID/i.test(st) && /REJECT|FAIL|ERROR|TIMEOUT|UNAVAILABLE|NOT_PROCESSED|CANCEL/i.test(st))) {
+    return { status: 'FAILED', reason: String(data?.message || 'The bank could not verify this account right now. Try again later.').trim() };
+  }
+  const { account_number: _a, ifsc: _i, name_entered: _n, ...result } = withBranch(bankResult(data.data || {}, input), await lookupIfsc(input.ifsc));
+  if (!result.valid) result.reason = String(data?.message || result.account_status || 'The bank reported this account as invalid');
+  return { status: result.valid ? 'VERIFIED' : 'NOT_VERIFIED', result };
+}
+
 // Eko's answer when the account itself is bad (rather than the bank or the network)
 const bankAccountInvalid = (data) => /invalid|not\s*exist|no\s*such|closed|frozen|blocked|dormant|inactive|not\s*found/i.test(`${data?.code || ''} ${data?.message || ''}`);
 
@@ -662,6 +680,17 @@ export async function verifyBank(body, meta) {
     return { status: status === 422 ? 422 : status, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
   }
 
+  // REJECTED / FAILED from the provider (no ₹1 was sent) is an error, not an invalid account: record it as failed and refund
+  const st = `${data.data?.account_status || ''} ${data.data?.account_status_code || ''}`;
+  if (!/ACCOUNT_IS_VALID/i.test(st) && /REJECT|FAIL|ERROR|TIMEOUT|UNAVAILABLE|NOT_PROCESSED|CANCEL/i.test(st)) {
+    const e = { code: 'BANK_CHECK_REJECTED', message: /REJECT/i.test(st)
+      ? 'The verification service rejected this check before it reached the bank (this can happen when the same account is checked many times in a short period). Try again later.'
+      : 'The bank could not verify this account right now. Try again later.' };
+    const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} failed (${e.code})`);
+    return { status: 422, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
   const result = { ...withBranch(bankResult(data.data || {}, input), branchInfo), tid: text(data.data?.tid) };
   const record = await Verification.create({ ...common, status: result.valid ? 'VERIFIED' : 'NOT_VERIFIED', result: { ...result, name: result.name_at_bank }, chargedPaise: charge.pricePaise, ...meta });
   linkTxn(charge.txn, record);
