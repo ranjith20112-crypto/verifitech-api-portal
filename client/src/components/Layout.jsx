@@ -26,6 +26,7 @@ const I = {
   book: <svg viewBox="0 0 24 24"><path d="M18 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM9 4h2v5l-1-.8L9 9V4zm9 16H6V4h1v9l3-2.3 3 2.3V4h5v16z"/></svg>,
   wallet: <svg viewBox="0 0 24 24"><path d="M21 7h-1V5a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM5 5h13v2H5a1 1 0 0 1 0-2zm15 14H5a1 1 0 0 1-1-1V8.8c.3.1.6.2 1 .2h15v3h-4a2 2 0 0 0 0 4h4v3zm0-5h-4v-0h4v0z"/></svg>,
   invoice: <svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2 3 2V5a2 2 0 0 0-2-2zm-3 12H8v-2h8v2zm0-4H8V9h8v2z"/></svg>,
+  vendor: <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm12.5 0a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM6 6v3h3V6H6zm9 0v3h3V6h-3zM6 15v3h3v-3H6z"/></svg>,
   bell: <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 1 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>,
   bellOff: <svg viewBox="0 0 24 24"><path d="M20 18.7 5.3 4 4 5.3l2.4 2.4A6 6 0 0 0 6 10v6l-2 2v1h13.7l2 2 1.3-1.3-1-1zM12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-7.2V10a6 6 0 0 0-5-5.9V3a1 1 0 1 0-2 0v1.1c-.6.1-1.2.4-1.7.7L18 14.8z"/></svg>,
   install: <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>,
@@ -64,6 +65,7 @@ const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/admin-keys', label: 'API keys', icon: I.key },
   { to: '/wallet-requests', label: 'Recharge requests', icon: I.wallet, badge: 'walletRequests' },
   { to: '/admin-invoices', label: 'Statements & invoices', icon: I.invoice },
+  { to: '/vendors', label: 'API vendors', icon: I.vendor },
 ] }];
 
 /** One-time hint for the admin to switch notifications on (dismissible, remembered on this device). */

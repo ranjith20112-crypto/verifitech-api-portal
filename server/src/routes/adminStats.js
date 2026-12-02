@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import WalletRequest from '../models/WalletRequest.js';
 import ApiSettings from '../models/ApiSettings.js';
 import { lowBalancePaise, clearLowBalanceCache, prices } from '../services/wallet.js';
+import { vendorReport } from '../services/vendors.js';
 
 // Super admin: how many checks of each type were run, across all clients (live checks only; Test mode isn't recorded)
 const router = Router();
@@ -21,6 +22,9 @@ function since(period) {
   if (period === 'month') return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - IST);
   return null; // all time
 }
+
+// GET /api/admin/stats/vendors → which vendor runs each verification, and whether its keys are set (no secrets)
+router.get('/vendors', (_req, res) => res.json(vendorReport()));
 
 // GET /api/admin/stats?period=today|7d|30d|month|all
 router.get('/', async (req, res) => {

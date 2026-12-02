@@ -1,3 +1,4 @@
+import { vendorFor } from '../services/vendors.js';
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import ReportFile from '../models/ReportFile.js';
@@ -27,7 +28,8 @@ router.get('/', async (req, res) => {
     Verification.find(filter, fields(req)).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Verification.countDocuments(filter),
   ]);
-  res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  // The super admin also sees which vendor ran each check (never shown to clients)
+  res.json({ items: req.role === 'superadmin' ? items.map((v) => ({ ...v, vendor: vendorFor(v) })) : items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
 });
 
 // GET /api/verifications/stats
@@ -57,7 +59,7 @@ router.get('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
   const item = await Verification.findOne({ _id: req.params.id, ...scope(req) }, fields(req)).lean();
   if (!item) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
-  res.json(item);
+  res.json(req.role === 'superadmin' ? { ...item, vendor: vendorFor(item) } : item);
 });
 
 export default router;

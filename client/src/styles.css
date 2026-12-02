@@ -624,3 +624,23 @@ table.by-client tfoot td { border-top: 2px solid var(--border-strong); backgroun
 .acct-no { font-family: var(--mono, ui-monospace, monospace); font-weight: 700; color: var(--primary); letter-spacing: .02em; }
 .bulk-total { background: var(--primary-soft); border-color: var(--primary-ring); }
 .bulk-total strong { color: var(--primary); font-size: 15px; }
+
+/* Super admin: API vendors */
+.vendor-chip { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--primary-soft); color: var(--primary); white-space: nowrap; }
+.tc-vendor { margin-top: 6px; color: var(--text-2); }
+.env-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 11px; border: 1px dashed var(--border-strong); color: var(--text-2); }
+.env-chip.set { border-style: solid; border-color: var(--primary-ring); background: var(--primary-soft); color: var(--primary); }
+.vendor-table td { vertical-align: top; }
+
+/* Public legal pages (Terms, Privacy) */
+.legal-page { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
+.legal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.legal-head nav { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+.legal-body { padding: 28px 32px; line-height: 1.65; }
+.legal-body h1 { margin: 0 0 4px; }
+.legal-body h2 { font-size: 17px; margin: 24px 0 8px; }
+.legal-body ul { padding-left: 20px; margin: 6px 0; }
+.legal-body li { margin: 4px 0; }
+.legal-contact { font-style: normal; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin: 8px 0 12px; }
+.legal-links a { white-space: nowrap; }
+@media (max-width: 640px) { .legal-body { padding: 20px 16px; } }

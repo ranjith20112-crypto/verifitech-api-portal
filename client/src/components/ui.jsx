@@ -137,6 +137,7 @@ export function ProductOf({ className = '' }) {
     <p className={`product-of ${className}`}>
       <strong>VeVerify</strong> · A product of{' '}
       <a href="https://verifitech.com" target="_blank" rel="noopener noreferrer">Verifitech</a> © {new Date().getFullYear()}
+      <span className="legal-links"> · <a href="/terms">Terms &amp; Conditions</a> · <a href="/privacy">Privacy Policy</a></span>
     </p>
   );
 }

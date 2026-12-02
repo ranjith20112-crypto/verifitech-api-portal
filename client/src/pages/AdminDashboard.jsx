@@ -118,6 +118,8 @@ export default function AdminDashboard() {
   const [period, setPeriod] = useState('30d');
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
+  const [vendors, setVendors] = useState(null);
+  useEffect(() => { api('/admin/stats/vendors').then(setVendors).catch(() => {}); }, []);
 
   useEffect(() => {
     setD(null); setError('');
@@ -163,6 +165,7 @@ export default function AdminDashboard() {
                       <div><span>Failed (refunded)</span><span className="muted">{n(s.failed)}</span></div>
                     </div>
                     <div className="tc-foot muted small">{inr(s.revenue)} charged · {n(s.api)} API · {n(s.portal)} portal</div>
+                    {vendors?.byType?.[t] && <div className="tc-vendor small">via <Link to="/vendors" className="vendor-chip">{vendors.byType[t].vendorName}</Link></div>}
                   </div>
                 );
               })}

@@ -6,6 +6,7 @@ import express from 'express';
 import Layer from 'express/lib/router/layer.js';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import { InvoiceSettings } from './models/Invoice.js';
 import rateLimit from 'express-rate-limit';
 import panRoutes from './routes/pan.js';
 import aadhaarRoutes from './routes/aadhaar.js';
@@ -61,6 +62,18 @@ app.get('/api/health', (req, res) => res.json({
   mode: String(process.env.APISATHI_KEY || '').startsWith('live_') ? 'live' : 'test',
   apiBase: publicBase(req),
 }));
+// Public: company details shown on the Terms and Privacy pages (from the invoice seller settings; no login needed)
+app.get('/api/legal', limiter(60), async (_req, res) => {
+  const s = await InvoiceSettings.findById('default').lean().catch(() => null);
+  res.json({
+    companyName: s?.companyName || 'Verifitech',
+    address: s?.address || null,
+    state: s?.state || null,
+    email: s?.email || null,
+    phone: s?.phone || null,
+    website: process.env.CLIENT_URL || null,
+  });
+});
 app.use('/api/auth', limiter(20), authRouter); // 2 requests per login (challenge + login) → 10 logins/min
 
 // Paid calls need login

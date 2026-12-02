@@ -28,6 +28,8 @@ import CourtSearchPage from './pages/CourtSearchPage.jsx';
 import LegalCheckPage from './pages/LegalCheckPage.jsx';
 import PassportPage from './pages/PassportPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
+import Vendors from './pages/Vendors.jsx';
+import { Terms, Privacy } from './pages/Legal.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
 import ClientWallet from './pages/ClientWallet.jsx';
@@ -47,6 +49,9 @@ function AppRoutes() {
       <Route path="/login" element={<Login />} />
       {/* Public: customers land here after DigiLocker */}
       <Route path="/kyc-done" element={<KycDone />} />
+      {/* Public legal pages, open without login */}
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/privacy" element={<Privacy />} />
       <Route element={<Protected><Layout /></Protected>}>
         {isSuper ? (
           <>
@@ -56,6 +61,7 @@ function AppRoutes() {
             <Route path="/admin-keys" element={<AdminKeys />} />
             <Route path="/admin-invoices" element={<AdminInvoices />} />
             <Route path="/wallet-requests" element={<WalletRequests />} />
+            <Route path="/vendors" element={<Vendors />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </>
         ) : (

@@ -49,7 +49,8 @@ function Detail({ id, onClose, onChanged }) {
               <Field label="Status"><StatusPill status={v.status} type={v.type} /></Field>
               <Field label="Created">{fmtDate(v.createdAt)}</Field>
               {v.createdBy && <Field label="Run by">{v.createdBy}</Field>}
-              <Field label="Source">{v.source === 'api' ? 'Developer API' : 'Portal'}</Field>
+              <Field label="Source">{v.source === 'api' ? 'Developer API' : 'Portal'}{v.bulkId ? ' · bulk upload' : ''}</Field>
+              {isSuper && v.vendor && <Field label="Vendor (API)"><span className="vendor-chip">{v.vendor}</span></Field>}
               <Field label={refLabel(v.type)}>{v.reference}</Field>
               {v.contact && <Field label="Contact">{v.contact}</Field>}
               {v.uid && <Field label="Reference ID (uid)"><span className="mono">{v.uid}</span></Field>}
@@ -146,7 +147,7 @@ export default function History() {
           <>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>When</th><th>Type</th><th>Reference</th><th>Name</th>{isSuper && <th>Client</th>}<th>Status</th></tr></thead>
+                <thead><tr><th>When</th><th>Type</th><th>Reference</th><th>Name</th>{isSuper && <th>Client</th>}{isSuper && <th>Vendor</th>}<th>Status</th></tr></thead>
                 <tbody>
                   {res.items.map((v) => (
                     <tr key={v._id} className="clickable" tabIndex={0} onClick={() => setOpenId(v._id)}
@@ -156,6 +157,7 @@ export default function History() {
                       <td className="mono">{v.reference || v.contact || '—'}</td>
                       <td>{v.result?.name || '—'}</td>
                       {isSuper && <td>{clientName(v.createdBy) || v.createdBy || '—'}{clientName(v.createdBy) && <div className="muted small">{v.createdBy}</div>}</td>}
+                      {isSuper && <td>{v.vendor ? <span className="vendor-chip">{v.vendor}</span> : '—'}</td>}
                       <td><StatusPill status={v.status} type={v.type} />{v.error?.code && <div className="small muted">{v.error.code}</div>}</td>
                     </tr>
                   ))}
