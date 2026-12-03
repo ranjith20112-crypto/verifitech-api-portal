@@ -110,10 +110,9 @@ export function Terms() {
 
       <h2>12. Changes</h2>
       <p>We may update these Terms. The date at the top shows the latest version; continued use after a change means you accept it.</p>
-
-      {/* <h2>13. Contact</h2>
-      <Contact c={c} />
-       */}
+{/* 
+      <h2>13. Contact</h2>
+      <Contact c={c} /> */}
     </Shell>
   );
 }
@@ -173,11 +172,11 @@ export function Privacy() {
       <h2>10. Changes</h2>
       <p>We may update this Policy. The date at the top shows the latest version.</p>
 
-      {/* <h2>11. Grievance Officer and contact</h2>
+      <h2>11. Grievance Officer and contact</h2>
       <p>Questions, requests and complaints about personal data can be sent to our Grievance Officer. We acknowledge complaints within 24 hours and aim to resolve them within 15 days.</p>
-      <Contact c={c} />
+      {/* <Contact c={c} />
       <p className="muted small">See also our <Link to="/terms">Terms &amp; Conditions</Link>.</p>
-       */}
+    */}
     </Shell>
   );
 }

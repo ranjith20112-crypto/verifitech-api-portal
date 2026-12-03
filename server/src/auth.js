@@ -55,9 +55,10 @@ function openLogin(body) {
     const decipher = createDecipheriv('aes-256-gcm', aesKey, Buffer.from(iv, 'base64'));
     decipher.setAuthTag(data.subarray(data.length - 16));
     const plain = Buffer.concat([decipher.update(data.subarray(0, data.length - 16)), decipher.final()]);
-    const { u, p, n } = JSON.parse(plain.toString('utf8'));
+    const { u, p, n, np } = JSON.parse(plain.toString('utf8'));
     if (typeof n !== 'string' || !useChallenge(n)) return null;
-    return { username: String(u || '').trim().toLowerCase(), password: String(p || '') };
+    // np = new password, only sent when changing the password
+    return { username: String(u || '').trim().toLowerCase(), password: String(p || ''), ...(np != null && { newPassword: String(np) }) };
   } catch {
     return null;
   }
@@ -89,6 +90,28 @@ authRouter.post('/login', async (req, res) => {
   await user.save();
   res.json({ token: sign(user.username, 'user'), user: { username: user.username, name: user.name, role: 'user' } });
 });
+
+// POST /api/auth/change-password  (logged-in client) body: { k, iv, c } sealed like the login, holding
+// { u: username, p: current password, np: new password, n: challenge }. The super admin's password lives in .env.
+authRouter.post('/change-password', (req, res, next) => requireClient(req, res, async () => {
+  try {
+    const creds = openLogin(req.body);
+    if (!creds) return res.status(400).json({ error: { code: 'LOGIN_EXPIRED', message: 'The form expired. Please try again.' } });
+    const { username, password, newPassword } = creds;
+    if (username !== req.user) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can only change your own password' } });
+    const user = await User.findOne({ username });
+    if (!user || !password || !(await bcrypt.compare(password, user.passwordHash))) {
+      return res.status(400).json({ error: { code: 'WRONG_PASSWORD', message: 'Your current password is not correct' } });
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: { code: 'BAD_PASSWORD', message: 'The new password must be 8 to 128 characters' } });
+    }
+    if (newPassword === password) return res.status(400).json({ error: { code: 'SAME_PASSWORD', message: 'The new password must be different from the current one' } });
+    user.passwordHash = await hashPassword(newPassword);
+    await user.save();
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+}));
 
 /** Sets req.user / req.role if a valid token is present and the account is still active. */
 export async function optionalAuth(req, _res, next) {

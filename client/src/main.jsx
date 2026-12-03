@@ -30,6 +30,7 @@ import PassportPage from './pages/PassportPage.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import Vendors from './pages/Vendors.jsx';
 import { Terms, Privacy } from './pages/Legal.jsx';
+import ChangePassword from './pages/ChangePassword.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
 import ClientWallet from './pages/ClientWallet.jsx';
@@ -85,6 +86,7 @@ function AppRoutes() {
             <Route path="/docs" element={<Docs />} />
             <Route path="/statements" element={<Statements />} />
             <Route path="/wallet" element={<ClientWallet />} />
+            <Route path="/password" element={<ChangePassword />} />
             <Route path="/invoices" element={<Navigate to="/statements" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>

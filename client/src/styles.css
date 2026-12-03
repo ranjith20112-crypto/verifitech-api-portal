@@ -645,6 +645,12 @@ table.by-client tfoot td { border-top: 2px solid var(--border-strong); backgroun
 .legal-links a { white-space: nowrap; }
 @media (max-width: 640px) { .legal-body { padding: 20px 16px; } }
 
+/* Change password */
+.check-row { display: flex; align-items: center; gap: 8px; font-weight: 400; margin-top: 12px; cursor: pointer; }
+.check-row input { width: auto; margin: 0; }
+a.logout-btn { text-decoration: none; }
+a.logout-btn:hover { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-ring); }
+
 /* ---------- Responsive: all devices ---------- */
 img, video, canvas, svg { max-width: 100%; }
 .table-wrap { -webkit-overflow-scrolling: touch; max-width: 100%; }

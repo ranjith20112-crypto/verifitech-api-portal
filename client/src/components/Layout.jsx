@@ -30,6 +30,7 @@ const I = {
   bell: <svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 1 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>,
   bellOff: <svg viewBox="0 0 24 24"><path d="M20 18.7 5.3 4 4 5.3l2.4 2.4A6 6 0 0 0 6 10v6l-2 2v1h13.7l2 2 1.3-1.3-1-1zM12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-7.2V10a6 6 0 0 0-5-5.9V3a1 1 0 1 0-2 0v1.1c-.6.1-1.2.4-1.7.7L18 14.8z"/></svg>,
   install: <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>,
+  lock: <svg viewBox="0 0 24 24"><path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0v2z"/></svg>,
   out: <svg viewBox="0 0 24 24"><path d="M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4V5z"/></svg>,
 };
 
@@ -277,6 +278,11 @@ export default function Layout() {
               <div className="me-role">{isSuper ? 'Super admin' : 'Client'}</div>
             </div>
           </div>
+          {!isSuper && (
+            <Link to="/password" className="logout-btn" title="Change password" aria-label="Change password">
+              <span className="ico" aria-hidden>{I.lock}</span><span className="logout-text">Password</span>
+            </Link>
+          )}
           <button type="button" className="logout-btn" title="Log out" aria-label="Log out" onClick={logout}>
             <span className="ico" aria-hidden>{I.out}</span><span className="logout-text">Log out</span>
           </button>
