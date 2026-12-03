@@ -88,7 +88,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 22px 0 4px; }
 @media (max-width: 800px) { .logout-btn { padding: 0 9px; } .logout-text { display: none; } }
 .env-pill { font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-bg); padding: 4px 10px; border-radius: 99px; }
 .env-pill.test { color: var(--warn); background: var(--warn-bg); }
-.content { padding: 28px 32px 48px; max-width: 1160px; width: 100%; }
+.content { padding: 28px 32px 48px; width: 100%; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .center-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; background: radial-gradient(1200px 500px at 50% -10%, var(--primary-soft), transparent), var(--bg); }
@@ -558,7 +558,7 @@ label.check input { width: auto; height: auto; }
 /* VeVerify · A product of Verifitech */
 .product-of { font-size: 12px; color: var(--text-2); margin: 18px 0 0; text-align: center; }
 .product-of strong { color: var(--text); font-weight: 600; }
-.app-footer { border-top: 1px solid var(--border); padding: 14px 32px 18px; max-width: 1160px; width: 100%; }
+.app-footer { border-top: 1px solid var(--border); padding: 14px 32px 18px; width: 100%; }
 .app-footer .product-of { margin: 0; text-align: left; }
 @media (max-width: 900px) { .app-footer { padding: 14px 16px 18px; } .app-footer .product-of { text-align: center; } }
 .product-of a { color: var(--primary); font-weight: 600; }
@@ -644,3 +644,57 @@ table.by-client tfoot td { border-top: 2px solid var(--border-strong); backgroun
 .legal-contact { font-style: normal; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin: 8px 0 12px; }
 .legal-links a { white-space: nowrap; }
 @media (max-width: 640px) { .legal-body { padding: 20px 16px; } }
+
+/* ---------- Responsive: all devices ---------- */
+img, video, canvas, svg { max-width: 100%; }
+.table-wrap { -webkit-overflow-scrolling: touch; max-width: 100%; }
+.card, .main { min-width: 0; }
+/* Keep the first table column readable instead of wrapping word by word */
+.table-wrap td:first-child { min-width: 150px; }
+
+/* Very large screens: keep lines readable, centred */
+@media (min-width: 1800px) {
+  .content, .app-footer { max-width: 1680px; }
+}
+
+/* Tablets / small laptops: slimmer sidebar, tighter padding */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .sidebar { width: 220px; padding: 18px 10px 12px; }
+  .sidebar nav { margin: 0 -10px; padding: 4px 10px 8px; }
+  .sidebar nav a.active::before { left: -10px; }
+  .topbar { padding: 0 20px; }
+  .content { padding: 22px 20px 40px; }
+  .app-footer { padding: 14px 20px 18px; }
+  .stats { grid-template-columns: 1fr 1fr; }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters > :first-child { grid-column: 1 / -1; }
+}
+
+/* Phones */
+@media (max-width: 800px) {
+  h1 { font-size: 21px; }
+  .page-head { align-items: flex-start; margin-bottom: 16px; }
+  .card-head { flex-wrap: wrap; gap: 8px; }
+  th, td { padding: 10px 10px; }
+  .table-wrap td:first-child { min-width: 130px; }
+  .client-actions { justify-content: start; }
+  .modal { padding: 18px; max-height: 92vh; }
+  .modal-scrim { padding: 10px; align-items: flex-end; }
+  .wallet-grid, .pricing-form { grid-template-columns: 1fr; }
+  .app-footer { padding: 14px 16px 18px; }
+}
+
+/* Small phones */
+@media (max-width: 480px) {
+  .content { padding: 16px 12px 32px; }
+  .card { padding: 14px; border-radius: var(--radius-sm); }
+  .stats, .stats.stats-4, .type-grid { grid-template-columns: 1fr; }
+  .topbar { gap: 6px; padding: 0 8px; }
+  .env-pill { padding: 3px 8px; font-size: 11px; }
+  .crumb .muted, .crumb .sep { display: none; }
+  .page-head .actions, .form-actions { width: 100%; }
+  .page-head .actions > *, .form-actions > button, .form-actions > .btn { flex: 1 1 auto; }
+  table { font-size: 13px; }
+  th { font-size: 11px; }
+  .modal { padding: 14px; }
+}
