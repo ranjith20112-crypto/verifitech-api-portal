@@ -9,6 +9,7 @@ import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
 import { searchCourtCases, submitLegalCheck, getLegalCheck, sandboxCourtSearch, sandboxLegalCheck } from '../services/legal.js';
 import { rateLimitFor } from '../services/rateLimit.js';
+import { maintenanceError, currentStatus } from '../services/serviceStatus.js';
 import { validateRows, submitBulkTest, submitBulkLive, refreshBulk, bulkView, BULK_MAX } from '../services/bankBulk.js';
 import BankBulk from '../models/BankBulk.js';
 import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport, verifyAadhaarVal } from '../services/kyc.js';
@@ -61,10 +62,30 @@ router.use(apiKeyAuth, perKeyLimit);
 
 // Verifications the super admin switched off for this client are refused (fetching a stored CIBIL PDF stays allowed)
 const SERVICE_OF = { 'pan/verify': 'PAN', 'aadhaar/init': 'AADHAAR', 'aadhaar-pan/check': 'AADHAAR_PAN', 'sanctions/screen': 'SANCTIONS', 'cibil/report': 'CIBIL', 'cibil/pdf': 'CIBIL', 'gst/verify': 'GST', 'bank/verify': 'BANK', 'bank/bulk': 'BANK', 'dl/verify': 'DL', 'voter/verify': 'VOTER', 'passport/verify': 'PASSPORT', 'aadhaar-validation/verify': 'AADHAAR_VAL', 'court/search': 'COURT_SEARCH', 'legal-check': 'LEGAL_CHECK' };
-router.use((req, res, next) => {
+router.use(async (req, res, next) => {
   const product = req.method === 'POST' && SERVICE_OF[req.path.replace(/^\/+|\/+$/g, '')];
   if (product && !productEnabled(req.apiOwner, product)) return fail(res, 403, disabledError.code, disabledError.message);
+  // Down / under maintenance (blocked by the super admin): live keys get 503, test keys keep returning sample data
+  if (product) {
+    try {
+      const m = await maintenanceError(product, { live: req.apiMode === 'live' });
+      if (m) {
+        if (m.retry_after) res.set('Retry-After', String(Math.max(60, Math.ceil((new Date(m.retry_after) - Date.now()) / 1000))));
+        return fail(res, 503, m.code, m.message);
+      }
+    } catch (e) { return next(e); }
+  }
   next();
+});
+
+// GET /v1/status → current announcement and any verification that is slow, down or under maintenance
+router.get('/status', async (_req, res) => {
+  const s = await currentStatus();
+  res.json({
+    announcement: s.announcement,
+    services: Object.fromEntries(Object.entries(s.services).map(([p, v]) => [p, { status: v.status, note: v.note, until: v.until, accepting_requests: !v.block }])),
+    request_id: res.locals.requestId,
+  });
 });
 
 const meta = (req) => ({ createdBy: req.apiUser, source: 'api', apiKeyId: req.apiKey._id });

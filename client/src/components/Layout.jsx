@@ -6,6 +6,7 @@ import { useAuth } from '../auth.jsx';
 import { Brand, ProductOf } from './ui.jsx';
 import { useInstallPrompt, usePush, unsubscribeOnLogout, installHelp } from '../pwa.js';
 import { playCoin, soundOn, setSoundOn } from '../sound.js';
+import { useServiceStatus, serviceMessage } from '../serviceStatus.jsx';
 
 const I = {
   dash: <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>,
@@ -32,6 +33,7 @@ const I = {
   install: <svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>,
   lock: <svg viewBox="0 0 24 24"><path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0v2z"/></svg>,
   out: <svg viewBox="0 0 24 24"><path d="M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5 5 5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4V5z"/></svg>,
+  megaphone: <svg viewBox="0 0 24 24"><path d="M18 11v2h4v-2h-4zm-2 6.6c1 .7 2.2 1.6 3.2 2.4l1.2-1.6c-1-.8-2.2-1.6-3.2-2.4L16 17.6zM20.4 5.6 19.2 4c-1 .8-2.2 1.6-3.2 2.4L17.2 8c1-.8 2.2-1.6 3.2-2.4zM4 9a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.3-.6-2.5-1.5-3.4v6.8c.9-.9 1.5-2.1 1.5-3.4z"/></svg>,
 };
 
 const CLIENT_NAV = [
@@ -67,7 +69,32 @@ const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/wallet-requests', label: 'Recharge requests', icon: I.wallet, badge: 'walletRequests' },
   { to: '/admin-invoices', label: 'Statements & invoices', icon: I.invoice },
   { to: '/vendors', label: 'API vendors', icon: I.vendor },
+  { to: '/service-status', label: 'Service status', icon: I.megaphone, badge: 'issues' },
 ] }];
+
+const SVC_TAG = { slow: 'Slow', down: 'Down', maintenance: 'Maint.' };
+
+/** Announcement from the super admin. Clients can close it; it comes back when the message changes. */
+function AnnouncementBanner({ a, preview }) {
+  const key = `vt_announce_${a.updatedAt}_${a.message.length}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('vt_announce_closed') === key; } catch { return false; } });
+  useEffect(() => { try { setHidden(localStorage.getItem('vt_announce_closed') === key); } catch { /* private mode */ } }, [key]);
+  if (hidden) return null;
+  const close = () => { try { localStorage.setItem('vt_announce_closed', key); } catch { /* private mode */ } setHidden(true); };
+  const icon = { info: 'ℹ', warning: '⚠', maintenance: '🛠', resolved: '✓' }[a.level] || 'ℹ';
+  return (
+    <div className={`announce-banner ${a.level}`} role={a.level === 'warning' ? 'alert' : 'status'}>
+      <span className="announce-icon" aria-hidden>{icon}</span>
+      <div className="announce-text">
+        {preview && <span className="announce-preview">Clients see:</span>}
+        {a.title && <strong>{a.title}. </strong>}{a.message}
+        {a.endsAt && <span className="announce-until"> (until {new Date(a.endsAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })})</span>}
+      </div>
+      {preview ? <Link to="/service-status" className="announce-edit">Edit</Link>
+        : <button className="ghost sm announce-close" onClick={close} aria-label="Close announcement">✕</button>}
+    </div>
+  );
+}
 
 /** One-time hint for the admin to switch notifications on (dismissible, remembered on this device). */
 function PushNudge({ onEnable, busy }) {
@@ -152,7 +179,8 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(null);
   const pendingRequests = usePendingRequests(isSuper);
-  const badges = { walletRequests: pendingRequests };
+  const status = useServiceStatus();
+  const badges = { walletRequests: pendingRequests, issues: Object.keys(status.services || {}).length };
   const { testMode, ready: modeReady, wallet } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
@@ -162,6 +190,9 @@ export default function Layout() {
   const links = sections.flatMap((s) => s.links);
   const current = links.find((l) => (l.end ? loc.pathname === l.to : loc.pathname.startsWith(l.to)))?.label || '';
   const display = user?.name || user?.username || '';
+  // Notice for the verification page the client is on, if the super admin marked it slow / down / maintenance
+  const currentLink = links.find((l) => (l.end ? loc.pathname === l.to : loc.pathname.startsWith(l.to)));
+  const currentIssue = !isSuper && currentLink?.product && status.services?.[currentLink.product];
 
   return (
     <div className="shell">
@@ -174,6 +205,7 @@ export default function Layout() {
               {sec.links.map((l) => (
                 <NavLink key={l.to} to={l.to} end={l.end} onClick={() => setOpen(false)}>
                   <span className="ico" aria-hidden>{l.icon}</span>{l.label}
+                  {l.product && status.services?.[l.product] && <span className={`svc-tag ${status.services[l.product].status}`} title={serviceMessage(l.label, status.services[l.product])}>{SVC_TAG[status.services[l.product].status]}</span>}
                   {l.badge && badges[l.badge] > 0 && <span className="nav-badge" aria-label={`${badges[l.badge]} pending`}>{badges[l.badge]}</span>}
                 </NavLink>
               ))}
@@ -292,6 +324,8 @@ export default function Layout() {
             <strong>Your account is in Test mode.</strong> PAN and Aadhaar checks return sample data. Nothing is charged and no real records are checked. To go live, contact your administrator.
           </div>
         )}
+        {status.announcement && <AnnouncementBanner a={status.announcement} preview={isSuper} />}
+        {currentIssue && <div className={`svc-banner page ${currentIssue.status}`} role="status">{serviceMessage(currentLink.label, currentIssue)}</div>}
         {pushErr && <div className="push-err" role="alert">{pushErr} <button className="ghost sm" onClick={() => setPushErr('')}>✕</button></div>}
         {isSuper && push.supported && !push.on && push.permission !== 'denied' && <PushNudge onEnable={togglePush} busy={push.busy} />}
         <main className="content"><Outlet /></main>

@@ -31,6 +31,7 @@ import AdminDashboard from './pages/AdminDashboard.jsx';
 import Vendors from './pages/Vendors.jsx';
 import { Terms, Privacy } from './pages/Legal.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
+import ServiceStatus from './pages/ServiceStatus.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
 import ClientWallet from './pages/ClientWallet.jsx';
@@ -63,6 +64,7 @@ function AppRoutes() {
             <Route path="/admin-invoices" element={<AdminInvoices />} />
             <Route path="/wallet-requests" element={<WalletRequests />} />
             <Route path="/vendors" element={<Vendors />} />
+            <Route path="/service-status" element={<ServiceStatus />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </>
         ) : (

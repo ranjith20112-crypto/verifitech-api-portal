@@ -19,6 +19,7 @@ import adminWalletRequestRoutes from './routes/adminWalletRequests.js';
 import adminStatsRoutes from './routes/adminStats.js';
 import adminApiSettingsRoutes from './routes/adminApiSettings.js';
 import pushRoutes from './routes/push.js';
+import { statusRouter, adminStatusRouter } from './routes/serviceStatus.js';
 import invoiceRoutes from './routes/invoices.js';
 import statementRoutes from './routes/statements.js';
 import aadhaarPanRoutes from './routes/aadhaarPan.js';
@@ -99,6 +100,8 @@ app.use('/api/admin/keys', requireSuperAdmin, adminKeysRoutes);
 app.use('/api/admin/wallet-requests', requireSuperAdmin, adminWalletRequestRoutes);
 app.use('/api/admin/stats', requireSuperAdmin, adminStatsRoutes);
 app.use('/api/admin/api-settings', requireSuperAdmin, adminApiSettingsRoutes);
+app.use('/api/admin/service-status', requireSuperAdmin, adminStatusRouter);
+app.use('/api/status', requireAuth, limiter(60), statusRouter); // announcement + service status shown in the portal
 app.use('/api/invoices', requireAuth, invoiceRoutes);
 app.use('/api/statements', requireAuth, statementRoutes); // usage statements: the super admin creates them, clients see their own
 app.use('/api/push', requireAuth, limiter(30), pushRoutes);

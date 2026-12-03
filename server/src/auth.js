@@ -2,7 +2,8 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { timingSafeEqual, createHash, generateKeyPairSync, privateDecrypt, createDecipheriv, randomBytes, constants } from 'node:crypto';
-import User, { productEnabled, disabledError } from './models/User.js';
+import User, { productEnabled, disabledError, isLive } from './models/User.js';
+import { maintenanceError } from './services/serviceStatus.js';
 
 const secret = () => {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set in server/.env');
@@ -155,8 +156,13 @@ export function requireClient(req, res, next) {
 /** Portal: refuses a verification the super admin has switched off for this client (runs after requireClient). */
 export const requireService = (product) => async (req, res, next) => {
   try {
-    const u = await User.findOne({ username: req.user }, { disabledProducts: 1 }).lean();
+    const u = await User.findOne({ username: req.user }, { disabledProducts: 1, liveEnabled: 1 }).lean();
     if (!productEnabled(u, product)) return res.status(403).json({ error: disabledError });
+    // Super admin marked this verification down / under maintenance with "block new checks": refuse new live checks
+    if (req.method !== 'GET') {
+      const m = await maintenanceError(product, { live: isLive(u) });
+      if (m) return res.status(503).json({ error: m });
+    }
     next();
   } catch (e) { next(e); }
 };
