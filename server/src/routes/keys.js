@@ -4,8 +4,12 @@ import { randomBytes, createHash } from 'node:crypto';
 import ApiKey from '../models/ApiKey.js';
 import User, { isLive } from '../models/User.js';
 import { rateLimitFor } from '../services/rateLimit.js';
+import { requireSubPermission } from '../auth.js';
 
 const router = Router();
+// Sub users manage the account's API keys only if the owner allowed it (the rate limit shown in the guide stays open)
+const keysAllowed = requireSubPermission('canManageKeys', 'You do not have access to API keys. Ask your account owner.');
+router.use((req, res, next) => (req.method === 'GET' && req.path === '/limit' ? next() : keysAllowed(req, res, next)));
 const MAX_ACTIVE = 10;
 const B62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const randomB62 = (n) => Array.from(randomBytes(n), (b) => B62[b % 62]).join('');

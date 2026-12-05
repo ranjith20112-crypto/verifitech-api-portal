@@ -41,16 +41,16 @@ export function dayStart(day) {
 const istDay = (d) => new Date(new Date(d).getTime() + IST).toISOString().slice(0, 10);
 
 // Completed checks only: failed checks were refunded and are not counted
-// owner null = every client; from/to null = no limit on that side
-const matchFor = (owner, from, to) => ({
-  ...(owner ? { createdBy: owner } : {}), status: { $ne: 'FAILED' },
+// owner null = every client; from/to null = no limit on that side; runBy = only this sub user's checks
+const matchFor = (owner, from, to, runBy) => ({
+  ...(owner ? { createdBy: owner } : {}), ...(runBy ? { runBy } : {}), status: { $ne: 'FAILED' },
   ...(from || to ? { createdAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lt: to } : {}) } } : {}),
 });
 
 /** Counts per type for one client in [from, to). */
-export async function countChecks(owner, from, to) {
+export async function countChecks(owner, from, to, runBy) {
   const rows = await Verification.aggregate([
-    { $match: matchFor(owner, from, to) },
+    { $match: matchFor(owner, from, to, runBy) },
     { $group: { _id: { type: '$type', status: '$status' }, n: { $sum: 1 }, paise: { $sum: { $ifNull: ['$chargedPaise', 0] } } } },
   ]);
   // paise = what the wallet was charged for these checks
@@ -68,11 +68,12 @@ export async function countChecks(owner, from, to) {
 
 /** Every check in the statement's period, oldest first. */
 export async function statementItems(st, limit = MAX_ITEMS) {
-  const rows = await Verification.find(matchFor(st.owner, st.from, st.to), { type: 1, status: 1, reference: 1, contact: 1, uid: 1, source: 1, createdAt: 1, chargedPaise: 1, bulkId: 1 })
+  const rows = await Verification.find(matchFor(st.owner, st.from, st.to, st.runBy), { type: 1, status: 1, reference: 1, contact: 1, uid: 1, source: 1, createdAt: 1, chargedPaise: 1, bulkId: 1, runBy: 1 })
     .sort({ createdAt: 1 }).limit(limit).lean();
   return rows.map((v) => ({
     _id: v._id, at: v.createdAt, type: v.type, service: v.bulkId ? 'Bulk bank verification' : TYPE_NAMES[v.type] || v.type,
     reference: v.reference || v.contact || v.uid || '—', result: outcomeOf(v), source: v.source === 'api' ? 'API' : 'Portal', amount: (v.chargedPaise || 0) / 100,
+    by: v.runBy || null, // sub user who ran it; null = the account owner
   }));
 }
 
@@ -86,16 +87,17 @@ export function parseRange(fromDay, toDay) {
   return { from, to: new Date(toStart.getTime() + 86_400_000) };
 }
 
-/** Live (unsaved) statement for owner over a period: same shape as a saved one, numbered USAGE. */
-export async function liveStatement({ owner, fromDay, toDay }) {
+/** Live (unsaved) statement for owner over a period: same shape as a saved one, numbered USAGE. sub = { username, name } limits it to that sub user's checks. */
+export async function liveStatement({ owner, fromDay, toDay, sub }) {
   const r = parseRange(fromDay, toDay);
   if (r.error) return r;
   const user = await User.findOne({ username: owner }, { username: 1, name: 1, billing: 1 }).lean();
   if (!user) return { error: 'Client not found' };
-  const { counts, total, paise } = await countChecks(owner, r.from, r.to);
+  const { counts, total, paise } = await countChecks(owner, r.from, r.to, sub?.username);
+  const account = user.billing?.name || user.name || owner;
   const statement = {
-    paise,
-    number: `USAGE/${fromDay}${fromDay === toDay ? '' : `_${toDay}`}`, owner, clientName: user.billing?.name || user.name || owner,
+    paise, ...(sub && { runBy: sub.username }),
+    number: `USAGE/${fromDay}${fromDay === toDay ? '' : `_${toDay}`}`, owner, clientName: sub ? `${sub.name || sub.username} (${sub.username}) · ${account}` : account,
     fromDay, toDay, from: r.from, to: r.to, counts, total, note: '', createdAt: new Date(), live: true,
   };
   return { statement };
@@ -150,8 +152,8 @@ export function statementCsv(st, items) {
     ['Service', 'Price per check (INR)', 'Checks done', 'Total deducted (INR)'],
     ...st.counts.filter((c) => c.total).map((c) => [TYPE_NAMES[c.type], inr(perCheck(c.paise, c.total)), c.total, inr(rupees(c.paise))]),
     ['Total', '', st.total, inr(rupees(st.paise))], [],
-    ['#', 'Date and time (IST)', 'Service', 'Reference', 'Result', 'Channel', 'Amount (INR)'],
-    ...items.map((it, i) => [i + 1, when(it.at), it.service, it.reference, it.result, it.source, inr(it.amount)]),
+    ['#', 'Date and time (IST)', 'Service', 'Reference', 'Result', 'Channel', 'Run by', 'Amount (INR)'],
+    ...items.map((it, i) => [i + 1, when(it.at), it.service, it.reference, it.result, it.source, it.by || 'Owner', inr(it.amount)]),
   ];
   return '﻿' + lines.map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
@@ -217,7 +219,11 @@ export function renderStatementPdf(st, items, seller, out) {
   // Every check
   y += 6;
   doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text(`All checks (${items.length})`, L, y); y += 20;
-  const ic = [{ t: '#', w: W * 0.05 }, { t: 'Date & time (IST)', w: W * 0.21 }, { t: 'Service', w: W * 0.2 }, { t: 'Reference', w: W * 0.16 }, { t: 'Result', w: W * 0.19 }, { t: 'Via', w: W * 0.07 }, { t: 'Amount', w: W * 0.12, r: true }];
+  // 'By' column (who ran each check) only when sub users ran some of them
+  const showBy = items.some((it) => it.by);
+  const ic = showBy
+    ? [{ t: '#', w: W * 0.05 }, { t: 'Date & time (IST)', w: W * 0.19 }, { t: 'Service', w: W * 0.18 }, { t: 'Reference', w: W * 0.15 }, { t: 'Result', w: W * 0.15 }, { t: 'Via', w: W * 0.07 }, { t: 'By', w: W * 0.1 }, { t: 'Amount', w: W * 0.11, r: true }]
+    : [{ t: '#', w: W * 0.05 }, { t: 'Date & time (IST)', w: W * 0.21 }, { t: 'Service', w: W * 0.2 }, { t: 'Reference', w: W * 0.16 }, { t: 'Result', w: W * 0.19 }, { t: 'Via', w: W * 0.07 }, { t: 'Amount', w: W * 0.12, r: true }];
   if (!items.length) { doc.fillColor(grey).font('Helvetica').fontSize(10).text('No checks in this period.', L, y); }
   else headRow(ic);
   const when = (d) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -225,7 +231,7 @@ export function renderStatementPdf(st, items, seller, out) {
     if (y > bottom) { doc.addPage(); y = 48; headRow(ic); }
     if (i % 2) doc.rect(L, y - 3, W, 16).fill('#f6fafa');
     let x = L; doc.font('Helvetica').fontSize(8.5).fillColor(ink);
-    [String(i + 1), when(it.at), pdfText(it.service), pdfText(it.reference), it.result, it.source, money(it.amount)].forEach((t, k) => {
+    [String(i + 1), when(it.at), pdfText(it.service), pdfText(it.reference), it.result, it.source, ...(showBy ? [it.by || 'Owner'] : []), money(it.amount)].forEach((t, k) => {
       doc.text(t, x + 4, y, { width: ic[k].w - 8, height: 11, lineBreak: false, ellipsis: true, align: ic[k].r ? 'right' : 'left' }); x += ic[k].w;
     });
     y += 16;

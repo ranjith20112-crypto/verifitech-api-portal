@@ -10,8 +10,13 @@ import { adjustWallet, toRupees, txnJSON, prices, defaultPrices } from '../servi
 import { createInvoiceForTopup } from '../services/invoice.js';
 
 import { rateLimitFor, defaultRateLimit, parseRateLimit } from '../services/rateLimit.js';
+import SubUser from '../models/SubUser.js';
+import { adminSubUsers } from './subUsers.js';
 
 const router = Router();
+
+// /api/users/:id/sub-users — the super admin manages a client's sub users
+router.use('/:id/sub-users', adminSubUsers);
 const USER_RE = /^[a-z0-9._-]{3,30}$/;
 const pwError = (p) => (typeof p !== 'string' || p.length < 6 ? 'Password must be at least 6 characters' : null);
 const fail = (res, code, message, status = 400) => res.status(status).json({ error: { code, message } });
@@ -33,8 +38,10 @@ router.get('/', async (_req, res) => {
   ]);
   const keys = {};
   for (const k of keyCounts) (keys[k._id.owner] ||= { test: 0, live: 0 })[k._id.mode] = k.n;
+  const subCounts = await SubUser.aggregate([{ $group: { _id: '$owner', n: { $sum: 1 } } }]);
+  const subs = Object.fromEntries(subCounts.map((c) => [c._id, c.n]));
   const defLimit = await defaultRateLimit();
-  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0, CIBIL_PDF: 0, GST: 0, BANK: 0, DL: 0, VOTER: 0, PASSPORT: 0, AADHAAR_VAL: 0, COURT_SEARCH: 0, LEGAL_CHECK: 0 }, keys: keys[u.username] || { test: 0, live: 0 } })));
+  res.json(users.map((u) => ({ ...u.toJSON(), rateLimit: { custom: u.rateLimitPerMin ?? null, effective: u.rateLimitPerMin || defLimit }, prices: prices(u), verifications: byUser[u.username]?.total || 0, checks: byUser[u.username] || { total: 0, PAN: 0, AADHAAR: 0, AADHAAR_PAN: 0, SANCTIONS: 0, CIBIL: 0, CIBIL_PDF: 0, GST: 0, BANK: 0, DL: 0, VOTER: 0, PASSPORT: 0, AADHAAR_VAL: 0, COURT_SEARCH: 0, LEGAL_CHECK: 0 }, keys: keys[u.username] || { test: 0, live: 0 }, subUserCount: subs[u.username] || 0 })));
 });
 
 // POST /api/users { username, password, name, address? }
@@ -47,17 +54,23 @@ router.post('/', async (req, res) => {
   if (!USER_RE.test(username)) return fail(res, 'BAD_USERNAME', 'Username: 3–30 characters, letters, numbers, . _ - only');
   if (username === String(process.env.ADMIN_USER || '').toLowerCase()) return fail(res, 'TAKEN', 'That username is reserved');
   const pe = pwError(password); if (pe) return fail(res, 'BAD_PASSWORD', pe);
-  if (await User.exists({ username })) return fail(res, 'TAKEN', 'That username already exists', 409);
+  if (await User.exists({ username }) || await SubUser.exists({ username })) return fail(res, 'TAKEN', 'That username already exists', 409);
   const user = await User.create({ username, name, passwordHash: await hashPassword(password), createdBy: req.user, liveEnabled: false, ...(address && { billing: { address } }) });
   res.status(201).json(user.toJSON());
 });
 
-// PATCH /api/users/:id { password?, active?, name?, liveEnabled?, walletVisible?, address?, disabledProducts? }
+// PATCH /api/users/:id { password?, active?, name?, liveEnabled?, walletVisible?, address?, disabledProducts?, subUsersEnabled?, subUserLimit? }
 router.patch('/:id', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 'NOT_FOUND', 'User not found', 404);
   const user = await User.findById(req.params.id);
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
-  const { password, active, name, liveEnabled, walletVisible, address, disabledProducts } = req.body || {};
+  const { password, active, name, liveEnabled, walletVisible, address, disabledProducts, subUsersEnabled, subUserLimit } = req.body || {};
+  if (typeof subUsersEnabled === 'boolean') user.subUsersEnabled = subUsersEnabled;
+  if (subUserLimit !== undefined) {
+    const n = Number(subUserLimit);
+    if (!Number.isInteger(n) || n < 1 || n > 100) return fail(res, 'BAD_LIMIT', 'Sub user limit must be a whole number from 1 to 100');
+    user.subUserLimit = n;
+  }
   if (disabledProducts !== undefined) {
     if (!Array.isArray(disabledProducts) || disabledProducts.some((p) => !SERVICES.includes(p))) return fail(res, 'BAD_SERVICES', `disabledProducts must be a list of: ${SERVICES.join(', ')}`);
     user.disabledProducts = [...new Set(disabledProducts)];
@@ -159,6 +172,7 @@ router.delete('/:id', async (req, res) => {
   const user = await User.findByIdAndDelete(req.params.id);
   if (!user) return fail(res, 'NOT_FOUND', 'User not found', 404);
   await ApiKey.updateMany({ owner: user.username, revokedAt: null }, { revokedAt: new Date() });
+  await SubUser.deleteMany({ owner: user.username }); // their logins go with the account
   await WalletRequest.updateMany({ owner: user.username, status: 'pending' }, { status: 'rejected', reason: 'Client account deleted', reviewedBy: req.user, reviewedAt: new Date() });
   res.json({ ok: true });
 });

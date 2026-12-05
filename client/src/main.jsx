@@ -35,6 +35,8 @@ import ServiceStatus from './pages/ServiceStatus.jsx';
 import AdminInvoices from './pages/AdminInvoices.jsx';
 import WalletRequests from './pages/WalletRequests.jsx';
 import ClientWallet from './pages/ClientWallet.jsx';
+import SubUsers from './pages/SubUsers.jsx';
+import PasswordRequests from './pages/PasswordRequests.jsx';
 import './styles.css';
 
 function Protected({ children }) {
@@ -45,7 +47,7 @@ function Protected({ children }) {
 
 // Super admin only manages client accounts; clients run the verifications
 function AppRoutes() {
-  const { isSuper } = useAuth();
+  const { isSuper, isSub } = useAuth();
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -63,6 +65,7 @@ function AppRoutes() {
             <Route path="/admin-keys" element={<AdminKeys />} />
             <Route path="/admin-invoices" element={<AdminInvoices />} />
             <Route path="/wallet-requests" element={<WalletRequests />} />
+            <Route path="/password-requests" element={<PasswordRequests />} />
             <Route path="/vendors" element={<Vendors />} />
             <Route path="/service-status" element={<ServiceStatus />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
@@ -88,7 +91,8 @@ function AppRoutes() {
             <Route path="/docs" element={<Docs />} />
             <Route path="/statements" element={<Statements />} />
             <Route path="/wallet" element={<ClientWallet />} />
-            <Route path="/password" element={<ChangePassword />} />
+            <Route path="/password" element={isSub ? <Navigate to="/" replace /> : <ChangePassword />} />
+            <Route path="/sub-users" element={<SubUsers />} />
             <Route path="/invoices" element={<Navigate to="/statements" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>

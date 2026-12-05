@@ -7,6 +7,7 @@ import { Brand, ProductOf } from './ui.jsx';
 import { useInstallPrompt, usePush, unsubscribeOnLogout, installHelp } from '../pwa.js';
 import { playCoin, soundOn, setSoundOn } from '../sound.js';
 import { useServiceStatus, serviceMessage } from '../serviceStatus.jsx';
+import { usePendingCount } from './passwordRequests.jsx';
 
 const I = {
   dash: <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>,
@@ -57,8 +58,11 @@ const CLIENT_NAV = [
     { to: '/wallet', label: 'Wallet', icon: I.wallet, walletOnly: true },
   ] },
   { label: 'Developers', links: [
-    { to: '/keys', label: 'API Keys', icon: I.key },
+    { to: '/keys', label: 'API Keys', icon: I.key, subNeeds: 'canManageKeys' },
     { to: '/docs', label: 'Integration guide', icon: I.book },
+  ] },
+  { label: 'Account', links: [
+    { to: '/sub-users', label: 'Sub users', icon: I.users, ownerSubUsers: true, badge: 'subPasswordRequests' },
   ] },
 ];
 const SUPER_NAV = [{ label: 'Administration', links: [
@@ -67,6 +71,7 @@ const SUPER_NAV = [{ label: 'Administration', links: [
   { to: '/history', label: 'Verifications', icon: I.history },
   { to: '/admin-keys', label: 'API keys', icon: I.key },
   { to: '/wallet-requests', label: 'Recharge requests', icon: I.wallet, badge: 'walletRequests' },
+  { to: '/password-requests', label: 'Password requests', icon: I.lock, badge: 'passwordRequests' },
   { to: '/admin-invoices', label: 'Statements & invoices', icon: I.invoice },
   { to: '/vendors', label: 'API vendors', icon: I.vendor },
   { to: '/service-status', label: 'Service status', icon: I.megaphone, badge: 'issues' },
@@ -127,7 +132,7 @@ function usePendingRequests(enabled) {
 }
 
 export default function Layout() {
-  const { logout: doLogout, user, isSuper } = useAuth();
+  const { logout: doLogout, user, isSuper, isSub } = useAuth();
   const logout = async () => { await unsubscribeOnLogout(); doLogout(); };
   const { canInstall, installed, install } = useInstallPrompt();
   const [help, setHelp] = useState(null);
@@ -180,13 +185,19 @@ export default function Layout() {
   const [mode, setMode] = useState(null);
   const pendingRequests = usePendingRequests(isSuper);
   const status = useServiceStatus();
-  const badges = { walletRequests: pendingRequests, issues: Object.keys(status.services || {}).length };
+  // Forgot-password requests: client owners' go to the super admin, sub users' to their account owner
+  const passwordRequests = usePendingCount('/admin/password-requests/count', isSuper);
+  const subPasswordRequests = usePendingCount('/password-requests/count', !isSuper && !isSub);
+  const badges = { walletRequests: pendingRequests, issues: Object.keys(status.services || {}).length, passwordRequests, subPasswordRequests };
   const { testMode, ready: modeReady, wallet } = useTestMode();
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
   // Verifications the super admin switched off are hidden from the menu.
   // The Wallet link shows only when the super admin has switched on "Show wallet" for this client
-  const sections = isSuper ? SUPER_NAV : CLIENT_NAV.map((sec) => ({ ...sec, links: sec.links.filter((l) => (!l.walletOnly || wallet?.walletVisible) && !(l.product && wallet?.disabledProducts?.includes(l.product))) }));
+  // Sub users: pages the account owner didn't allow are hidden (the server refuses them too). Sub users page: owner only, when switched on
+  const linkShown = (l) => (!l.walletOnly || wallet?.walletVisible) && !(l.product && wallet?.disabledProducts?.includes(l.product))
+    && !(l.subNeeds && (isSub || wallet?.sub) && !wallet?.sub?.[l.subNeeds]) && (!l.ownerSubUsers || !isSub); // owners always see Sub users (the page explains when the admin hasn't switched it on)
+  const sections = isSuper ? SUPER_NAV : CLIENT_NAV.map((sec) => ({ ...sec, links: sec.links.filter(linkShown) })).filter((sec) => sec.links.length);
   const links = sections.flatMap((s) => s.links);
   const current = links.find((l) => (l.end ? loc.pathname === l.to : loc.pathname.startsWith(l.to)))?.label || '';
   const display = user?.name || user?.username || '';
@@ -307,10 +318,10 @@ export default function Layout() {
             <div className="avatar" aria-hidden>{display.slice(0, 1).toUpperCase()}</div>
             <div className="me-text">
               <div className="me-name">{display}</div>
-              <div className="me-role">{isSuper ? 'Super admin' : 'Client'}</div>
+              <div className="me-role">{isSuper ? 'Super admin' : isSub ? `Sub user · ${user?.ownerName || user?.owner || ''}` : 'Client'}</div>
             </div>
           </div>
-          {!isSuper && (
+          {!isSuper && !isSub && (
             <Link to="/password" className="logout-btn" title="Change password" aria-label="Change password">
               <span className="ico" aria-hidden>{I.lock}</span><span className="logout-text">Password</span>
             </Link>

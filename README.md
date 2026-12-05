@@ -47,6 +47,16 @@ PAN verification and Aadhaar (DigiLocker) verification using  APIs.
 - Super admin → Client accounts → **Wallet** → "Price per check for this client". Leave empty to use the default (`PRICE_PAN_INR` / `PRICE_AADHAAR_INR`).
 - Applies to the portal and live API keys from the client's next check.
 
+## Sub users (team logins under a client)
+- Super admin → Client accounts → **Sub users**: switch sub users on/off for the client, set the maximum (default 5), and create / edit that client's sub users.
+- Client owner → **Sub users** page (shown once switched on): create sub users and choose for each one:
+  - **View wallet**: balance, transactions and usage statements (only if the super admin also shows the wallet to the client).
+  - **See all account history**: off = they only see the checks they ran.
+  - **Manage API keys**.
+  - **Verifications**: which of the account's enabled verifications they can use.
+- Sub users log in on the normal login page. Their checks are charged to the owner's wallet and saved under the owner; History shows "by &lt;sub user&gt;".
+- Disabling a sub user, switching the feature off, or disabling/deleting the client locks sub users out immediately. Usernames are unique across clients and sub users.
+
 ## Postman
 - Ready-to-import files in `postman/` (base URL `http://localhost:5000`), or download them from the portal's **Integration guide → Test with Postman** (uses `PUBLIC_API_URL`).
 - Import the collection + TEST/LIVE environments, paste a `vt_test_…` / `vt_live_…` key into `api_key`, pick the environment, Send.

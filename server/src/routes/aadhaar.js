@@ -49,7 +49,8 @@ router.post('/fetch', optionalAuth, async (req, res) => {
     return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown transaction' } });
   }
 
-  const canSee = req.role === 'superadmin' || (req.user && record.createdBy === req.user);
+  const canSee = req.role === 'superadmin' || (req.user && record.createdBy === req.user
+    && (!req.sub || req.sub.canViewAllHistory || record.runBy === req.sub.username)); // sub users: their own checks unless allowed all
   const r = await fetchAadhaar(record);
   // The portal only ever gets verified / not verified, the masked number and a name match: never the full Aadhaar
   if (r.state === 'VERIFIED') {

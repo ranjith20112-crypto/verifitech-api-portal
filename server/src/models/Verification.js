@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { trackRunBy } from '../services/requestContext.js';
 
 const verificationSchema = new mongoose.Schema(
   {
@@ -24,5 +25,7 @@ const verificationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+trackRunBy(verificationSchema); // which sub user ran the check (empty = the account owner)
 
 export default mongoose.model('Verification', verificationSchema);

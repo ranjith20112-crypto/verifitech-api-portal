@@ -82,6 +82,7 @@ export function CountsTable({ s }) {
 
 /** Counts + downloads + every check, for a saved statement or live usage. */
 function StatementBody({ s, setError }) {
+  const showBy = s.items.some((it) => it.by); // who ran each check, when sub users ran some
   return (
     <>
       <p className="muted small" style={{ marginTop: 0 }}>{s.clientName} · {period(s)}{s.note && <> · {s.note}</>}</p>
@@ -95,7 +96,7 @@ function StatementBody({ s, setError }) {
       {s.items.length === 0 ? <p className="muted">No checks in this period.</p> : (
         <div className="table-wrap st-items">
           <table>
-            <thead><tr><th className="num">#</th><th>Date &amp; time</th><th>Service</th><th>Reference</th><th>Result</th><th>Via</th><th className="num">Amount</th></tr></thead>
+            <thead><tr><th className="num">#</th><th>Date &amp; time</th><th>Service</th><th>Reference</th><th>Result</th><th>Via</th>{showBy && <th>By</th>}<th className="num">Amount</th></tr></thead>
             <tbody>
               {s.items.map((it, i) => (
                 <tr key={it._id}>
@@ -105,6 +106,7 @@ function StatementBody({ s, setError }) {
                   <td className="mono small">{it.reference}</td>
                   <td className="small">{it.result}</td>
                   <td className="small muted">{it.source}</td>
+                  {showBy && <td className="small">{it.by || <span className="muted">Owner</span>}</td>}
                   <td className="num small">{inr(it.amount)}</td>
                 </tr>
               ))}

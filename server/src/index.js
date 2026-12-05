@@ -33,7 +33,9 @@ import passportRoutes from './routes/passport.js';
 import aadhaarValidationRoutes from './routes/aadhaarValidation.js';
 import { courtSearchRouter, legalCheckRouter } from './routes/legal.js';
 import publicApi, { sandboxRouter } from './routes/publicApi.js';
-import { authRouter, requireAuth, requireClient, requireSuperAdmin, requireService } from './auth.js';
+import { authRouter, requireAuth, requireClient, requireSuperAdmin, requireService, requireOwner } from './auth.js';
+import { ownerSubUsers } from './routes/subUsers.js';
+import { forgotPassword, adminPasswordRequests, ownerPasswordRequests } from './routes/passwordRequests.js';
 import { publicBase } from './services/sandbox.js';
 
 const app = express();
@@ -75,6 +77,7 @@ app.get('/api/legal', limiter(60), async (_req, res) => {
     website: process.env.CLIENT_URL || null,
   });
 });
+app.post('/api/auth/forgot-password', limiter(5), forgotPassword); // client → super admin, sub user → their account owner
 app.use('/api/auth', limiter(20), authRouter); // 2 requests per login (challenge + login) → 10 logins/min
 
 // Paid calls need login
@@ -101,11 +104,14 @@ app.use('/api/admin/wallet-requests', requireSuperAdmin, adminWalletRequestRoute
 app.use('/api/admin/stats', requireSuperAdmin, adminStatsRoutes);
 app.use('/api/admin/api-settings', requireSuperAdmin, adminApiSettingsRoutes);
 app.use('/api/admin/service-status', requireSuperAdmin, adminStatusRouter);
+app.use('/api/admin/password-requests', requireSuperAdmin, adminPasswordRequests);
 app.use('/api/status', requireAuth, limiter(60), statusRouter); // announcement + service status shown in the portal
 app.use('/api/invoices', requireAuth, invoiceRoutes);
 app.use('/api/statements', requireAuth, statementRoutes); // usage statements: the super admin creates them, clients see their own
 app.use('/api/push', requireAuth, limiter(30), pushRoutes);
 app.use('/api/keys', requireClient, keysRoutes);
+app.use('/api/sub-users', requireOwner, limiter(60), ownerSubUsers);
+app.use('/api/password-requests', requireOwner, limiter(60), ownerPasswordRequests); // sub users' forgot-password requests // client owner manages their sub users
 app.use('/api/wallet', requireClient, limiter(30), walletRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Unknown API endpoint' } }));
 

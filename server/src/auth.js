@@ -3,7 +3,9 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { timingSafeEqual, createHash, generateKeyPairSync, privateDecrypt, createDecipheriv, randomBytes, constants } from 'node:crypto';
 import User, { productEnabled, disabledError, isLive } from './models/User.js';
+import SubUser, { subInfo } from './models/SubUser.js';
 import { maintenanceError } from './services/serviceStatus.js';
+import { requestContext } from './services/requestContext.js';
 
 const secret = () => {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set in server/.env');
@@ -85,12 +87,28 @@ authRouter.post('/login', async (req, res) => {
   }
 
   const user = await User.findOne({ username });
-  if (!user || !(await bcrypt.compare(password, user.passwordHash))) return bad();
+  if (!user) return subLogin(username, password, res, bad);
+  if (!(await bcrypt.compare(password, user.passwordHash))) return bad();
   if (!user.active) return res.status(403).json({ error: { code: 'DISABLED', message: 'Your account is disabled. Contact the administrator.' } });
   user.lastLoginAt = new Date();
   await user.save();
   res.json({ token: sign(user.username, 'user'), user: { username: user.username, name: user.name, role: 'user' } });
 });
+
+/** Sub user login: their own password, and both they and their client account must be active with sub users switched on. */
+async function subLogin(username, password, res, bad) {
+  const sub = await SubUser.findOne({ username });
+  if (!sub || !(await bcrypt.compare(password, sub.passwordHash))) return bad();
+  const owner = await User.findOne({ username: sub.owner }, { username: 1, name: 1, active: 1, subUsersEnabled: 1 }).lean();
+  if (!sub.active || !owner?.active) return res.status(403).json({ error: { code: 'DISABLED', message: 'Your account is disabled. Contact your account owner.' } });
+  if (!owner.subUsersEnabled) return res.status(403).json({ error: { code: 'SUB_USERS_OFF', message: 'Sub user logins are switched off for this account. Contact your account owner.' } });
+  sub.lastLoginAt = new Date();
+  await sub.save();
+  res.json({
+    token: sign(sub.username, 'sub'),
+    user: { username: sub.username, name: sub.name, role: 'user', sub: true, owner: owner.username, ownerName: owner.name || owner.username },
+  });
+}
 
 // POST /api/auth/change-password  (logged-in client) body: { k, iv, c } sealed like the login, holding
 // { u: username, p: current password, np: new password, n: challenge }. The super admin's password lives in .env.
@@ -99,6 +117,8 @@ authRouter.post('/change-password', (req, res, next) => requireClient(req, res, 
     const creds = openLogin(req.body);
     if (!creds) return res.status(400).json({ error: { code: 'LOGIN_EXPIRED', message: 'The form expired. Please try again.' } });
     const { username, password, newPassword } = creds;
+    // Sub users don't change their own password: the account owner (or super admin) resets it
+    if (req.sub) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Ask your account owner to change your password' } });
     if (username !== req.user) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can only change your own password' } });
     const user = await User.findOne({ username });
     if (!user || !password || !(await bcrypt.compare(password, user.passwordHash))) {
@@ -114,7 +134,11 @@ authRouter.post('/change-password', (req, res, next) => requireClient(req, res, 
   } catch (e) { next(e); }
 }));
 
-/** Sets req.user / req.role if a valid token is present and the account is still active. */
+/**
+ * Sets req.user / req.role if a valid token is present and the account is still active.
+ * A sub user gets req.user = their client account's username (so wallet, checks and history are the account's),
+ * req.role = 'user', and req.sub = their own username and permissions.
+ */
 export async function optionalAuth(req, _res, next) {
   const h = req.headers.authorization || '';
   if (!h.startsWith('Bearer ')) return next();
@@ -126,9 +150,16 @@ export async function optionalAuth(req, _res, next) {
   }
   try {
     // Re-check every request so disabling/deleting a user takes effect immediately
-    const user = await User.findOne({ username: payload.sub, active: true }).lean();
-    if (user) { req.user = user.username; req.role = 'user'; }
+    if (payload.role === 'sub') {
+      const sub = await SubUser.findOne({ username: payload.sub, active: true }).lean();
+      const owner = sub && await User.findOne({ username: sub.owner, active: true }, { username: 1, subUsersEnabled: 1 }).lean();
+      if (owner?.subUsersEnabled) { req.user = owner.username; req.role = 'user'; req.sub = subInfo(sub); }
+    } else {
+      const user = await User.findOne({ username: payload.sub, active: true }).lean();
+      if (user) { req.user = user.username; req.role = 'user'; }
+    }
   } catch { /* DB error → treat as logged out */ }
+  if (req.sub) return requestContext.run({ runBy: req.sub.username }, next); // records created in this request remember the sub user
   next();
 }
 
@@ -153,11 +184,28 @@ export function requireClient(req, res, next) {
   });
 }
 
-/** Portal: refuses a verification the super admin has switched off for this client (runs after requireClient). */
+/** The client account owner only, not their sub users (e.g. managing sub users). */
+export function requireOwner(req, res, next) {
+  requireClient(req, res, () => {
+    if (req.sub) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Only the account owner can do this' } });
+    next();
+  });
+}
+
+/** Sub users: refuses with 403 unless the owner gave them this permission (canViewWallet, canManageKeys …). Owners pass. */
+export const requireSubPermission = (perm, message) => (req, res, next) => {
+  if (req.sub && !req.sub[perm]) return res.status(403).json({ error: { code: 'NOT_ALLOWED', message: message || 'You do not have access to this. Ask your account owner.' } });
+  next();
+};
+
+/** Portal: refuses a verification the super admin has switched off for this client, or the owner for this sub user (runs after requireClient). */
 export const requireService = (product) => async (req, res, next) => {
   try {
     const u = await User.findOne({ username: req.user }, { disabledProducts: 1, liveEnabled: 1 }).lean();
     if (!productEnabled(u, product)) return res.status(403).json({ error: disabledError });
+    if (req.sub && !productEnabled(req.sub, product)) {
+      return res.status(403).json({ error: { code: 'SERVICE_DISABLED', message: 'This verification is not enabled for your login. Ask your account owner to enable it.' } });
+    }
     // Super admin marked this verification down / under maintenance with "block new checks": refuse new live checks
     if (req.method !== 'GET') {
       const m = await maintenanceError(product, { live: isLive(u) });

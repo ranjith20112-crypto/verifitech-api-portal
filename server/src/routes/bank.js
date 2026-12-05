@@ -27,16 +27,19 @@ router.post('/bulk', async (req, res) => {
   res.status(r.status).json(r.body);
 });
 
+// A sub user without 'all history' sees only the uploads they made
+const mine = (req) => (req.sub && !req.sub.canViewAllHistory ? { createdBy: req.user, runBy: req.sub.username } : { createdBy: req.user });
+
 // GET /api/bank/bulk → this client's recent bulk uploads (summary only)
 router.get('/bulk', async (req, res) => {
-  const jobs = await BankBulk.find({ createdBy: req.user }).sort({ createdAt: -1 }).limit(20);
+  const jobs = await BankBulk.find(mine(req)).sort({ createdAt: -1 }).limit(20);
   const fresh = await Promise.all(jobs.map((j) => refreshBulk(j)));
   res.json({ max_rows: BULK_MAX(), uploads: fresh.map((j) => { const { rows: _r, ...v } = bulkView(j); return v; }) });
 });
 
 // GET /api/bank/bulk/:id → one upload with every row (asks the bank for new results while it is processing)
 router.get('/bulk/:id', async (req, res) => {
-  const job = /^[0-9a-f]{24}$/.test(req.params.id) && await BankBulk.findOne({ _id: req.params.id, createdBy: req.user });
+  const job = /^[0-9a-f]{24}$/.test(req.params.id) && await BankBulk.findOne({ _id: req.params.id, ...mine(req) });
   if (!job) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Bulk upload not found' } });
   res.json(bulkView(await refreshBulk(job)));
 });

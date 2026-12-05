@@ -3,6 +3,8 @@ import { api, friendly, fmtDate, getToken, inr } from '../api.js';
 import { TxnTable } from '../components/walletTxns.jsx';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, CopyButton } from '../components/ui.jsx';
+import { SERVICE_LIST } from '../services.js';
+import { SubUserManager } from './SubUsers.jsx';
 
 async function send(method, path, body) {
   // small helper for PATCH/DELETE (api() only does GET/POST)
@@ -387,11 +389,66 @@ export function WalletModal({ user, onClose, onChanged }) {
   );
 }
 
-export const SERVICE_LIST = [
-  ['PAN', 'PAN Verification'], ['AADHAAR', 'Aadhaar (DigiLocker)'], ['AADHAAR_VAL', 'Aadhaar Validation'], ['AADHAAR_PAN', 'Aadhaar → PAN check'],
-  ['SANCTIONS', 'Sanctions Screening (UN, OFAC, EU)'], ['COURT_SEARCH', 'Court Case Search'], ['LEGAL_CHECK', 'Legal Check'], ['CIBIL', 'Cibil Credit Report'], ['GST', 'GST Verification'],
-  ['BANK', 'Bank Account Verification'], ['DL', 'Driving License'], ['VOTER', "Voter's ID"], ['PASSPORT', 'Passport Verification'],
-];
+export { SERVICE_LIST };
+
+/** Super admin: sub users for one client: switch the feature on/off, set the limit, and manage their sub users. */
+function SubUsersModal({ user, onClose, onChanged }) {
+  const [enabled, setEnabled] = useState(user.subUsersEnabled);
+  const [limit, setLimit] = useState(String(user.subUserLimit || 5));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const n = Number(limit);
+  const limitOk = /^\d+$/.test(limit) && n >= 1 && n <= 100;
+
+  async function save(body, done) {
+    setBusy(true); setError(''); setMsg('');
+    try { const u = await send('PATCH', `/users/${user._id}`, body); setEnabled(u.subUsersEnabled); setLimit(String(u.subUserLimit)); setMsg(done); onChanged(); }
+    catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <div className="modal wide" role="dialog" aria-modal="true" aria-labelledby="su-title" onClick={(e) => e.stopPropagation()}>
+        <div className="card-head">
+          <h2 id="su-title">Sub users · {user.name || user.username}</h2>
+          <button className="ghost" aria-label="Close" onClick={onClose}>✕</button>
+        </div>
+        <div className="mode-box">
+          <div>
+            <div className="strong">Sub users for this client: <span className={`pill ${enabled ? 'verified' : 'pending'}`}>{enabled ? 'On' : 'Off'}</span></div>
+            <div className="muted small">{enabled
+              ? 'The client can create sub users (team logins) and choose what each one can see and use.'
+              : 'Off. The client cannot manage sub users, and existing sub users cannot log in.'}</div>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Sub users">
+            <button type="button" role="radio" aria-checked={!enabled} className={!enabled ? 'on test' : ''} disabled={busy}
+              onClick={() => enabled && save({ subUsersEnabled: false }, 'Sub users switched off. Their logins stop working.')}>Off</button>
+            <button type="button" role="radio" aria-checked={enabled} className={enabled ? 'on live' : ''} disabled={busy}
+              onClick={() => !enabled && save({ subUsersEnabled: true }, 'Sub users switched on. The client now sees a "Sub users" page.')}>On</button>
+          </div>
+        </div>
+        <form className="rate-form" onSubmit={(e) => { e.preventDefault(); if (limitOk) save({ subUserLimit: n }, `Limit saved: up to ${n} sub users.`); }}>
+          <label htmlFor="su-limit" className="strong" style={{ margin: 0 }}>Most sub users</label>
+          <div className="amount-input rate-input"><input id="su-limit" inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value.replace(/\D/g, '').slice(0, 3))} /></div>
+          <button disabled={busy || !limitOk}>{busy ? 'Saving…' : 'Save limit'}</button>
+          {!limitOk && <span className="hint err">Enter 1 to 100</span>}
+        </form>
+        {error && <Alert>{error}</Alert>}
+        {msg && <Alert kind="ok">{msg}</Alert>}
+        <div style={{ marginTop: 16 }}>
+          <SubUserManager base={`/users/${user._id}/sub-users`} onChanged={onChanged} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Super admin: switch individual verifications on or off for one client (portal and API). */
 function ServicesModal({ user, onClose, onSaved }) {
@@ -452,6 +509,7 @@ export default function Users() {
   const [resetId, setResetId] = useState(null);
   const [walletUser, setWalletUser] = useState(null);
   const [svcUser, setSvcUser] = useState(null);
+  const [subUser, setSubUser] = useState(null);
 
   const load = () => api('/users').then(setUsers).catch((e) => setError(friendly(e)));
   useEffect(() => { load(); }, []);
@@ -494,7 +552,8 @@ export default function Users() {
                     <td className="mono small nowrap">{u.username}</td>
                     <td><span className={`pill ${u.active ? 'verified' : 'failed'}`}>{u.active ? 'Active' : 'Disabled'}</span>
                       <div style={{ marginTop: 4 }}><span className={`pill ${u.liveEnabled ? 'live-pill' : 'pending'}`}>{u.liveEnabled ? 'Live' : 'Test'}</span></div>
-                      <div className="small muted nowrap" style={{ marginTop: 4 }} title="Verifications enabled for this client">{SERVICE_LIST.length - (u.disabledProducts?.length || 0)}/{SERVICE_LIST.length} verifications</div></td>
+                      <div className="small muted nowrap" style={{ marginTop: 4 }} title="Verifications enabled for this client">{SERVICE_LIST.length - (u.disabledProducts?.length || 0)}/{SERVICE_LIST.length} verifications</div>
+                      <div className="small muted nowrap" title="Sub users (team logins) for this client">{u.subUsersEnabled ? `${u.subUserCount}/${u.subUserLimit} sub users` : 'Sub users off'}</div></td>
                     <td className="num nowrap"><span className={`bal ${u.wallet < Math.max(u.prices.PAN, u.prices.AADHAAR) ? 'low' : ''}`}>{inr(u.wallet)}</span>
                       <div className="small muted" title="Whether the client sees their wallet">{u.walletVisible ? 'Shown to client' : 'Hidden'}</div></td>
                     <td className="small nowrap">PAN {inr(u.prices.PAN)}<br />Aadhaar {inr(u.prices.AADHAAR)}<br />Aadhaar → PAN {inr(u.prices.AADHAAR_PAN)}<br />Sanctions {inr(u.prices.SANCTIONS)}<br />CIBIL {inr(u.prices.CIBIL)}<br />CIBIL PDF {inr(u.prices.CIBIL_PDF)}<br />GST {inr(u.prices.GST)}<br />Bank {inr(u.prices.BANK)}<br />Bulk bank {inr(u.prices.BANK_BULK)}<br />DL {inr(u.prices.DL)}<br />Voter ID {inr(u.prices.VOTER)}<br />Passport {inr(u.prices.PASSPORT)}<br />Aadhaar validation {inr(u.prices.AADHAAR_VAL)}<br />Court search {inr(u.prices.COURT_SEARCH)}<br />Legal check {inr(u.prices.LEGAL_CHECK)}{Object.values(u.customPrice || {}).some((v) => v != null) && <span className="src-tag">CUSTOM</span>}</td>
@@ -518,6 +577,7 @@ export default function Users() {
                         <div className="row-actions client-actions">
                           <button className="sm" onClick={() => setWalletUser(u)}>Wallet</button>
                           <button className="secondary sm" title="Choose which verifications this client can use" onClick={() => setSvcUser(u)}>Verifications</button>
+                          <button className="secondary sm" title="Sub users (team logins) for this client" onClick={() => setSubUser(u)}>Sub users</button>
                           <button className="secondary sm" title="Reset password" onClick={() => setResetId(u._id)}>Password</button>
                           <button className="secondary sm" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</button>
                           <button className="secondary sm danger" onClick={() => remove(u)}>Delete</button>
@@ -532,6 +592,7 @@ export default function Users() {
         )}
       </section>
     {svcUser && <ServicesModal user={svcUser} onClose={() => setSvcUser(null)} onSaved={(m) => { setSvcUser(null); setError(''); setMsg(m); load(); }} />}
+    {subUser && <SubUsersModal user={subUser} onClose={() => setSubUser(null)} onChanged={load} />}
     {walletUser && <WalletModal user={walletUser} onClose={() => setWalletUser(null)} onChanged={load} />}
     </>
   );

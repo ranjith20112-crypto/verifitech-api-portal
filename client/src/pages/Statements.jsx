@@ -3,9 +3,36 @@ import { api, friendly } from '../api.js';
 import { Alert } from '../components/ui.jsx';
 import { PartyFields } from '../components/invoices.jsx';
 import { StatementList, UsageView } from '../components/statements.jsx';
+import { useAuth } from '../auth.jsx';
 
 // Client: usage statements shared by the administrator (number of checks per service) + billing details
 export default function Statements() {
+  const { isSub } = useAuth();
+  if (isSub) return <SubUserUsage />;
+  return <OwnerStatements />;
+}
+
+// Sub user: only the checks they ran themselves. No account statements or billing details.
+function SubUserUsage() {
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Usage statements</h1>
+          <p className="muted page-sub">The checks you ran for each service in a period, with the full list.</p>
+        </div>
+      </div>
+      <section className="card">
+        <h2>My usage</h2>
+        <p className="muted small">Only the checks you ran, updated live. Failed checks (refunded) are not counted.</p>
+        <UsageView />
+      </section>
+    </>
+  );
+}
+
+// Account owner: all checks of the account (including those run by sub users), statements and billing details
+function OwnerStatements() {
   const [items, setItems] = useState(null);
   const [billing, setBilling] = useState(null);
   const [error, setError] = useState('');
@@ -34,7 +61,7 @@ export default function Statements() {
       </div>
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>My usage</h2>
-        <p className="muted small">Your checks for today, this week or any period, updated live. Failed checks (refunded) are not counted.</p>
+        <p className="muted small">All checks on your account for today, this week or any period, including those run by your sub users, updated live. Failed checks (refunded) are not counted.</p>
         <UsageView />
       </section>
       <section className="card">

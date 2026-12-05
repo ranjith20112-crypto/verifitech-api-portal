@@ -94,6 +94,7 @@ router.get('/billing/me', async (req, res) => {
 });
 router.put('/billing/me', async (req, res) => {
   if (req.role === 'superadmin') return fail(res, 400, 'NOT_CLIENT', 'Use client accounts to edit a client\'s billing details');
+  if (req.sub) return fail(res, 403, 'FORBIDDEN', 'Only the account owner can change billing details');
   const { party, error } = parseParty(req.body);
   if (error) return fail(res, 400, 'BAD_BILLING', error);
   await User.updateOne({ username: req.user }, { billing: party });

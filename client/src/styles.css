@@ -734,3 +734,7 @@ img, video, canvas, svg { max-width: 100%; }
 .st-past { color: var(--err); margin-top: 3px; font-weight: 500; }
 .st-when { display: flex; gap: 4px; align-items: center; }
 .st-when .ghost { flex-shrink: 0; }
+
+/* Owner dashboard: choose whose dashboard to view (whole account / owner / a sub user) */
+.dash-view { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 16px; }
+.dash-view select { width: auto; min-width: 240px; }

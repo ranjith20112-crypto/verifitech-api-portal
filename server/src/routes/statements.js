@@ -9,17 +9,19 @@ import { createStatement, liveStatement, statementItems, statementJSON, statemen
 // The super admin creates them; a client sees only their own.
 const router = Router(); // mounted behind requireAuth
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } });
+// Sub users: only their own live usage (the checks they ran). The account's saved statements are for the owner.
 const fileName = (st, ext) => `${st.number.replace(/\//g, '-')}.${ext}`;
 
 async function load(req, res) {
   if (!mongoose.isValidObjectId(req.params.id)) { fail(res, 404, 'NOT_FOUND', 'Statement not found'); return null; }
   const st = await Statement.findById(req.params.id).lean();
-  if (!st || (req.role !== 'superadmin' && st.owner !== req.user)) { fail(res, 404, 'NOT_FOUND', 'Statement not found'); return null; }
+  if (!st || req.sub || (req.role !== 'superadmin' && st.owner !== req.user)) { fail(res, 404, 'NOT_FOUND', 'Statement not found'); return null; }
   return withAmounts(st);
 }
 
 // GET /api/statements?owner=  (clients: their own)
 router.get('/', async (req, res) => {
+  if (req.sub) return res.json([]);
   const filter = req.role === 'superadmin' ? (req.query.owner ? { owner: String(req.query.owner).toLowerCase() } : {}) : { owner: req.user };
   const items = await Statement.find(filter).sort({ createdAt: -1 }).limit(500).lean();
   res.json((await Promise.all(items.map(withAmounts))).map(statementJSON));
@@ -39,7 +41,7 @@ router.post('/', requireSuperAdmin, async (req, res) => {
 async function usage(req, res) {
   const owner = req.role === 'superadmin' ? String(req.query.owner || '').trim().toLowerCase() : req.user;
   if (!owner) { fail(res, 400, 'MISSING_CLIENT', 'Choose a client'); return null; }
-  const r = await liveStatement({ owner, fromDay: String(req.query.from || ''), toDay: String(req.query.to || '') });
+  const r = await liveStatement({ owner, fromDay: String(req.query.from || ''), toDay: String(req.query.to || ''), sub: req.sub });
   if (r.error) { fail(res, 400, 'BAD_PERIOD', r.error); return null; }
   return r.statement;
 }

@@ -44,7 +44,7 @@ export function AuthProvider({ children }) {
 
   const loggedIn = !!token && !!user;
   return (
-    <AuthCtx.Provider value={{ loggedIn, user, isSuper: user?.role === 'superadmin', login, logout, changePassword }}>
+    <AuthCtx.Provider value={{ loggedIn, user, isSuper: user?.role === 'superadmin', isSub: user?.sub === true, login, logout, changePassword }}>
       {children}
     </AuthCtx.Provider>
   );

@@ -48,7 +48,7 @@ function Detail({ id, onClose, onChanged }) {
               <Field label="Type">{typeLabel(v)}</Field>
               <Field label="Status"><StatusPill status={v.status} type={v.type} /></Field>
               <Field label="Created">{fmtDate(v.createdAt)}</Field>
-              {v.createdBy && <Field label="Run by">{v.createdBy}</Field>}
+              {v.createdBy && <Field label="Run by">{v.runBy ? `${v.runBy} (sub user of ${v.createdBy})` : v.createdBy}</Field>}
               <Field label="Source">{v.source === 'api' ? 'Developer API' : 'Portal'}{v.bulkId ? ' · bulk upload' : ''}</Field>
               {isSuper && v.vendor && <Field label="Vendor (API)"><span className="vendor-chip">{v.vendor}</span></Field>}
               <Field label={refLabel(v.type)}>{v.reference}</Field>
@@ -89,13 +89,13 @@ function Detail({ id, onClose, onChanged }) {
 export default function History() {
   const { isSuper } = useAuth();
   const [params] = useSearchParams(); // admin links from Client accounts: /history?owner=…&type=…
-  const [filters, setFilters] = useState({ type: params.get('type') || '', status: params.get('status') || '', q: '', owner: isSuper ? params.get('owner') || '' : '' });
+  const [filters, setFilters] = useState({ type: params.get('type') || '', status: params.get('status') || '', q: '', owner: isSuper ? params.get('owner') || '' : '', by: isSuper ? '' : params.get('by') || '' });
   const [clients, setClients] = useState([]);
   useEffect(() => { if (isSuper) api('/users').then((u) => setClients(u.map((x) => ({ username: x.username, name: x.name })))).catch(() => {}); }, [isSuper]);
   const clientName = (u) => clients.find((c) => c.username === u)?.name;
   // Clicking another client's link while this page is open: apply the new filters
   useEffect(() => {
-    setFilters((f) => ({ ...f, type: params.get('type') || '', status: params.get('status') || '', owner: isSuper ? params.get('owner') || '' : '' }));
+    setFilters((f) => ({ ...f, type: params.get('type') || '', status: params.get('status') || '', owner: isSuper ? params.get('owner') || '' : '', by: isSuper ? '' : params.get('by') || '' }));
     setPage(1);
   }, [params, isSuper]);
   const [q, setQ] = useState('');
@@ -140,6 +140,7 @@ export default function History() {
             <option value="NOT_VERIFIED">Not verified</option><option value="FAILED">Failed</option>
           </select>
         </div>
+        {filters.by && <p className="small" style={{ margin: '0 0 10px' }}>Showing checks run by <strong>{filters.by === '_owner' ? 'you (account owner)' : filters.by}</strong>. <button className="ghost sm" onClick={() => { setFilters({ ...filters, by: '' }); setPage(1); }}>Show everyone</button></p>}
         {error && <Alert>{error}</Alert>}
         {!res && !error && <p className="muted">Loading…</p>}
         {res && res.items.length === 0 && <p className="muted">No verifications match.</p>}
@@ -153,7 +154,7 @@ export default function History() {
                     <tr key={v._id} className="clickable" tabIndex={0} onClick={() => setOpenId(v._id)}
                       onKeyDown={(e) => e.key === 'Enter' && setOpenId(v._id)}>
                       <td>{fmtDate(v.createdAt)}</td>
-                      <td>{typeLabel(v)}{v.source === 'api' && <span className="src-tag" title="Made through the developer API">API</span>}</td>
+                      <td>{typeLabel(v)}{v.source === 'api' && <span className="src-tag" title="Made through the developer API">API</span>}{v.runBy && <div className="small muted" title="Sub user who ran this check">by {v.runBy}</div>}</td>
                       <td className="mono">{v.reference || v.contact || '—'}</td>
                       <td>{v.result?.name || '—'}</td>
                       {isSuper && <td>{clientName(v.createdBy) || v.createdBy || '—'}{clientName(v.createdBy) && <div className="muted small">{v.createdBy}</div>}</td>}

@@ -35,6 +35,9 @@ const userSchema = new mongoose.Schema(
     disabledProducts: { type: [String], default: [] },
     // API requests per minute per key for this client. null = the default set on the Client accounts page
     rateLimitPerMin: { type: Number, default: null, min: 1, max: 1000 },
+    // Sub users (team logins under this client). Switched on by the super admin; the client then manages them.
+    subUsersEnabled: { type: Boolean, default: false },
+    subUserLimit: { type: Number, default: 5, min: 1, max: 100 }, // most sub users this client may have
     // Billing details printed on invoices (filled by the client or the super admin)
     billing: { name: String, address: String, gstin: String, state: String, stateCode: String, email: String, phone: String },
     createdBy: String,
@@ -71,6 +74,8 @@ userSchema.set('toJSON', {
     r.walletVisible = r.walletVisible === true;
     r.customPrice = customPriceOf(r);
     r.disabledProducts = r.disabledProducts || [];
+    r.subUsersEnabled = r.subUsersEnabled === true;
+    r.subUserLimit = r.subUserLimit || 5;
     delete r.walletPaise; delete r.pricePanPaise; delete r.priceAadhaarPaise; delete r.priceAadhaarPanPaise; delete r.priceSanctionsPaise; delete r.priceCibilPaise; delete r.priceCibilPdfPaise; delete r.priceGstPaise; delete r.priceBankPaise; delete r.priceBankBulkPaise; delete r.priceDlPaise; delete r.priceVoterPaise; delete r.pricePassportPaise; delete r.priceAadhaarValPaise; delete r.priceCourtSearchPaise; delete r.priceLegalCheckPaise;
     return r;
   },

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { trackRunBy } from '../services/requestContext.js';
 
 // One bulk bank-account upload (Eko bulk penny drop). Each row also has its own Verification record (bulkId → this).
 const rowSchema = new mongoose.Schema(
@@ -37,5 +38,7 @@ const bankBulkSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+trackRunBy(bankBulkSchema);
 
 export default mongoose.model('BankBulk', bankBulkSchema);
