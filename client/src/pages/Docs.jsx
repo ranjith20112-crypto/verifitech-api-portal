@@ -199,7 +199,7 @@ if (data.result === 'possible_match') {
   // Send for manual review: a hit is not proof on its own
   console.log(\`\${data.hit_count} possible match(es):\`, data.hits.map((h) => \`\${h.source} \${h.listed_name} (\${h.score})\`));
 } else {
-  console.log('Clear: not on UN, OFAC or EU lists');
+  console.log('Clear: not on any sanctions list');
 }`,
     python: `res = requests.post(
     "${B}/v1/sanctions/screen",
@@ -214,7 +214,7 @@ if data["result"] == "possible_match":
     for h in data["hits"]:  # send for manual review
         print(h["source"], h["listed_name"], h["score"])
 else:
-    print("Clear: not on UN, OFAC or EU lists")`,
+    print("Clear: not on any sanctions list")`,
   };
 
   const cibil = {
@@ -762,7 +762,7 @@ Content-Type: application/json`}</Code>
         </div>
 
         <h2 id="sanctions">Sanctions screening</h2>
-        <p>Checks a person or company name against the <strong>UN Security Council</strong> consolidated list, the <strong>US OFAC SDN</strong> list and the <strong>EU</strong> consolidated financial sanctions list. Lists are refreshed every 6 hours. Matching handles spelling variants, initials, word order and aliases. One call, no customer action needed.</p>
+        <p>Checks a person or company name against the <strong>UN Security Council</strong> consolidated list, the <strong>US OFAC SDN</strong> list, the <strong>UK HM Treasury</strong> list and global sanctions lists (including the <strong>EU</strong>). Matching handles spelling variants, initials, word order and aliases. One call, no customer action needed.</p>
         <Endpoint method="POST" path="/v1/sanctions/screen" />
         <h4>Request body</h4>
         <div className="table-wrap"><table>
@@ -771,7 +771,10 @@ Content-Type: application/json`}</Code>
             <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Full name of the person or company, 3 to 200 characters</td></tr>
             <tr><td><code>type</code></td><td>string</td><td>No</td><td><code>individual</code> or <code>entity</code> (company / organisation). Leave out to search both.</td></tr>
             <tr><td><code>dob</code></td><td>string</td><td>No</td><td>Date of birth <code>1975-05-12</code> or just the year <code>1975</code>. Recommended: same-name entries with a different birth year are set aside, so you get fewer false alarms.</td></tr>
-            <tr><td><code>threshold</code></td><td>number</td><td>No</td><td>Minimum name-match score, 50 to 100. Default <code>85</code>. Lower finds more possible matches.</td></tr>
+            <tr><td><code>id_number</code></td><td>string</td><td>No</td><td>ID screening: identity document number (passport, national ID, company registration…), 3 to 50 characters. Screened together with the name.</td></tr>
+            <tr><td><code>nationality</code></td><td>string or array</td><td>No</td><td>2-letter country code(s), e.g. <code>"IN"</code> or <code>["IN", "AE"]</code> (at most 5).</td></tr>
+            <tr><td><code>match_type</code></td><td>string</td><td>No</td><td><code>comprehensive</code> (default: also finds spelling variants, initials, word order and aliases) or <code>exact</code> (only this exact name).</td></tr>
+            <tr><td><code>threshold</code></td><td>number</td><td>No</td><td>Minimum name-match score, 75 to 100 (lower values are screened at 75). Default <code>85</code>. Lower finds more possible matches.</td></tr>
           </tbody>
         </table></div>
         <h4>Example</h4>
@@ -798,13 +801,14 @@ Content-Type: application/json`}</Code>
       "programme": "Al-Qaida",
       "listed_on": "2008-12-10"
     },
-    { "source": "EU", "reference": "5419", "listed_name": "Hafiz Muhammad Saeed", "score": 100, "…": "…" }
+    { "source": "C6", "reference": "5419", "listed_name": "Hafiz Muhammad Saeed", "score": 100, "…": "…" }
   ],
   "threshold": 85,
   "lists": {
-    "UN":   { "generated": "2026-10-17T23:00:01.054Z", "count": 1010 },
-    "OFAC": { "generated": null, "count": 17556 },
-    "EU":   { "generated": "15/10/2026", "count": 6234 }
+    "C6":   { "generated": null, "count": null },
+    "UN":   { "generated": null, "count": null },
+    "OFAC": { "generated": null, "count": null },
+    "HMT":  { "generated": null, "count": null }
   },
   "lists_as_of": "2026-10-18T03:00:00.000Z"
 }
@@ -817,19 +821,21 @@ Content-Type: application/json`}</Code>
   "hit_count": 0,
   "hits": [],
   "threshold": 85,
-  "lists": { "UN": { "…": "…" }, "OFAC": { "…": "…" }, "EU": { "…": "…" } },
+  "lists": { "C6": { "…": "…" }, "UN": { "…": "…" }, "OFAC": { "…": "…" }, "HMT": { "…": "…" } },
   "lists_as_of": "2026-10-18T03:00:00.000Z"
 }`}</Code>
         <div className="table-wrap"><table>
           <thead><tr><th>Hit field</th><th>Meaning</th></tr></thead>
           <tbody>
-            <tr><td><code>source</code></td><td>Which list: <code>UN</code>, <code>OFAC</code> or <code>EU</code></td></tr>
+            <tr><td><code>source</code></td><td>Which list: <code>UN</code>, <code>OFAC</code>, <code>HMT</code> (UK), <code>EU</code> or <code>C6</code> (other global sanctions lists)</td></tr>
             <tr><td><code>reference</code></td><td>The entry's id on that list</td></tr>
             <tr><td><code>listed_name</code> / <code>matched_name</code></td><td>The listed name, and the name or alias on the entry that matched yours</td></tr>
             <tr><td><code>score</code></td><td>Name similarity, 0 to 100</td></tr>
             <tr><td><code>dob_match</code></td><td><code>true</code> when the birth year you sent matches the entry</td></tr>
             <tr><td><code>dob</code>, <code>nationality</code>, <code>programme</code>, <code>listed_on</code></td><td>Details from the list entry, to help you decide</td></tr>
-            <tr><td><code>lists</code> (top level)</td><td>Each list checked (<code>UN</code>, <code>OFAC</code>, <code>EU</code>): number of entries (<code>count</code>) and when the source published it (<code>generated</code>; format varies by list, may be <code>null</code>)</td></tr>
+            <tr><td><code>list_name</code>, <code>note</code></td><td>Name of the list or dataset, and a short note on how the name matched</td></tr>
+            <tr><td><code>details</code></td><td>Every other field the list provider returned for the entry (may differ between entries)</td></tr>
+            <tr><td><code>lists</code> (top level)</td><td>Each list checked (<code>C6</code>, <code>UN</code>, <code>OFAC</code>, <code>HMT</code>). <code>count</code> and <code>generated</code> may be <code>null</code></td></tr>
           </tbody>
         </table></div>
         <div className="callout warn">
@@ -1376,7 +1382,7 @@ Content-Type: application/json`}</Code>
         </table></div>
 
         <h3 id="dummy-sanctions">Sanctions screening</h3>
-        <p className="muted small">With a test key, the name <code>Hafiz Muhammad Saeed</code> <CopyButton text="Hafiz Muhammad Saeed" label="Copy" /> returns <code>possible_match</code> with 2 sample hits (UN and EU). Any other valid name returns <code>clear</code>. Names are real list data in live mode, so they are never refused there.</p>
+        <p className="muted small">With a test key, the name <code>Hafiz Muhammad Saeed</code> <CopyButton text="Hafiz Muhammad Saeed" label="Copy" /> returns <code>possible_match</code> with sample hits, and spelling variants such as <code>Hafeez Mohammed Sayed</code> match too. Other names return <code>clear</code>. Names are real list data in live mode, so they are never refused there.</p>
 
         <h3>All sandbox rules</h3>
         <div className="table-wrap"><table>

@@ -1,5 +1,6 @@
 // Which outside API (vendor) runs each verification. Shown to the super admin only, never to clients.
 import { ekoConfigured } from '../eko.js';
+import { finchConfigured, FINCHSCAN_SCREEN_PATH } from '../finchscan.js';
 
 const host = (u) => { try { return new URL(u).host; } catch { return null; } };
 
@@ -32,6 +33,13 @@ export const VENDORS = {
     configured: () => !!(process.env.BEV_PARTNER_ID && process.env.BEV_JWT_KEY), // signed with the same partner credentials
     env: ['AADHAAR_VALIDATION_URL', 'BEV_PARTNER_ID', 'BEV_JWT_KEY'],
   },
+  FINCHSCAN: {
+    name: 'FinchSCAN',
+    website: 'https://finchscan.com',
+    base: () => process.env.FINCHSCAN_BASE_URL || 'https://api.finchscan.com',
+    configured: finchConfigured,
+    env: ['FINCHSCAN_API_KEY', 'FINCHSCAN_BASE_URL', 'FINCHSCAN_LISTS'],
+  },
   ECOURTS: {
     name: 'eCourts India',
     website: 'https://ecourtsindia.com',
@@ -53,7 +61,7 @@ export const VENDOR_OF = {
   PAN: { vendor: 'APISATHI', api: 'pan-verification-v1' },
   AADHAAR: { vendor: 'APISATHI', api: 'aadhaar-digilocker-init-v1 / -fetch-v1' },
   AADHAAR_PAN: { vendor: 'APISATHI', api: 'aadhaar-to-masked-pan' },
-  SANCTIONS: { vendor: 'APISATHI', api: 'sanctions-screening-v1' },
+  SANCTIONS: { vendor: 'FINCHSCAN', api: FINCHSCAN_SCREEN_PATH },
   CIBIL: { vendor: 'BEV', api: () => process.env.CIBIL_REPORT_URL ? new URL(process.env.CIBIL_REPORT_URL).pathname : '/api/v4/cibil-bureau-report' },
   CIBIL_PDF: { vendor: 'BEV', api: () => process.env.CIBIL_PDF_URL ? new URL(process.env.CIBIL_PDF_URL).pathname : '/api/v4/cibil-report-download' },
   GST: { vendor: 'EKO', api: () => process.env.EKO_GSTIN_PATH || '/v3/tools/kyc/gstin' },

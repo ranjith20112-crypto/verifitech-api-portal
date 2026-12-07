@@ -9,7 +9,7 @@ const MATCH = { match: 'Matches', partial: 'Partly matches', mismatch: 'Does not
 const inr = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** Small CSV parser: commas, quoted fields ("a, b"), "" inside quotes, CRLF. */
-function parseCsv(textIn) {
+export function parseCsv(textIn) {
   const out = [];
   let row = [], cell = '', q = false;
   const t = textIn.replace(/^﻿/, '');
@@ -61,7 +61,7 @@ function readRows(textIn) {
   return { rows, problems: [] };
 }
 
-function downloadCsv(filename, lines) {
+export function downloadCsv(filename, lines) {
   const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const blob = new Blob(['﻿' + lines.map((l) => l.map(esc).join(',')).join('\r\n')], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);

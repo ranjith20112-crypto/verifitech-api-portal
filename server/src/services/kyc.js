@@ -7,6 +7,7 @@ import { DUMMY_PANS, DUMMY_AADHAARS, DUMMY_GSTINS, DUMMY_BANK_ACCOUNTS, DUMMY_DL
 import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL, AADHAAR_VALIDATION_URL } from '../bharatEverify.js';
 import ReportFile from '../models/ReportFile.js';
 import { callEko, EKO_GSTIN_PATH } from '../eko.js';
+import { callFinch, cleanFinch, inlineImages, finchErrorOf, finchListIds, FINCH_LISTS, FINCH_MIN_THRESHOLD, FINCHSCAN_SCREEN_PATH } from '../finchscan.js';
 import { lookupIfsc, ifscNotFoundMessage, withBranch } from './ifsc.js';
 
 // Live mode: refuse the published test numbers before charging, so a client who types one by mistake isn't billed.
@@ -239,7 +240,7 @@ export async function aadhaarToMaskedPan(raw, meta) {
   return { status: 200, body: { id: String(record._id), verified: linked, masked_aadhaar: masked, masked_pan: maskedPan } };
 }
 
-// ---------- Sanctions screening (UN, OFAC, EU lists) ----------
+// ---------- Sanctions screening (FinchSCAN: UN, OFAC, UK HMT and global lists) ----------
 const DOB_RE = /^\d{4}(-\d{2}-\d{2})?$/;
 /** Validates { name, type?, dob?, threshold? }. Returns { input } or { error }. */
 export function validateSanctions(b = {}) {
@@ -255,24 +256,136 @@ export function validateSanctions(b = {}) {
     if (!DOB_RE.test(dob) || Number.isNaN(Date.parse(dob.length === 4 ? `${dob}-01-01` : dob))) return { error: err(400, 'INVALID_DOB', 'dob must be a year (1975) or a date (1975-05-12)') };
     input.dob = dob;
   }
+  // ID screening: identity document number (passport, national ID…) and nationality (ISO country codes)
+  if (b.id_number != null && b.id_number !== '') {
+    const id = String(b.id_number).replace(/\s+/g, '').toUpperCase();
+    if (!/^[A-Z0-9/-]{3,50}$/.test(id)) return { error: err(400, 'INVALID_ID_NUMBER', 'id_number must be 3 to 50 letters, digits, "-" or "/"') };
+    input.id_number = id;
+  }
+  if (b.nationality != null && b.nationality !== '' && !(Array.isArray(b.nationality) && !b.nationality.length)) {
+    const codes = (Array.isArray(b.nationality) ? b.nationality : String(b.nationality).split(/[\s,;]+/)).map((c) => String(c).trim().toUpperCase()).filter(Boolean);
+    if (!codes.length || codes.length > 5 || codes.some((c) => !/^[A-Z]{2}$/.test(c))) return { error: err(400, 'INVALID_NATIONALITY', 'nationality must be 2-letter country codes, e.g. "IN" or ["IN", "AE"] (at most 5)') };
+    input.nationality = [...new Set(codes)];
+  }
+  if (b.match_type != null && b.match_type !== '') {
+    if (!['exact', 'comprehensive'].includes(b.match_type)) return { error: err(400, 'INVALID_MATCH_TYPE', 'match_type must be "exact" or "comprehensive" (default)') };
+    if (b.match_type === 'exact') input.match_type = 'exact';
+  }
   if (b.threshold != null && b.threshold !== '') {
     const t = Number(b.threshold);
-    if (!Number.isFinite(t) || t < 50 || t > 100) return { error: err(400, 'INVALID_THRESHOLD', 'threshold must be a number from 50 to 100 (default 85)') };
+    if (!Number.isFinite(t) || t < 50 || t > 100) return { error: err(400, 'INVALID_THRESHOLD', 'threshold must be a number from 50 to 100 (default 85; values below 75 are screened at 75)') };
     input.threshold = t;
   }
   return { input };
 }
 
-const HIT_FIELDS = ['source', 'reference', 'type', 'listed_name', 'matched_name', 'score', 'dob_match', 'dob', 'nationality', 'programme', 'listed_on'];
+// details = every field the list provider returned for the hit; profile_id = id for the full-profile lookup
+const HIT_FIELDS = ['id_match', 'source', 'reference', 'type', 'listed_name', 'matched_name', 'score', 'dob_match', 'dob', 'nationality', 'programme', 'listed_on', 'list_name', 'note', 'profile_id', 'details'];
 /** Keeps only the documented fields so nothing unexpected reaches clients. */
 export function sanctionsResult(d = {}) {
   const hits = (Array.isArray(d.hits) ? d.hits : []).slice(0, 50)
     .map((h) => Object.fromEntries(HIT_FIELDS.filter((k) => h?.[k] !== undefined).map((k) => [k, h[k]])));
   const result = d.result === 'possible_match' ? 'possible_match' : 'clear';
   // Which lists were checked: { UN: { generated, count }, OFAC: …, EU: … }
-  const lists = Object.fromEntries(['UN', 'OFAC', 'EU'].filter((k) => d.lists?.[k])
+  const lists = Object.fromEntries(Object.keys(d.lists || {}).filter((k) => /^[A-Z0-9_]{1,20}$/.test(k) && d.lists[k])
     .map((k) => [k, { generated: d.lists[k].generated ?? null, count: Number.isFinite(d.lists[k].count) ? d.lists[k].count : null }]));
-  return { name: d.name, result, hit_count: Number.isInteger(d.hit_count) ? d.hit_count : hits.length, hits, threshold: d.threshold, lists, lists_as_of: d.lists_as_of || null };
+  return { name: d.name, match_type: d.match_type || 'comprehensive', result, hit_count: Number.isInteger(d.hit_count) ? d.hit_count : hits.length, hits, threshold: d.threshold, lists, lists_as_of: d.lists_as_of || null };
+}
+
+// ---- FinchSCAN → our sanctions result format (same fields the portal and /v1 API always returned) ----
+const asList = (v) => (v == null || v === '' ? [] : Array.isArray(v) ? v.flat().map((x) => (typeof x === 'object' ? x?.name ?? x?.value ?? '' : String(x))).filter(Boolean) : String(v).split(/\s*[,;]\s*/).filter(Boolean));
+/** Which list a hit came from, as a short code (UN, OFAC, HMT, EU, C6, PEP…). L = the hit with lower-case keys. */
+function finchSource(L) {
+  const text = [L.listcode, L.listname, L.category, L.subcategory, ...asList(L.watchlistcategory)].filter(Boolean).join(' ');
+  if (/OFAC|SDN/i.test(text)) return 'OFAC';
+  if (/\bUN\b|united nations|UNSC/i.test(text)) return 'UN';
+  if (/HMT|HM Treasury|OFSI/i.test(text)) return 'HMT';
+  if (/\bEU\b|european/i.test(text)) return 'EU';
+  if (/\bPEP\b/i.test(text)) return 'PEP';
+  return L.listcode ? String(L.listcode).toUpperCase().slice(0, 20) : 'C6';
+}
+/** FinchSCAN mixes key styles (blacklistid, listCode, hitScore): read any of them without caring about case. */
+export const lowerKeys = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.toLowerCase(), v]));
+/** Their hitScore may be 0–1 or 0–100: always return 0–100. */
+const pct = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n <= 1 ? n * 100 : n) : null; };
+/** The hits in one FinchSCAN response: data.hitList when filled, otherwise data itself when it describes a hit. */
+function finchRawHits(d) {
+  if (Array.isArray(d)) return d;
+  if (!d || typeof d !== 'object') return [];
+  if (Array.isArray(d.hitList) && d.hitList.length) return d.hitList.map((h) => (h && typeof h === 'object' ? h : { match: String(h) }));
+  return d.match || pct(d.hitScore) > 0 ? [d] : [];
+}
+export function finchHit(h, type, dob) {
+  const L = lowerKeys(h);
+  const names = asList(L.namelist);
+  const hitDob = asList(L.dob);
+  const year = dob?.slice(0, 4);
+  const dob_match = year && hitDob.length ? hitDob.some((x) => x.includes(year)) : undefined;
+  const score = L.score != null && L.score !== '' ? Math.round(Number(L.score)) : pct(L.hitscore);
+  return {
+    source: finchSource(L),
+    reference: String(L.entitynumber || L.uid || L.hitcode || L.blacklistid || ''),
+    type: L.isindividual === false || /^false$/i.test(String(L.isindividual ?? '')) ? 'entity' : L.isindividual != null ? 'individual' : type,
+    listed_name: L.fullname || names[0] || L.match || L.searchname || '',
+    matched_name: L.match || L.fullname || names[0] || '',
+    score: Number.isFinite(score) ? score : null,
+    ...(dob_match !== undefined && { dob_match }),
+    dob: hitDob,
+    nationality: asList(L.nationality),
+    programme: L.subcategory || L.category || null,
+    listed_on: L.listedon || L.listed_on || null,
+    list_name: L.listname || null,
+    note: typeof L.message === 'string' ? L.message.trim() || null : null,
+    // id used to fetch the hit's full profile (relatives, addresses, sanctions, evidence…) on demand
+    profile_id: String(L.blacklistid ?? L.uid ?? L.entitynumber ?? L.hitcode ?? '') || null,
+    // keep everything else the provider sent
+    details: cleanFinch(h) || null,
+  };
+}
+
+/**
+ * Screens input.name with FinchSCAN. Person and company are separate searches there, so when
+ * no type is given both are run. Returns { ok, status, data } where data is our sanctions result
+ * (or { error } on failure).
+ */
+async function screenWithFinch(input) {
+  const threshold = Math.max(FINCH_MIN_THRESHOLD, input.threshold ?? 85);
+  const listIds = finchListIds();
+  const types = input.type ? [input.type] : ['individual', 'entity'];
+  const fullDob = input.dob?.length === 10 ? input.dob : null; // a year alone can't be sent; it is still used to rule hits out
+  const calls = await Promise.all(types.map((type) => callFinch(FINCHSCAN_SCREEN_PATH, {
+    customerType: type === 'entity' ? 0 : 1,
+    matchType: input.match_type === 'exact' ? 1 : 0, // 1 = exact name only, 0 = comprehensive (spelling variants)
+    fullname: input.name,
+    ...(fullDob && type === 'individual' && { dob: fullDob }),
+    ...(input.id_number && { identificationNumber: input.id_number }),
+    ...(input.nationality && { nationality: input.nationality }),
+    gender: 4,
+    matchThreshold: threshold,
+    excludeDeceasedPerson: false,
+    selectedLists: listIds,
+    language: 'english',
+  })));
+  const bad = calls.find((c) => !c.ok);
+  if (bad) return { ok: false, status: bad.status, data: { error: finchErrorOf(bad.data, bad.status) } };
+
+  const seen = new Set();
+  let hits = calls.flatMap((c, i) => finchRawHits(c.data?.data).map((h) => finchHit(h, types[i], input.dob)))
+    .filter((h) => h.dob_match !== false) // a different birth year rules the hit out
+    .filter((h) => { const k = `${h.source}|${h.reference}|${h.listed_name}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  hits = hits.slice(0, 50);
+  // Photos: download now and keep them with the check (the provider's links may expire or need our key)
+  await Promise.all(hits.slice(0, 10).map((h) => inlineImages(h.details)));
+  const now = new Date().toISOString();
+  return {
+    ok: true, status: 200,
+    data: {
+      name: input.name, match_type: input.match_type || 'comprehensive', result: hits.length ? 'possible_match' : 'clear', hit_count: hits.length, hits, threshold,
+      lists: Object.fromEntries(listIds.map((id) => [FINCH_LISTS[id], { generated: null, count: null }])),
+      lists_as_of: now,
+    },
+  };
 }
 
 /** Screens a name against sanctions lists. Billed per completed screening (clear or possible match). */
@@ -283,9 +396,9 @@ export async function screenSanctions(body, meta) {
   const charge = await chargeForCheck(meta.createdBy, 'SANCTIONS', `Sanctions screening: ${input.name.slice(0, 60)}`);
   if (charge.error) return charge.error;
 
-  const { ok, status, data } = await callApiSathi('sanctions-screening-v1', input);
+  const { ok, status, data } = await screenWithFinch(input);
   if (!ok) {
-    const e = errorOf(data);
+    const e = data.error;
     const record = await Verification.create({ type: 'SANCTIONS', status: 'FAILED', reference: input.name, inputName: input.name, error: { code: e.code, message: e.message }, ...meta });
     linkTxn(charge.txn, record);
     const bal = await refundCheck(charge.txn, `Refund: sanctions screening "${input.name.slice(0, 60)}" failed (${e.code})`);
@@ -293,7 +406,7 @@ export async function screenSanctions(body, meta) {
   }
   const result = { ...sanctionsResult(data), query: input };
   const record = await Verification.create({
-    type: 'SANCTIONS', status: result.result === 'clear' ? 'VERIFIED' : 'NOT_VERIFIED', reference: input.name, inputName: input.name,
+    type: 'SANCTIONS', status: result.result === 'clear' ? 'VERIFIED' : 'NOT_VERIFIED', reference: input.id_number ? `${input.name} (ID ${input.id_number})` : input.name, inputName: input.name,
     result, chargedPaise: charge.pricePaise, ...meta,
   });
   linkTxn(charge.txn, record);

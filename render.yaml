@@ -14,6 +14,8 @@ services:
         sync: false
       - key: APISATHI_KEY       # your apisathi live_/test_ key
         sync: false
+      - key: FINCHSCAN_API_KEY  # FinchSCAN x-api-key (sanctions screening)
+        sync: false
       - key: ADMIN_USER
         value: admin
       - key: ADMIN_PASSWORD     # strong password, 10+ characters

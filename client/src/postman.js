@@ -108,7 +108,7 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('result is clear / possible_match', () => pm.expect(['clear', 'possible_match']).to.include(r.result));",
             "if (r.result === 'possible_match') console.log(r.hit_count + ' possible match(es):', r.hits.map((h) => h.source + ' ' + h.listed_name + ' (' + h.score + ')').join(', '));",
-          ], 'Test key: this name returns possible_match with sample hits; any other name is clear. Live key: screens the real UN, OFAC and EU lists (each completed screening is billed).'),
+          ], 'Test key: this name returns possible_match with sample hits; any other name is clear. Live key: screens the real UN, OFAC, UK HMT and global sanctions lists (each completed screening is billed).'),
         ],
       },
       {

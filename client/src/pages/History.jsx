@@ -59,7 +59,7 @@ function Detail({ id, onClose, onChanged }) {
             </dl>
             {v.type === 'PAN' && v.result && <PanResult r={v.result} />}
             {v.type === 'AADHAAR_PAN' && v.result && <Field label="Linked PAN">{v.result.verified ? (v.result.masked_pan || 'Linked') : 'No PAN found'}</Field>}
-            {v.type === 'SANCTIONS' && v.result && <SanctionDetails r={v.result} query={v.result.query} />}
+            {v.type === 'SANCTIONS' && v.result && <SanctionDetails r={v.result} query={v.result.query} id={v._id} />}
             {(v.type === 'CIBIL' || v.type === 'CIBIL_PDF') && v.inputName && <Field label="Name entered">{v.inputName}</Field>}
             {(v.type === 'CIBIL' || v.type === 'CIBIL_PDF') && v.result && <CibilResult r={v.result} id={v._id} />}
             {v.type === 'GST' && v.result && <><GstBanner r={v.result} /><GstDetails r={v.result} /></>}

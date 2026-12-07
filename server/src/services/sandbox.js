@@ -1,6 +1,7 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
 import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult, validateAadhaarVal, aadhaarValResult, maskAadhaarVal } from './kyc.js';
+import { PROFILE_VERSION } from '../finchscan.js';
 
 export const SAMPLE = {
   pan: { verified: true, name: 'Rohit Sharma', dob: '1990-01-15', category: 'individual', aadhaar_linked: true, aadhaar_number: '72XXXXXXXX67' },
@@ -65,19 +66,103 @@ export function sandboxAadhaarPan(raw) {
   return { data: { verified: true, masked_aadhaar: masked, masked_pan: 'ABCXXXX34F' } };
 }
 
-// Sanctions screening sample: this name returns a possible match, any other name is clear.
+// Sanctions screening sample: a small fixed list matched with fuzzy name scoring, so spelling
+// variants, word order, strictness (threshold) and date of birth all change the result.
 export const DUMMY_SANCTIONS_MATCH = 'Hafiz Muhammad Saeed';
-const SANCTION_HITS = [
-  { source: 'UN', reference: 'QDi.263', type: 'individual', listed_name: 'HAFIZ MUHAMMAD SAEED', matched_name: 'HAFIZ MUHAMMAD SAEED', score: 100, dob_match: true, dob: ['1950-06-05'], nationality: ['Pakistan'], programme: 'Al-Qaida', listed_on: '2008-12-10' },
-  { source: 'EU', reference: '5419', type: 'individual', listed_name: 'Hafiz Muhammad Saeed', matched_name: 'Hafiz Muhammad Saeed', score: 100, dob_match: true, dob: ['1950-06-05'], nationality: [], programme: 'TAQA', listed_on: '2008-12-10' },
+export const DUMMY_SANCTIONS_ID = 'SAMPLE-0001'; // ID screening: matches the UN sample entry
+const SAMPLE_ENTRIES = [
+  { source: 'UN', reference: 'QDi.263', type: 'individual', listed_name: 'HAFIZ MUHAMMAD SAEED', aliases: ['Hafiz Mohammad Sayeed', 'Hafiz Mohammad Sayid', 'Hafez Mohammad Saeed'], dob: ['1950-06-05'], nationality: ['Pakistan'], programme: 'Al-Qaida', listed_on: '2008-12-10' },
+  { source: 'EU', reference: '5419', type: 'individual', listed_name: 'Hafiz Muhammad Saeed', aliases: [], dob: ['1950-06-05'], nationality: [], programme: 'TAQA', listed_on: '2008-12-10' },
+  { source: 'OFAC', reference: 'SAMPLE-1001', type: 'individual', listed_name: 'MOHAMMED SAEED HAFEEZ', aliases: ['Mohd Saeed Hafeez'], dob: ['1972'], nationality: ['Sample Country'], programme: 'SDGT', listed_on: '2015-03-02' },
+  { source: 'UN', reference: 'SAMPLE-2002', type: 'individual', listed_name: 'MUHAMMAD SAYED KHAN', aliases: [], dob: ['1968-11-20'], nationality: ['Sample Country'], programme: 'Sample programme', listed_on: '2012-07-18' },
+  { source: 'OFAC', reference: 'SAMPLE-3003', type: 'entity', listed_name: 'SAEED TRADING COMPANY LLC', aliases: ['Saeed Trading Co'], dob: [], nationality: [], programme: 'SDGT', listed_on: '2019-01-09' },
 ];
+// Placeholder picture (live hits carry the real photo when the list has one)
+const SAMPLE_PHOTO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSIxMjAiIHZpZXdCb3g9IjAgMCA5NiAxMjAiPjxyZWN0IHdpZHRoPSI5NiIgaGVpZ2h0PSIxMjAiIGZpbGw9IiNlNWU3ZWIiLz48Y2lyY2xlIGN4PSI0OCIgY3k9IjQ0IiByPSIyMCIgZmlsbD0iIzljYTNhZiIvPjxwYXRoIGQ9Ik0xNCAxMTJjNC0yNiAxOC0zOCAzNC0zOHMzMCAxMiAzNCAzOHoiIGZpbGw9IiM5Y2EzYWYiLz48dGV4dCB4PSI0OCIgeT0iMTE2IiBmb250LXNpemU9IjkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiM2YjcyODAiIGZvbnQtZmFtaWx5PSJzYW5zLXNlcmlmIj5TQU1QTEU8L3RleHQ+PC9zdmc+';
+
+// Sample of the extra details a live hit carries (every field the list provider returns).
+const SAMPLE_DETAILS = {
+  'QDi.263': {
+    photo: SAMPLE_PHOTO,
+    category: 'Sanction', subcategory: 'Al-Qaida', listCode: 'UN Consolidated List', watchListCategory: ['UN Consolidated List', 'OFAC Sanctions List', 'HMT Sanctions List'],
+    aliases: ['Hafiz Mohammad Sayeed', 'Hafiz Mohammad Sayid', 'Hafez Mohammad Saeed', 'Hafiz Ahmed'],
+    addresses: [{ address: 'Sample Road 1', city: 'Sample City', country: 'Pakistan' }],
+    placeOfBirth: 'Sample City, Pakistan', gender: 'Male', title: 'Professor', position: 'Leader of a listed organisation',
+    identityList: [{ type: 'National ID', number: 'SAMPLE-0001', country: 'Pakistan' }],
+    relations: [
+      { name: 'Sample Relative One', relationship: 'Son', listed: true },
+      { name: 'Sample Relative Two', relationship: 'Brother-in-law', listed: false },
+    ],
+    associates: [{ name: 'Sample Organisation', relationship: 'Founder', type: 'entity' }],
+    keywords: ['Terrorism', 'Al-Qaida'],
+    sources: [{ name: 'UN Security Council press release (sample)', date: '2008-12-10' }],
+    remarks: 'Sample data for test mode. Live screening returns the real record.',
+  },
+};
+
+// Sample full profile (same shape as a live one) so the tabs can be tried in test mode.
+const SAMPLE_PROFILE = {
+  version: PROFILE_VERSION,
+  photo: SAMPLE_PHOTO,
+  summary: { name: 'Hafiz Muhammad Saeed', entity_number: 'SAMPLE-1371040', type: 'Individual', gender: 'Male', date_of_birth: '1950-06-05', nationality: 'PAKISTAN', list: 'Sample Risk Intelligence Dataset', category: 'SAN-CURRENT', source: 'Sanction', listed_on: '2008-08-27', last_updated: '2026-07-09', remarks: 'Sample data for test mode. Live screening returns the real record.' },
+  sections: [
+    { key: 'aliasDTO', tab: 'profile', title: 'Aliases', total: 3, rows: [{ alias: 'Hafiz Mohammad Sayeed', type: 'Also known as' }, { alias: 'Hafez Mohammad Saeed', type: 'Also known as' }, { alias: 'Hafiz Ahmed', type: 'Low quality' }] },
+    { key: 'addressDTO', tab: 'profile', title: 'Addresses', total: 1, rows: [{ town_City: 'Sample City', county_State: 'Sample State', country: 'PAKISTAN' }] },
+    { key: 'documentsDTO', tab: 'profile', title: 'Identity documents', total: 1, rows: [{ doc_Type: 'National Identity Card', doc_Number: 'SAMPLE-0001' }] },
+    { key: 'associationDTO', tab: 'associations', title: 'Relatives & close associates', total: 12, rows: Array.from({ length: 12 }, (_, n) => ({ id: `SAMPLE-${1000 + n}`, name: `Sample Associate ${n + 1}`, relationship: n === 2 ? 'Brother-in-law' : 'Accomplice', datasets: n % 3 ? 'RRE' : 'REL,RRE,SAN-CURRENT' })) },
+    { key: 'individualPartnersDTO', tab: 'associations', title: 'Business associates & partners', total: 2, rows: [{ name: 'Sample Partner A', relationship: 'Partner' }, { name: 'Sample Partner B', relationship: 'Associate' }] },
+    { key: 'individualBusinessAssociationDTO', tab: 'associations', title: 'Associated businesses', total: 1, rows: [{ name: 'Sample Trading Company', relationship: 'Founder' }] },
+    { key: 'sanctionArticlesDTO', tab: 'sanctions', title: 'Sanctions', total: 2, rows: [
+      { measures: 'Asset Freeze, Travel Ban', eventType: 'Added', dateIso: '2008-12-10', body: 'United Nations Security Council', isCurrent: 'True', sanctions: 'UN Al-Qaida sanctions list (sample)', originalUrl: 'https://www.un.org/securitycouncil/', credibility: 'High' },
+      { measures: 'Asset Freeze', eventType: 'Added', dateIso: '2012-04-03', body: 'US Department of the Treasury (OFAC)', isCurrent: 'True', sanctions: 'SDN list (sample)', originalUrl: 'https://ofac.treasury.gov/', credibility: 'High' },
+    ] },
+    { key: 'rreentriesDTO', tab: 'other', title: 'Reputational risk (RRE)', total: 1, rows: [{ category: 'Terrorism', subcategory: 'Leadership', summary: 'Sample reputational risk entry.' }] },
+    { key: 'evidenceDTO', tab: 'evidence', title: 'Evidence', total: 2, rows: [
+      { title: 'Sample press release', summary: 'Sample evidence summary for test mode.', credibility: 'High', language: 'eng', publicationDateIso: '2008-12-10', originalUrl: 'https://www.un.org/press/' },
+      { title: 'Sample notice', summary: 'Another sample evidence item.', credibility: 'Medium', language: 'eng', publicationDateIso: '2012-04-03', originalUrl: 'https://ofac.treasury.gov/' },
+    ] },
+  ],
+};
+
 const SAMPLE_LISTS = { UN: { generated: '2026-10-17T23:00:01.054Z', count: 1010 }, OFAC: { generated: null, count: 17556 }, EU: { generated: '15/10/2026', count: 6234 } };
+
+const normName = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+function levenshtein(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const ratio = (a, b) => (!a.length && !b.length ? 1 : 1 - levenshtein(a, b) / Math.max(a.length, b.length));
+/** 0–100 similarity; word order is ignored (also compares the words sorted). */
+function nameScore(x, y) {
+  const a = normName(x), b = normName(y);
+  const sa = a.split(' ').sort().join(' '), sb = b.split(' ').sort().join(' ');
+  return Math.round(100 * Math.max(ratio(a, b), ratio(sa, sb)));
+}
+
 export function sandboxSanctions(body) {
   const { input, error } = validateSanctions(body);
   if (error) return { error };
-  const match = input.name.toLowerCase() === DUMMY_SANCTIONS_MATCH.toLowerCase() && input.type !== 'entity';
-  const hits = match ? SANCTION_HITS : [];
-  return { data: { name: input.name, result: match ? 'possible_match' : 'clear', hit_count: hits.length, hits, threshold: input.threshold ?? 85, lists: SAMPLE_LISTS, lists_as_of: new Date().toISOString() } };
+  const threshold = Math.max(75, input.threshold ?? 85); // same floor as live screening
+  const year = input.dob?.slice(0, 4);
+  const hits = SAMPLE_ENTRIES
+    .filter((e) => !input.type || e.type === input.type)
+    .map((e) => {
+      const best = [e.listed_name, ...e.aliases].map((nm) => ({ nm, s: nameScore(input.name, nm) })).sort((p, q) => q.s - p.s)[0];
+      const dob_match = year && e.dob.length ? e.dob.some((d) => d.startsWith(year)) : null;
+      const { aliases: _a, ...hit } = e;
+      return { ...hit, matched_name: best.nm, score: best.s, ...(dob_match !== null && { dob_match }), details: SAMPLE_DETAILS[e.reference] || { aliases: e.aliases, category: 'Sanction', subcategory: e.programme }, ...(e.reference === 'QDi.263' && { profile: SAMPLE_PROFILE }) };
+    })
+    // Below the strictness, or a different birth year, is set aside (as in live screening).
+    // ID screening sample: SAMPLE-0001 is the ID number on the UN sample entry, so it matches whatever the name
+    .map((h) => (input.id_number && h.reference === 'QDi.263' ? { ...h, id_match: input.id_number === DUMMY_SANCTIONS_ID } : h))
+    .filter((h) => h.id_match || ((input.match_type === 'exact' ? h.score === 100 : h.score >= threshold) && h.dob_match !== false))
+    .sort((p, q) => q.score - p.score);
+  return { data: { name: input.name, match_type: input.match_type || 'comprehensive', result: hits.length ? 'possible_match' : 'clear', hit_count: hits.length, hits, threshold, lists: SAMPLE_LISTS, lists_as_of: new Date().toISOString() } };
 }
 
 // CIBIL PDF sample: same scores as the report sample; no PDF is produced in test mode.

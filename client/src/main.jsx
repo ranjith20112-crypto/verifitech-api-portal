@@ -18,6 +18,7 @@ import AdminKeys from './pages/AdminKeys.jsx';
 import Statements from './pages/Statements.jsx';
 import AadhaarPanPage from './pages/AadhaarPanPage.jsx';
 import SanctionsPage from './pages/SanctionsPage.jsx';
+import SanctionsBulk from './pages/SanctionsBulk.jsx';
 import CibilPage from './pages/CibilPage.jsx';
 import GstPage from './pages/GstPage.jsx';
 import BankPage from './pages/BankPage.jsx';
@@ -76,7 +77,9 @@ function AppRoutes() {
             <Route path="/pan" element={<PanPage />} />
             <Route path="/aadhaar" element={<AadhaarPage key="full" />} />
             <Route path="/aadhaar-pan" element={<AadhaarPanPage />} />
-            <Route path="/sanctions" element={<SanctionsPage />} />
+            <Route path="/sanctions" element={<SanctionsPage key="name" />} />
+            <Route path="/sanctions/bulk" element={<SanctionsBulk />} />
+            <Route path="/sanctions/id" element={<SanctionsPage key="id" variant="id" />} />
             <Route path="/cibil" element={<CibilPage />} />
             <Route path="/gst" element={<GstPage />} />
             <Route path="/bank" element={<BankPage />} />
