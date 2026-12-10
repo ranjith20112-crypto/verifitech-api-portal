@@ -1,6 +1,6 @@
 // Test mode: fixed sample data. Never calls apisathi and never touches any wallet.
 import { randomInt } from 'node:crypto';
-import { PAN_RE, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult, validateAadhaarVal, aadhaarValResult, maskAadhaarVal } from './kyc.js';
+import { PAN_RE, validatePan, validateAadhaarNumber, maskAadhaar, validateSanctions, validateCibil, maskPan, validateGst, gstResult, validateBank, bankResult, validateDl, dlResult, validateVoter, voterResult, validatePassport, passportResult, validateAadhaarVal, aadhaarValResult, maskAadhaarVal } from './kyc.js';
 import { PROFILE_VERSION } from '../finchscan.js';
 
 export const SAMPLE = {
@@ -34,12 +34,26 @@ export function publicBase(req) {
   return host ? `${req.protocol}://${host}` : `http://localhost:${process.env.PORT || 5000}`;
 }
 
-/** Returns { error } or { data }. PAN digits 0000 => no record. */
-export function sandboxPan(raw) {
-  const pan = String(raw || '').trim().toUpperCase();
-  if (!PAN_RE.test(pan)) return { error: { status: 400, body: { error: { code: 'INVALID_PAN', message: 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)' } } } };
-  if (DUMMY_PANS[pan]) return { data: { ...DUMMY_PANS[pan] } };
-  return { data: pan.slice(5, 9) === '0000' ? { verified: false } : { ...SAMPLE.pan } };
+/**
+ * Test-mode PAN check: same input as live ({ pan, name, dob }). Returns { error } or { data }.
+ * Listed sample PANs are compared with the name / DOB given; PAN digits 0000 => no record;
+ * any other valid PAN => valid, matching whatever name and DOB were given.
+ */
+export function sandboxPan(body) {
+  const v = validatePan(body);
+  if (v.error) return { error: v.error };
+  const { pan, name, dob } = v.input;
+  const given = { name_given: name, dob_given: dob };
+  const rec = DUMMY_PANS[pan] || (pan.slice(5, 9) === '0000' ? { verified: false } : { ...SAMPLE.pan, name, dob });
+  if (!rec.verified) return { data: { verified: false, pan_status: 'NOT_FOUND', name_match: null, dob_match: null, ...given } };
+  const norm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return {
+    data: {
+      verified: true, pan_status: 'VALID',
+      name_match: norm(rec.name) === norm(name), dob_match: rec.dob === dob,
+      ...rec, ...given,
+    },
+  };
 }
 
 /** input from validateAadhaarInit. Contact ending 0000 => declined, 1111 => pending, else verified. */

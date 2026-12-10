@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, friendly, inr } from '../api.js';
 import { TxnTable } from '../components/walletTxns.jsx';
 import { RechargePanel } from '../components/recharge.jsx';
+import { PayOnline } from '../components/payOnline.jsx';
 import { useTestMode } from '../testmode.jsx';
 import { Alert } from '../components/ui.jsx';
 
@@ -10,9 +11,11 @@ export default function ClientWallet() {
   const { wallet } = useTestMode();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
-    const load = () => api('/wallet/transactions').then(setData).catch((e) => setError(friendly(e)));
+    // Balance hidden by the administrator (403 WALLET_HIDDEN): the page still offers "Add money online"
+    const load = () => api('/wallet/transactions').then((d) => { setData(d); setError(''); }).catch((e) => (e.code === 'WALLET_HIDDEN' ? setHidden(true) : setError(friendly(e))));
     load();
     window.addEventListener('wallet:changed', load);
     return () => window.removeEventListener('wallet:changed', load);
@@ -35,7 +38,14 @@ export default function ClientWallet() {
           <TxnTable txns={data.txns} />
         </section>
       )}
-      {!data && !error && <p className="muted">Loading…</p>}
+      {hidden && (
+        <section className="card narrow">
+          <h3 style={{ marginTop: 0 }}>Add money to your wallet</h3>
+          <PayOnline />
+          <p className="muted small" style={{ marginBottom: 0 }}>Your administrator manages the balance display for this account. Payments are added to your wallet as soon as they are confirmed.</p>
+        </section>
+      )}
+      {!data && !error && !hidden && <p className="muted">Loading…</p>}
     </>
   );
 }

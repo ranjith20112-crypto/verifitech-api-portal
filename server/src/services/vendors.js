@@ -1,10 +1,19 @@
 // Which outside API (vendor) runs each verification. Shown to the super admin only, never to clients.
 import { ekoConfigured } from '../eko.js';
 import { finchConfigured, FINCHSCAN_SCREEN_PATH } from '../finchscan.js';
+import { apisetuConfigured, APISETU_PAN_PATH } from '../apisetu.js';
+import { zohoPayConfigured, zohoSandbox } from '../zohoPay.js';
 
 const host = (u) => { try { return new URL(u).host; } catch { return null; } };
 
 export const VENDORS = {
+  APISETU: {
+    name: 'API Setu',
+    website: 'https://apisetu.gov.in',
+    base: () => process.env.APISETU_BASE_URL || 'https://sandbox.api-setu.in',
+    configured: apisetuConfigured,
+    env: ['APISETU_CLIENT_ID', 'APISETU_API_KEY', 'APISETU_BASE_URL', 'APISETU_PAN_FORMAT'],
+  },
   APISATHI: {
     name: 'APISathi',
     website: 'https://apisathi.in',
@@ -47,6 +56,13 @@ export const VENDORS = {
     configured: () => !!process.env.ECOURTS_API_KEY,
     env: ['ECOURTS_API_KEY', 'ECOURTS_BASE_URL'],
   },
+  ZOHO_PAY: {
+    name: 'Zoho Payments (wallet recharge)',
+    website: 'https://www.zoho.com/in/payments/',
+    base: () => process.env.ZOHO_PAY_API_BASE || (zohoSandbox() ? 'https://paymentssandbox.zoho.in/api/v1' : 'https://payments.zoho.in/api/v1'),
+    configured: zohoPayConfigured,
+    env: ['ZOHO_PAY_ACCOUNT_ID', 'ZOHO_PAY_CLIENT_ID', 'ZOHO_PAY_CLIENT_SECRET', 'ZOHO_PAY_REFRESH_TOKEN', 'ZOHO_PAY_API_KEY', 'ZOHO_PAY_SIGNING_KEY', 'ZOHO_PAY_WEBHOOK_KEY', 'ZOHO_PAY_SANDBOX'],
+  },
   RAZORPAY_IFSC: {
     name: 'Razorpay IFSC (free)',
     website: 'https://ifsc.razorpay.com',
@@ -58,7 +74,8 @@ export const VENDORS = {
 
 // Verification type → { vendor, api: what is called }
 export const VENDOR_OF = {
-  PAN: { vendor: 'APISATHI', api: 'pan-verification-v1' },
+  // PAN: Eko PAN Lite by default; PAN_PROVIDER=apisetu switches to API Setu
+  get PAN() { return /^apisetu$/i.test(String(process.env.PAN_PROVIDER || '').trim()) ? { vendor: 'APISETU', api: APISETU_PAN_PATH } : { vendor: 'EKO', api: () => process.env.EKO_PAN_PATH || '/v3/tools/kyc/pan-lite' }; },
   AADHAAR: { vendor: 'APISATHI', api: 'aadhaar-digilocker-init-v1 / -fetch-v1' },
   AADHAAR_PAN: { vendor: 'APISATHI', api: 'aadhaar-to-masked-pan' },
   SANCTIONS: { vendor: 'FINCHSCAN', api: FINCHSCAN_SCREEN_PATH },

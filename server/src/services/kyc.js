@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { callApiSathi, errorOf } from '../apisathi.js';
+import { callApiSetu, apisetuConfigured, apisetuSandbox, consentContact, apisetuErrorOf, panRequest, panResult, APISETU_PAN_PATH } from '../apisetu.js';
 import Verification from '../models/Verification.js';
 import WalletTxn from '../models/WalletTxn.js';
 import { chargeForCheck, refundCheck } from './wallet.js';
 import { DUMMY_PANS, DUMMY_AADHAARS, DUMMY_GSTINS, DUMMY_BANK_ACCOUNTS, DUMMY_DLS, DUMMY_VOTERS, DUMMY_PASSPORTS } from './sandbox.js';
 import { callBev, downloadPdf, CIBIL_REPORT_URL, CIBIL_PDF_URL, AADHAAR_VALIDATION_URL } from '../bharatEverify.js';
 import ReportFile from '../models/ReportFile.js';
-import { callEko, EKO_GSTIN_PATH } from '../eko.js';
+import { callEko, ekoConfigured, EKO_GSTIN_PATH } from '../eko.js';
 import { callFinch, cleanFinch, inlineImages, finchErrorOf, finchListIds, FINCH_LISTS, FINCH_MIN_THRESHOLD, FINCHSCAN_SCREEN_PATH } from '../finchscan.js';
 import { lookupIfsc, ifscNotFoundMessage, withBranch } from './ifsc.js';
 
@@ -23,18 +24,100 @@ export const TXN_RE = /^[0-9]{6,32}$/;
 export const maskPan = (p) => p.slice(0, 3) + 'XXXX' + p.slice(7);
 const err = (status, code, message) => ({ status, body: { error: { code, message } } });
 
-/** PAN verification. meta = { createdBy, source, apiKeyId } */
-export async function verifyPan(rawPan, meta) {
-  const pan = String(rawPan || '').trim().toUpperCase();
-  if (!PAN_RE.test(pan)) return err(400, 'INVALID_PAN', 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)');
-  if (DUMMY_PANS[pan]) return testDataOnLive('PAN', pan);
+/**
+ * PAN input: { pan, name, dob }. name = full name as on the PAN card; dob = date of birth
+ * (date of incorporation for a company) as YYYY-MM-DD or DD-MM-YYYY. Returns { error } or { input }.
+ */
+export function validatePan(b = {}) {
+  const body = typeof b === 'string' ? { pan: b } : b || {};
+  const pan = String(body.pan || '').trim().toUpperCase();
+  if (!PAN_RE.test(pan)) return { error: err(400, 'INVALID_PAN', 'PAN must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)') };
+  const name = String(body.name || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!name) return { error: err(400, 'MISSING_NAME', 'name is required: the full name exactly as printed on the PAN card') };
+  if (name.length < 2 || name.length > 85 || !/^[A-Z0-9][A-Z0-9 .&'()/,-]*$/.test(name)) return { error: err(400, 'INVALID_NAME', 'name: 2 to 85 characters, letters, digits, spaces and . & \' ( ) / , - only') };
+  let dob = String(body.dob || '').trim();
+  if (!dob) return { error: err(400, 'MISSING_DOB', 'dob is required: date of birth (date of incorporation for a company) as YYYY-MM-DD') };
+  if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(dob)) dob = dob.split(/[-/]/).reverse().join('-');
+  const t = Date.parse(`${dob}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== dob || t > Date.now() || dob < '1900-01-01') {
+    return { error: err(400, 'INVALID_DOB', 'dob must be a real past date as YYYY-MM-DD, e.g. 1990-01-15') };
+  }
+  // Optional: the customer's mobile / email for the consent record API Setu keeps
+  const mobile = body.mobile ? String(body.mobile).trim() : '';
+  const email = body.email ? String(body.email).trim() : '';
+  if (mobile && !MOBILE_RE.test(mobile)) return { error: err(400, 'INVALID_MOBILE', 'mobile must be 10 digits starting with 6-9') };
+  if (email && !EMAIL_RE.test(email)) return { error: err(400, 'INVALID_EMAIL', 'email is not a valid email address') };
+  return { input: { pan, name, dob, ...(mobile && { mobile }), ...(email && { email }) } };
+}
+
+// ---------- PAN verification ----------
+// PAN_PROVIDER in .env picks who checks PANs: eko (default, Eko "PAN Lite") or apisetu (API Setu / DigiLocker).
+export const panProvider = () => (/^apisetu$/i.test(String(process.env.PAN_PROVIDER || '').trim()) ? 'apisetu' : 'eko');
+const EKO_PAN_PATH = () => process.env.EKO_PAN_PATH || '/v3/tools/kyc/pan-lite';
+const yn = (v) => (v == null || v === '' ? null : /^y(es)?$/i.test(String(v).trim()) ? true : /^n(o)?$/i.test(String(v).trim()) ? false : null);
+// Eko pan_status codes: E* = valid (EC acquisition, EA amalgamation, ED death, EI dissolution, EL liquidated,
+// EM merger, EP partition, ES split, EU under liquidation); N non-existent, X deactivated, F fake, D deleted.
+const EKO_PAN_STATUS = { E: 'VALID', EC: 'VALID (ACQUISITION)', EA: 'VALID (AMALGAMATION)', ED: 'VALID (DEATH)', EI: 'VALID (DISSOLUTION)', EL: 'VALID (LIQUIDATED)', EM: 'VALID (MERGER)', EP: 'VALID (PARTITION)', ES: 'VALID (SPLIT)', EU: 'VALID (UNDER LIQUIDATION)', N: 'NOT_FOUND', X: 'DEACTIVATED', F: 'FAKE', D: 'DELETED' };
+
+/** Eko PAN Lite answer (data object) → our PAN result. Eko echoes the name / DOB sent; it does not return the registered name. */
+export function ekoPanResult(d = {}, input, top = {}) {
+  const code = d.pan_status ? String(d.pan_status).trim().toUpperCase() : null;
+  const valid = code ? /^E[A-Z]?$/.test(code) : String(d.status || '').toUpperCase() === 'VALID';
+  const seeding = d.aadhaar_seeding_status == null ? null : String(d.aadhaar_seeding_status).trim().toUpperCase();
+  return {
+    verified: !!valid,
+    pan_status: code ? EKO_PAN_STATUS[code] || code : String(d.status || '').toUpperCase() || null,
+    pan_status_code: code,
+    pan: d.pan || d.pan_number || input.pan || null,
+    name: d.name || input.name,
+    dob: d.dob || input.dob,
+    name_match: yn(d.name_match),
+    dob_match: yn(d.dob_match),
+    aadhaar_linked: seeding === 'Y' ? true : seeding === 'NA' ? false : null,
+    aadhaar_seeding_status: seeding,
+    ...(d.aadhaar_seeding_status_desc && { aadhaar_seeding: String(d.aadhaar_seeding_status_desc) }),
+    transaction_id: String(d.tid ?? top.tid ?? d.transaction_id ?? top.transaction_id ?? '') || null,
+    name_given: input.name,
+    dob_given: input.dob,
+    details: d,
+  };
+}
+
+/** PAN verification. body = { pan, name, dob }; meta = { createdBy, source, apiKeyId } */
+export async function verifyPan(body, meta) {
+  const v = validatePan(body);
+  if (v.error) return v.error;
+  const { pan } = v.input;
+  const eko = panProvider() === 'eko';
+  // On API Setu's UAT sandbox the demo PANs ARE the provider's test data, so they are sent on
+  if (DUMMY_PANS[pan] && (eko || !apisetuSandbox())) return testDataOnLive('PAN', pan);
+  if (eko ? !ekoConfigured() : !apisetuConfigured()) return err(503, 'NOT_CONFIGURED', 'PAN verification is not set up yet. Please contact support. You were not charged.');
+  if (!eko && !consentContact(v.input)) return err(400, 'MISSING_CONTACT', 'Send the customer\'s mobile or email (needed for the consent record). You were not charged.');
 
   const charge = await chargeForCheck(meta.createdBy, 'PAN', `PAN check ${maskPan(pan)}`);
   if (charge.error) return charge.error;
 
-  const { ok, status, data } = await callApiSathi('pan-verification-v1', { pan });
+  let ok; let status; let data; let error;
+  if (eko) {
+    const r = await callEko(EKO_PAN_PATH(), { pan_number: pan, name: v.input.name, dob: v.input.dob });
+    // An unknown PAN can come back as a business error (HTTP 200, non-zero status): that is a completed check
+    const notFound = !r.ok && r.status === 422 && /not\s*(found|exist)|non[-\s]?existent|invalid\s*pan|no\s*record/i.test(String(r.data?.message || ''));
+    ok = r.ok || notFound; status = r.status;
+    if (r.ok) data = ekoPanResult(r.data?.data || {}, v.input, r.data || {});
+    else if (notFound) data = { verified: false, pan_status: 'NOT_FOUND', name_match: null, dob_match: null, name_given: v.input.name, dob_given: v.input.dob };
+    else error = {
+      code: status === 502 && [2483, 2484, 2485, 2486, 2487].includes(r.data?.status) ? 'PROVIDER_AUTH' : r.data?.code ? String(r.data.code).toUpperCase() : status >= 500 ? 'PROVIDER_ERROR' : 'PAN_CHECK_FAILED',
+      message: String(r.data?.message || 'Could not verify the PAN right now. The Income Tax service may be down: try again later.').trim(),
+    };
+  } else {
+    const r = await callApiSetu(APISETU_PAN_PATH, panRequest(v.input));
+    // "No record found" is a completed check: billed like any other answer, with verified: false
+    const notFound = !r.ok && r.httpStatus === 404 && /record_not_found/i.test(r.data?.error || '');
+    ok = r.ok || notFound; status = r.status;
+    data = notFound ? { verified: false, pan_status: 'NOT_FOUND', name_match: null, dob_match: null, name_given: v.input.name, dob_given: v.input.dob } : r.ok ? panResult(r.data, v.input) : null;
+    if (!ok) error = apisetuErrorOf(r.data, r.httpStatus);
+  }
   if (!ok) {
-    const error = errorOf(data);
     const record = await Verification.create({ type: 'PAN', status: 'FAILED', reference: maskPan(pan), error, ...meta });
     linkTxn(charge.txn, record);
     const bal = await refundCheck(charge.txn, `Refund: PAN check ${maskPan(pan)} failed (${error.code})`);
@@ -43,9 +126,11 @@ export async function verifyPan(rawPan, meta) {
   // A completed check is billed even when the PAN has no record (verified: false)
   const record = await Verification.create({
     type: 'PAN',
-    status: data.verified ? 'VERIFIED' : 'NOT_VERIFIED',
+    // Verified = the PAN is valid AND neither the name nor the date of birth was reported as different
+    status: data.verified && data.name_match !== false && data.dob_match !== false ? 'VERIFIED' : 'NOT_VERIFIED',
     reference: maskPan(pan),
-    result: data,
+    // Stored with the PAN masked (History); the full PAN is only in this response to the person who ran it
+    result: { ...data, ...(data.pan && { pan: maskPan(pan) }), ...(data.details && { details: { ...data.details, ...(data.details.pan && { pan: maskPan(pan) }), ...(data.details.pan_number && { pan_number: maskPan(pan) }) } }) },
     chargedPaise: charge.pricePaise,
     ...meta,
   });

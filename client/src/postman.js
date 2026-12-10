@@ -54,16 +54,16 @@ export function buildCollection(baseUrl) {
       {
         name: 'PAN',
         item: [
-          req('Verify PAN', '/v1/pan/verify', { pan: 'ABCDE1234F' }, [
+          req('Verify PAN', '/v1/pan/verify', { pan: 'ABCDE1234F', name: 'Rohit Sharma', dob: '1990-01-15' }, [
             ...common,
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('Has verified flag', () => pm.expect(r.verified).to.be.a('boolean'));",
-          ], 'Test key: any valid PAN → verified sample. Live key: replace with a real PAN (each completed live check is billed).'),
-          req('Verify PAN: not found (test key)', '/v1/pan/verify', { pan: 'AAAAA0000A' }, [
+          ], 'Test key: ABCDE1234F + Rohit Sharma + 1990-01-15 → all match. Live key: replace with a real PAN, name and DOB (each completed live check is billed).'),
+          req('Verify PAN: not found (test key)', '/v1/pan/verify', { pan: 'AAAAA0000A', name: 'Test User', dob: '1990-01-15' }, [
             ...common,
             "if (r.mode === 'test') pm.test('Sandbox: not found', () => pm.expect(r.verified).to.eql(false));",
           ], 'Test keys only. A PAN whose digits are 0000 returns verified: false. Skipped automatically with a live key (a real check would be billed).', skipIfLive),
-          req('Invalid PAN (400, never charged)', '/v1/pan/verify', { pan: 'BAD' }, [
+          req('Invalid PAN (400, never charged)', '/v1/pan/verify', { pan: 'BAD', name: 'Test User', dob: '1990-01-15' }, [
             ...common,
             "pm.test('Status 400 INVALID_PAN', () => { pm.response.to.have.status(400); pm.expect(r.error.code).to.eql('INVALID_PAN'); });",
           ]),
@@ -249,7 +249,7 @@ export function buildCollection(baseUrl) {
           request: {
             method: 'POST',
             header: [{ key: 'Content-Type', value: 'application/json', type: 'text' }],
-            body: { mode: 'raw', raw: json({ pan: 'ABCDE1234F' }), options: { raw: { language: 'json' } } },
+            body: { mode: 'raw', raw: json({ pan: 'ABCDE1234F', name: 'Rohit Sharma', dob: '1990-01-15' }), options: { raw: { language: 'json' } } },
             url: { raw: '{{base_url}}/v1/pan/verify', host: ['{{base_url}}'], path: ['v1', 'pan', 'verify'] },
           },
         }],

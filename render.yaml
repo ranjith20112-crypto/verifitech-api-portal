@@ -16,6 +16,28 @@ services:
         sync: false
       - key: FINCHSCAN_API_KEY  # FinchSCAN x-api-key (sanctions screening)
         sync: false
+      - key: ZOHO_PAY_ACCOUNT_ID      # Zoho Payments: online wallet recharge
+        sync: false
+      - key: ZOHO_PAY_CLIENT_ID
+        sync: false
+      - key: ZOHO_PAY_CLIENT_SECRET
+        sync: false
+      - key: ZOHO_PAY_REFRESH_TOKEN
+        sync: false
+      - key: ZOHO_PAY_API_KEY         # widget API key (Developer Space)
+        sync: false
+      - key: ZOHO_PAY_SIGNING_KEY     # checkout signature key (Developer Space)
+        sync: false
+      - key: ZOHO_PAY_WEBHOOK_KEY     # webhook signing_key; webhook URL: <server>/api/webhooks/zoho-payments
+        sync: false
+      - key: ZOHO_PAY_SANDBOX         # true while testing with the sandbox account
+        value: "false"
+      - key: APISETU_CLIENT_ID  # API Setu X-APISETU-CLIENTID (PAN verification)
+        sync: false
+      - key: APISETU_API_KEY    # API Setu X-APISETU-APIKEY
+        sync: false
+      - key: APISETU_BASE_URL   # https://sandbox.api-setu.in (UAT) or https://apisetu.gov.in (production)
+        value: https://sandbox.api-setu.in
       - key: ADMIN_USER
         value: admin
       - key: ADMIN_PASSWORD     # strong password, 10+ characters

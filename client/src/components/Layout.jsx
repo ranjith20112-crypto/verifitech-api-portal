@@ -1,3 +1,4 @@
+import { usePayConfig } from './payOnline.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, inr } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
@@ -192,12 +193,15 @@ export default function Layout() {
   const subPasswordRequests = usePendingCount('/password-requests/count', !isSuper && !isSub);
   const badges = { walletRequests: pendingRequests, issues: Object.keys(status.services || {}).length, passwordRequests, subPasswordRequests };
   const { testMode, ready: modeReady, wallet } = useTestMode();
+  const payCfg = usePayConfig(!isSuper);
   useEffect(() => { api('/health').then((h) => setMode(h.mode)).catch(() => {}); }, []);
   const loc = useLocation();
   // Verifications the super admin switched off are hidden from the menu.
-  // The Wallet link shows only when the super admin has switched on "Show wallet" for this client
+  // The Wallet link shows when the super admin has switched on "Show wallet" for this client, or when
+  // the client can add money online (Zoho Payments): then the page offers "Add money" even with the balance hidden
+  const payOnline = !isSuper && !!payCfg?.canPay;
   // Sub users: pages the account owner didn't allow are hidden (the server refuses them too). Sub users page: owner only, when switched on
-  const linkShown = (l) => (!l.walletOnly || wallet?.walletVisible) && !(l.product && wallet?.disabledProducts?.includes(l.product))
+  const linkShown = (l) => (!l.walletOnly || wallet?.walletVisible || payOnline) && !(l.product && wallet?.disabledProducts?.includes(l.product))
     && !(l.subNeeds && (isSub || wallet?.sub) && !wallet?.sub?.[l.subNeeds]) && (!l.ownerSubUsers || !isSub); // owners always see Sub users (the page explains when the admin hasn't switched it on)
   const sections = isSuper ? SUPER_NAV : CLIENT_NAV.map((sec) => ({ ...sec, links: sec.links.filter(linkShown) })).filter((sec) => sec.links.length);
   const links = sections.flatMap((s) => s.links);

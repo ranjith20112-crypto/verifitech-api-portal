@@ -47,7 +47,7 @@ export default function Docs() {
     curl: `curl -X POST ${B}/v1/pan/verify \\
   -H "X-API-Key: $VERIFITECH_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"pan":"ABCDE1234F"}'`,
+  -d '{"pan":"ABCDE1234F","name":"Rohit Sharma","dob":"1990-01-15"}'`,
     node: `// Node.js 18+ (built-in fetch). Run on your server, never in the browser.
 const res = await fetch('${B}/v1/pan/verify', {
   method: 'POST',
@@ -55,23 +55,27 @@ const res = await fetch('${B}/v1/pan/verify', {
     'X-API-Key': process.env.VERIFITECH_API_KEY,
     'Content-Type': 'application/json',
   },
-  body: JSON.stringify({ pan: 'ABCDE1234F' }),
+  body: JSON.stringify({ pan: 'ABCDE1234F', name: 'Rohit Sharma', dob: '1990-01-15' }),
 });
 const data = await res.json();
 if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
-console.log(data.verified ? \`Verified: \${data.name}\` : 'No record for this PAN');`,
+if (!data.verified) console.log('PAN not valid / no record');
+else console.log(\`PAN valid. Name match: \${data.name_match}, DOB match: \${data.dob_match}\`);`,
     python: `import os, requests
 
 res = requests.post(
     "${B}/v1/pan/verify",
     headers={"X-API-Key": os.environ["VERIFITECH_API_KEY"]},
-    json={"pan": "ABCDE1234F"},
+    json={"pan": "ABCDE1234F", "name": "Rohit Sharma", "dob": "1990-01-15"},
     timeout=30,
 )
 data = res.json()
 if not res.ok:
     raise Exception(f"{data['error']['code']}: {data['error']['message']}")
-print("Verified:", data["name"]) if data["verified"] else print("No record for this PAN")`,
+if data["verified"]:
+    print("PAN valid. Name match:", data["name_match"], "DOB match:", data["dob_match"])
+else:
+    print("PAN not valid / no record")`,
   };
 
   const aadhaarInit = {
@@ -635,12 +639,18 @@ Content-Type: application/json`}</Code>
         <p>If the account balance is used up, the call is refused with <code>402 WALLET_LOW</code> and nothing is charged. Ask your administrator to recharge (or click <strong>Request recharge</strong> in the portal).</p>
 
         <h2 id="pan">PAN verification</h2>
-        <p>Checks a PAN against Income Tax records and returns the holder's details.</p>
+        <p>Checks a PAN against Income Tax records: whether the PAN is valid, and whether the name and date of birth you send match the record.</p>
         <Endpoint method="POST" path="/v1/pan/verify" />
         <h4>Request body</h4>
         <div className="table-wrap"><table>
           <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
-          <tbody><tr><td><code>pan</code></td><td>string</td><td>Yes</td><td>10 characters: 5 letters, 4 digits, 1 letter. Example <code>ABCDE1234F</code></td></tr></tbody>
+          <tbody>
+            <tr><td><code>pan</code></td><td>string</td><td>Yes</td><td>10 characters: 5 letters, 4 digits, 1 letter. Example <code>ABCDE1234F</code></td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Full name exactly as printed on the PAN card (company name for a company PAN), 2–85 characters</td></tr>
+            <tr><td><code>dob</code></td><td>string</td><td>Yes</td><td>Date of birth as <code>YYYY-MM-DD</code> (date of incorporation for a company). Example <code>1990-01-15</code></td></tr>
+            <tr><td><code>mobile</code></td><td>string</td><td>No</td><td>Customer's mobile (10 digits, 6–9 first), kept with the consent record</td></tr>
+            <tr><td><code>email</code></td><td>string</td><td>No</td><td>Customer's email, kept with the consent record</td></tr>
+          </tbody>
         </table></div>
         <h4>Example</h4>
         <Tabs tabs={tabs(pan)} />
@@ -649,13 +659,32 @@ Content-Type: application/json`}</Code>
   "request_id": "8d606725-ffdc-449b-a453-7cf03c5bcb6b",
   "mode": "live",
   "verified": true,
-  "name": "Rohit Sharma",
+  "pan_status": "ACTIVE",
+  "name_match": true,
+  "dob_match": true,
+  "name": "ROHIT SHARMA",
   "dob": "1990-01-15",
-  "category": "individual",
-  "aadhaar_linked": true,
-  "aadhaar_number": "72XXXXXXXX67"
+  "gender": "Male",
+  "address": "12 MG Road, Bengaluru, IN",
+  "verified_on": "09-12-2026 11:20:05",
+  "name_given": "ROHIT SHARMA",
+  "dob_given": "1990-01-15",
+  "details": { }
 }`}</Code>
-        <p className="muted small">A well-formed PAN with no record returns <code>200</code> with <code>"verified": false</code>. In live mode this is still billed.</p>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>verified</code></td><td><code>true</code> when a PAN record matching the PAN, name and date of birth was found and is active</td></tr>
+            <tr><td><code>pan_status</code></td><td><code>ACTIVE</code>, another status reported by Income Tax, or <code>NOT_FOUND</code> when no record matches the PAN, name and date of birth together</td></tr>
+            <tr><td><code>name</code>, <code>dob</code>, <code>gender</code>, <code>address</code>, <code>verified_on</code></td><td>From the PAN record, when returned</td></tr>
+            <tr><td><code>name_match</code> / <code>dob_match</code></td><td><code>true</code>, <code>false</code>, or <code>null</code> when the record does not say</td></tr>
+            <tr><td><code>name_given</code> / <code>dob_given</code></td><td>What you sent, as checked</td></tr>
+            <tr><td><code>aadhaar_linked</code></td><td>Whether the PAN is linked to an Aadhaar, when reported (else <code>null</code>)</td></tr>
+            <tr><td><code>details</code></td><td>The full answer from the Income Tax record, as received</td></tr>
+          </tbody>
+        </table></div>
+        <p className="muted small">When no record matches the PAN, name and date of birth together, the answer is <code>200</code> with <code>"verified": false</code> and <code>"pan_status": "NOT_FOUND"</code> (the record does not say which detail differs). In live mode this is still billed. A missing or invalid <code>name</code> / <code>dob</code> returns <code>400</code> (<code>MISSING_NAME</code>, <code>INVALID_NAME</code>, <code>MISSING_DOB</code>, <code>INVALID_DOB</code>) and is never charged.</p>
+        <p className="muted small">Test keys: <code>ABCDE1234F</code> with <code>Rohit Sharma</code> and <code>1990-01-15</code> matches; send another name or date to see a mismatch. PAN digits <code>0000</code> (e.g. <code>AAAAA0000A</code>) return no record.</p>
 
         <h2 id="aadhaar">Aadhaar verification (DigiLocker)</h2>
         <p>Your customer approves sharing their Aadhaar on the government DigiLocker site. You never see their Aadhaar number or OTP. It takes two calls:</p>

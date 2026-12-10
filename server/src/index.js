@@ -1,4 +1,5 @@
 import './env.js'; // must stay first: loads server/.env before other modules read process.env
+import { zohoWebhook } from './routes/zohoWebhook.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,8 @@ import { publicBase } from './services/sandbox.js';
 
 const app = express();
 app.set('trust proxy', 1);
+// Zoho Payments webhook: needs the raw body to check the signature, so it comes before the JSON parser
+app.post('/api/webhooks/zoho-payments', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }), express.raw({ type: '*/*', limit: '200kb' }), zohoWebhook);
 app.use(express.json({ limit: '50kb' }));
 
 // Copy-pasted URLs often end in an invisible space/newline (/v1/cibil/report%20): strip it so the route still matches

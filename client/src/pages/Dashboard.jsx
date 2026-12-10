@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, friendly, fmtDate, inr } from '../api.js';
 import { useTestMode } from '../testmode.jsx';
 import { RechargePanel } from '../components/recharge.jsx';
+import { PayOnline, usePayConfig } from '../components/payOnline.jsx';
 import { useWallet } from '../hooks.js';
 import { typeLabel } from './History.jsx';
 import { Alert, StatusPill } from '../components/ui.jsx';
@@ -62,6 +63,8 @@ export default function Dashboard() {
   const viewing = subs?.find((u) => u.username === view);
   const hasSubs = !isSub && subs?.length > 0;
   const pwRequests = usePendingCount('/password-requests/count', !isSub);
+  const pay = usePayConfig();
+  const lowPanel = !testMode && wallet?.empty;
 
   const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
 
@@ -87,7 +90,25 @@ export default function Dashboard() {
           {view && <span className="muted small">Showing {view === '_owner' ? 'only the checks you ran yourself' : <>the dashboard of sub user <strong>{viewing?.name || view}</strong></>}. <button className="ghost sm" onClick={() => showView('')}>Show whole account</button></span>}
         </div>
       )}
-      {!testMode && wallet?.empty && (
+      {pay?.canPay && !lowPanel && (
+        // Wallet: balance (when the administrator shows it) and "Add money online" (Zoho Payments)
+        <section className="card dash-wallet">
+          <div className="card-head">
+            <h2>Wallet</h2>
+            <Link to="/wallet">{wallet?.walletVisible ? 'Transactions →' : 'Open wallet →'}</Link>
+          </div>
+          <div className="dash-wallet-body">
+            {wallet?.walletVisible && wallet.balance != null && (
+              <div className="dash-wallet-bal">
+                <div className="wb-label">Current balance</div>
+                <div className="wb-value">{inr(wallet.balance)}</div>
+              </div>
+            )}
+            <PayOnline compact />
+          </div>
+        </section>
+      )}
+      {lowPanel && (
         <RechargePanel wallet={wallet} text={Object.values(wallet.blocked).every(Boolean) ? 'Your account balance is used up.' : 'Your account balance is too low for some checks.'} />
       )}
       {s && (

@@ -90,15 +90,15 @@ router.get('/status', async (_req, res) => {
 
 const meta = (req) => ({ createdBy: req.apiUser, source: 'api', apiKeyId: req.apiKey._id });
 
-// POST /v1/pan/verify { pan }
+// POST /v1/pan/verify { pan, name, dob }
 router.post('/pan/verify', async (req, res) => {
   const id = res.locals.requestId;
   if (req.apiMode === 'test') {
-    const r = sandboxPan(req.body?.pan);
+    const r = sandboxPan(req.body);
     if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
     return res.json({ request_id: id, mode: 'test', ...r.data });
   }
-  const r = await verifyPan(req.body?.pan, meta(req));
+  const r = await verifyPan(req.body, meta(req));
   if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: _internal, ...data } = r.body;
   res.json({ request_id: id, mode: 'live', ...data });

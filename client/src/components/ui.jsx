@@ -38,19 +38,34 @@ export function Field({ label, children }) {
   return <><dt>{label}</dt><dd>{children || '—'}</dd></>;
 }
 
+const matchText = (v, yes, no) => (v === true ? <span className="pill verified">{yes}</span> : v === false ? <span className="pill failed">{no}</span> : '');
+
+const SEEDING = { Y: 'Yes', R: 'Registered, not confirmed', NA: 'No' };
+
 export function PanResult({ r }) {
+  const mismatch = r.verified && (r.name_match === false || r.dob_match === false);
+  // Only rows with a value are shown (each provider returns different fields)
+  const rows = [
+    ['PAN', r.pan && <span className="mono">{r.pan}</span>],
+    ['Name', r.name || r.name_given],
+    ['Date of birth', r.dob || r.dob_given],
+    ['Name match', matchText(r.name_match, 'Yes, name matches', 'No, name does not match')],
+    ['DOB match', matchText(r.dob_match, 'Yes, date of birth matches', 'No, date of birth does not match')],
+    ['PAN status', r.pan_status && <>{r.pan_status}{r.pan_status_code && r.pan_status_code !== r.pan_status && <span className="muted"> ({r.pan_status_code})</span>}</>],
+    ['Aadhaar seeding status', r.aadhaar_seeding_status ? SEEDING[r.aadhaar_seeding_status] || r.aadhaar_seeding_status : r.aadhaar_linked == null ? null : r.aadhaar_linked ? 'Yes' : 'No'],
+    ['Aadhaar seeding', r.aadhaar_seeding],
+    ['Name on record', r.verified && r.name_on_record],
+    ['Gender', r.verified && r.gender],
+    ['Address', r.verified && r.address],
+    ['Category', r.verified && r.category],
+    ['Aadhaar', r.verified && r.aadhaar_number],
+    ['Checked on', r.verified_on],
+    ['Transaction ID', r.transaction_id && <span className="mono">{r.transaction_id}</span>],
+  ].filter(([, v]) => v != null && v !== '' && v !== false);
   return (
-    <div className={`result ${r.verified ? 'ok' : 'bad'}`}>
-      <div className="badge">{r.verified ? '✔ PAN verified' : '✘ No record found for this PAN'}</div>
-      {r.verified && (
-        <dl>
-          <Field label="Name">{r.name}</Field>
-          <Field label="Date of birth">{r.dob}</Field>
-          <Field label="Category">{r.category}</Field>
-          <Field label="Aadhaar linked">{r.aadhaar_linked == null ? '' : r.aadhaar_linked ? 'Yes' : 'No'}</Field>
-          <Field label="Aadhaar">{r.aadhaar_number}</Field>
-        </dl>
-      )}
+    <div className={`result ${r.verified && !mismatch ? 'ok' : 'bad'}`}>
+      <div className="badge">{!r.verified ? (r.pan_status && r.pan_status !== 'NOT_FOUND' ? `✘ PAN is not valid (${r.pan_status})` : '✘ No PAN record matches these details (check the PAN, name and date of birth)') : mismatch ? '⚠ PAN is valid, but the details do not match' : '✔ PAN verified'}</div>
+      <dl>{rows.map(([k, v]) => <Field key={k} label={k}>{v}</Field>)}</dl>
     </div>
   );
 }

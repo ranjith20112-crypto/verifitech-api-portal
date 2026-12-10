@@ -9,10 +9,12 @@ const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 
 export default function PanPage() {
   const [pan, setPan] = useState('');
+  const [name, setName] = useState('');
+  const [dob, setDob] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
-  const valid = PAN_RE.test(pan);
+  const valid = PAN_RE.test(pan) && name.trim().length >= 2 && /^\d{4}-\d{2}-\d{2}$/.test(dob);
   const wallet = useWallet();
   const { testMode } = useTestMode();
   const low = !testMode && !!wallet?.blocked?.PAN;
@@ -21,7 +23,7 @@ export default function PanPage() {
     e.preventDefault();
     if (!valid || loading) return;
     setLoading(true); setError(''); setResult(null);
-    try { setResult(await api('/pan/verify', { pan })); }
+    try { setResult(await api('/pan/verify', { pan, name: name.trim(), dob })); }
     catch (err) { setError(friendly(err)); }
     finally { setLoading(false); notifyWallet(); }
   }
@@ -30,17 +32,21 @@ export default function PanPage() {
     <>
       <div className="page-head"><h1>PAN Verification</h1><PriceTag wallet={wallet} type="PAN" testMode={testMode} /></div>
       <section className="card narrow">
-        <p className="muted">Check a PAN against Income Tax records.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>ABCDE1234F</code>, <code>AAACV1234C</code> (company), <code>CQRPK7788L</code> (no Aadhaar) or <code>AAAAA0000A</code> (not found)</span></div>}
+        <p className="muted">Check a PAN against Income Tax records: whether it is valid, and whether the name and date of birth match.</p>
+        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>ABCDE1234F</code> · <code>Rohit Sharma</code> · <code>1990-01-15</code> (all match), the same PAN with another name (name differs), or <code>AAAAA0000A</code> (not found)</span></div>}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="pan">PAN number</label>
           <input id="pan" className="mono" value={pan} maxLength={10} placeholder="ABCDE1234F" autoComplete="off"
             onChange={(e) => setPan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
-          {pan.length === 10 && !valid && <div className="hint err">Format must be 5 letters, 4 digits, 1 letter</div>}
+          {pan.length === 10 && !PAN_RE.test(pan) && <div className="hint err">Format must be 5 letters, 4 digits, 1 letter</div>}
+          <label htmlFor="pan-name">Full name (as on the PAN card)</label>
+          <input id="pan-name" value={name} maxLength={85} placeholder="ROHIT SHARMA" autoComplete="off" onChange={(e) => setName(e.target.value)} />
+          <label htmlFor="pan-dob">Date of birth <span className="muted small">(date of incorporation for a company)</span></label>
+          <input id="pan-dob" type="date" value={dob} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDob(e.target.value)} />
           <div className="form-actions">
             <button disabled={!valid || loading || low}>{loading ? 'Verifying…' : 'Verify PAN'}</button>
-            {(result || error) && <button type="button" className="secondary" onClick={() => { setPan(''); setResult(null); setError(''); }}>New check</button>}
+            {(result || error) && <button type="button" className="secondary" onClick={() => { setPan(''); setName(''); setDob(''); setResult(null); setError(''); }}>New check</button>}
           </div>
         </form>
         {error && !low && <Alert>{error}</Alert>}
