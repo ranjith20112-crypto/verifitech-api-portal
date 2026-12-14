@@ -241,7 +241,7 @@ export function renderStatementPdf(st, items, seller, out) {
   for (let p = pages.start; p < pages.start + pages.count; p += 1) {
     doc.switchToPage(p);
     doc.page.margins.bottom = 0; // footer sits in the margin; don't let it start a new page
-    doc.fontSize(8).fillColor(grey).text(`${st.number} · Page ${p + 1} of ${pages.count} · This is not a tax invoice. · VeVerify, a product of Verifitech.`, L, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
+    doc.fontSize(8).fillColor(grey).text(`${st.number} · Page ${p + 1} of ${pages.count} · This is not a tax invoice. · Tech eVerify, a product of Verifitech.`, L, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
   }
   doc.end();
 }

@@ -1,6 +1,6 @@
 {
-  "name": "VeVerify API Portal",
-  "short_name": "VeVerify",
+  "name": "Tech eVerify API Portal",
+  "short_name": "Tech eVerify",
   "description": "PAN, Aadhaar and sanctions verification portal",
   "id": "/",
   "start_url": "/",

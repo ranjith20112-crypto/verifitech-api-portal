@@ -25,7 +25,7 @@ export async function startTopup({ owner, by, amountPaise }) {
   const ref = `VT-${Date.now().toString(36).toUpperCase()}`;
   const session = await createPaymentSession({
     amountPaise, reference: ref,
-    description: `VeVerify wallet recharge${user?.name ? ` for ${user.name}` : ''}`,
+    description: `Tech eVerify wallet recharge${user?.name ? ` for ${user.name}` : ''}`,
     notes: [['client', owner], ...(by ? [['sub_user', by]] : [])],
   });
   return WalletTopup.create({ owner, by, amountPaise, sessionId: session.payments_session_id, sandbox: zohoSandbox() });

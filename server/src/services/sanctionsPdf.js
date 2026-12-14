@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import { PROFILE_TABS } from '../finchscan.js';
 
-// Same look as the invoices: VeVerify logo, teal headings.
+// Same look as the invoices: Tech eVerify logo, teal headings.
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../client/public');
 const readLogo = (f) => { try { return fs.readFileSync(path.join(publicDir, f)); } catch { return null; } }; // logos optional
 const logoPng = readLogo('veverify-logo.png');
@@ -29,7 +29,7 @@ function imageBuffer(src) {
 export function renderSanctionsPdf({ check, picks, profiles, single }, out) {
   const r = check.result || {};
   const hits = r.hits || [];
-  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Sanctions screening: ${r.name || ''}`, Author: 'VeVerify' } });
+  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Sanctions screening: ${r.name || ''}`, Author: 'Tech eVerify' } });
   doc.pipe(out);
   const L = 48, W = doc.page.width - 96, BOTTOM = doc.page.height - 70;
 
@@ -53,7 +53,7 @@ export function renderSanctionsPdf({ check, picks, profiles, single }, out) {
   };
 
   // ---- Header ----
-  // VeVerify (product) on the left, Verifitech (company) on the right, title underneath
+  // Tech eVerify (product) on the left, Verifitech (company) on the right, title underneath
   if (logoPng) { try { doc.image(logoPng, L, 46, { fit: [150, 32], valign: 'center' }); } catch { /* ignore */ } }
   if (companyLogoPng) { try { doc.image(companyLogoPng, L + W - 120, 36, { fit: [120, 52], align: 'right', valign: 'center' }); } catch { /* ignore */ } }
   doc.y = 94; rule();
@@ -137,7 +137,7 @@ export function renderSanctionsPdf({ check, picks, profiles, single }, out) {
   for (let n = 0; n < range.count; n++) {
     doc.switchToPage(range.start + n);
     doc.page.margins.bottom = 0;
-    doc.fontSize(7.5).fillColor(GREY).text('A possible match is not proof of identity: compare the details before taking any decision.  ·  VeVerify, a product of Verifitech.', L, doc.page.height - 44, { width: W - 60, lineBreak: false });
+    doc.fontSize(7.5).fillColor(GREY).text('A possible match is not proof of identity: compare the details before taking any decision.  ·  Tech eVerify, a product of Verifitech.', L, doc.page.height - 44, { width: W - 60, lineBreak: false });
     doc.text(`Page ${n + 1} of ${range.count}`, L + W - 60, doc.page.height - 44, { width: 60, align: 'right', lineBreak: false });
   }
   doc.end();

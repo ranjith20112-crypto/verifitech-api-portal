@@ -82,7 +82,7 @@ export function PayOnline({ compact = false }) {
         result = await inst.current.requestPaymentMethod({
           amount: String(start.topup.amount), currency_code: 'INR', currency_symbol: '₹',
           payments_session_id: start.payments_session_id,
-          description: 'VeVerify wallet recharge', business: 'VeVerify',
+          description: 'Tech eVerify wallet recharge', business: 'Tech eVerify',
         });
       } finally {
         try { await inst.current.close(); } catch { /* already closed */ }

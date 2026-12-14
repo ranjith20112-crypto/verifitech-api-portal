@@ -242,7 +242,7 @@ export default function Layout() {
             <div className="card-head"><h2 id="ih-title">Install as an app</h2><button className="ghost" aria-label="Close" onClick={() => setHelp(null)}>✕</button></div>
             <p className="muted small">Your browser ({help.browser}) doesn't show a one-click install here. Do this instead:</p>
             <ol className="flow">{help.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-            <p className="muted small">After installing, the portal opens in its own window with the VeVerify icon. If it's already installed, look for "VeVerify" in your apps.</p>
+            <p className="muted small">After installing, the portal opens in its own window with the Tech eVerify icon. If it's already installed, look for "Tech eVerify" in your apps.</p>
             <div className="form-actions"><button onClick={() => setHelp(null)}>OK</button></div>
           </div>
         </div>
@@ -306,7 +306,7 @@ export default function Layout() {
                           {os === 'win' && <><li>Windows Settings → System → Notifications: turn on <strong>Google Chrome</strong> (or Edge), and turn off <strong>Do not disturb / Focus</strong>.</li></>}
                           {os === 'mac' && <><li>System Settings → Notifications → <strong>Google Chrome</strong>: Allow notifications, style <strong>Banners</strong> or <strong>Alerts</strong>. Turn off <strong>Focus / Do Not Disturb</strong>.</li></>}
                           {os === 'linux' && <><li>Settings → Notifications: turn off <strong>Do Not Disturb</strong>, and make sure <strong>Google Chrome</strong> is allowed.</li></>}
-                          {os === 'mobile' && <><li>Phone Settings → Notifications → your browser (or the installed VeVerify app): allow notifications.</li></>}
+                          {os === 'mobile' && <><li>Phone Settings → Notifications → your browser (or the installed Tech eVerify app): allow notifications.</li></>}
                           <li>Chrome: chrome://settings/content/notifications — this site must be under <strong>Allowed</strong>.</li>
                           <li>To get alerts with Chrome closed: chrome://settings/system → turn on <strong>Continue running background apps when Google Chrome is closed</strong>.</li>
                         </ul>

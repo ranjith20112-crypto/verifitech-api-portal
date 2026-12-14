@@ -140,17 +140,17 @@ export function AadhaarNotVerified({ reason }) {
 export function Brand({ size = 'md' }) {
   return (
     <div className={`brandmark ${size}`}>
-      <img src="/veverify-logo.png" alt="VeVerify" />
+      <img src="/veverify-logo.png" alt="Tech eVerify" />
       <span className="portal-tag">API Portal</span>
     </div>
   );
 }
 
-/** "VeVerify · A product of Verifitech" credit line. */
+/** "Tech eVerify · A product of Verifitech" credit line. */
 export function ProductOf({ className = '' }) {
   return (
     <p className={`product-of ${className}`}>
-      <strong>VeVerify</strong> · A product of{' '}
+      <strong>Tech eVerify</strong> · A product of{' '}
       <a href="https://verifitech.com" target="_blank" rel="noopener noreferrer">Verifitech</a> © {new Date().getFullYear()}
       <span className="legal-links"> · <a href="/terms">Terms &amp; Conditions</a> · <a href="/privacy">Privacy Policy</a></span>
     </p>

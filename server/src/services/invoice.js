@@ -208,7 +208,7 @@ export function renderInvoicePdf(inv, out, usage) {
 
   // Footer
   doc.page.margins.bottom = 0;
-  doc.fontSize(8).fillColor(grey).text('This is a computer-generated invoice and does not require a signature.  ·  VeVerify, a product of Verifitech.', 48, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
+  doc.fontSize(8).fillColor(grey).text('This is a computer-generated invoice and does not require a signature.  ·  Tech eVerify, a product of Verifitech.', 48, doc.page.height - 50, { width: W, align: 'center', lineBreak: false });
   doc.end();
 }
 

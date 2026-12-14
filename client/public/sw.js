@@ -1,7 +1,7 @@
-// VeVerify portal service worker: makes the portal installable and shows push notifications.
+// Tech eVerify portal service worker: makes the portal installable and shows push notifications.
 // It does not cache API data: everything is always loaded fresh from the server.
 const OFFLINE = '/offline.html';
-const CACHE = 'vt-shell-v6';
+const CACHE = 'vt-shell-v7';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, '/icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -20,7 +20,7 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
   e.waitUntil(Promise.all([
-    self.registration.showNotification(d.title || 'VeVerify', {
+    self.registration.showNotification(d.title || 'Tech eVerify', {
       body: d.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',

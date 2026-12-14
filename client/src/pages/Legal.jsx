@@ -26,11 +26,11 @@ function Contact({ c }) {
 }
 
 function Shell({ title, children }) {
-  useEffect(() => { document.title = `${title} · VeVerify`; window.scrollTo(0, 0); }, [title]);
+  useEffect(() => { document.title = `${title} · Tech eVerify`; window.scrollTo(0, 0); }, [title]);
   return (
     <div className="legal-page">
       <header className="legal-head">
-        <Link to="/" aria-label="VeVerify home"><Brand /></Link>
+        <Link to="/" aria-label="Tech eVerify home"><Brand /></Link>
         <nav>
           <Link to="/terms">Terms &amp; Conditions</Link>
           <Link to="/privacy">Privacy Policy</Link>
@@ -52,7 +52,7 @@ export function Terms() {
   const co = c.companyName;
   return (
     <Shell title="Terms & Conditions">
-      <p>These Terms &amp; Conditions ("Terms") govern your use of VeVerify, the identity and business verification portal and developer API (the "Service") operated by <strong>{co}</strong> ("we", "us"). By creating or using an account, an API key or the Service, you ("Client", "you") agree to these Terms on behalf of yourself and the organisation you represent.</p>
+      <p>These Terms &amp; Conditions ("Terms") govern your use of Tech eVerify, the identity and business verification portal and developer API (the "Service") operated by <strong>{co}</strong> ("we", "us"). By creating or using an account, an API key or the Service, you ("Client", "you") agree to these Terms on behalf of yourself and the organisation you represent.</p>
 
       <h2>1. The Service</h2>
       <p>The Service lets you check details such as PAN, Aadhaar (through DigiLocker or validation), bank accounts (penny drop), GSTIN, driving licences, Voter IDs, passport applications, sanctions lists, credit reports and court records, through the web portal and the developer API. Results come from government sources and licensed third-party verification partners. We pass on what those sources return; we do not create or change the underlying records.</p>
@@ -94,7 +94,7 @@ export function Terms() {
       <p>How we handle personal data is described in our <Link to="/privacy">Privacy Policy</Link>. You must keep the results you receive confidential, protect them with reasonable security, and use them only for the purpose for which consent was given.</p>
 
       <h2>7. Intellectual property</h2>
-      <p>The Service, the portal, documentation and the VeVerify name and logo belong to {co}. You get a limited, non-transferable right to use them during your subscription. You keep the rights to the data you submit.</p>
+      <p>The Service, the portal, documentation and the Tech eVerify name and logo belong to {co}. You get a limited, non-transferable right to use them during your subscription. You keep the rights to the data you submit.</p>
 
       <h2>8. Limitation of liability</h2>
       <p>To the extent permitted by law, we are not liable for indirect, incidental or consequential losses, or for losses caused by inaccurate source data, partner outages, or your use of results. Our total liability for any claim is limited to the amount you paid for the checks concerned in the three months before the claim.</p>
@@ -122,7 +122,7 @@ export function Privacy() {
   const co = c.companyName;
   return (
     <Shell title="Privacy Policy">
-      <p>This Privacy Policy explains how <strong>{co}</strong> ("we", "us") collects, uses and protects personal data in VeVerify, our verification portal and developer API (the "Service"). It is written to meet the Information Technology Act, 2000 and its rules, and the Digital Personal Data Protection Act, 2023 ("DPDP Act").</p>
+      <p>This Privacy Policy explains how <strong>{co}</strong> ("we", "us") collects, uses and protects personal data in Tech eVerify, our verification portal and developer API (the "Service"). It is written to meet the Information Technology Act, 2000 and its rules, and the Digital Personal Data Protection Act, 2023 ("DPDP Act").</p>
 
       <h2>1. Whose data we handle</h2>
       <ul>
