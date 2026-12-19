@@ -209,13 +209,27 @@ export function buildCollection(baseUrl) {
             "pm.test('Status 200', () => pm.response.to.have.status(200));",
             "pm.test('cases is an array', () => pm.expect(r.cases).to.be.an('array'));",
             "console.log(r.total_cases + ' case(s)'); (r.cases || []).forEach((c) => console.log(c.cnr + ' | ' + c.title + ' | ' + c.case_status));",
-          ], 'Test key: Rohit Sharma returns 2 sample cases; any other name returns none. Live key: searches real Indian court records (each search is billed).', skipIfLive),
+            "if (r.cases && r.cases[0] && r.cases[0].cnr) pm.collectionVariables.set('cnr', r.cases[0].cnr);",
+          ], 'Test key: Rohit Sharma returns 2 sample cases; any other name returns none. Live key: searches real Indian court records (each search is billed). Saves the first case\'s CNR for the next request.', skipIfLive),
+          {
+            name: 'Get full case detail by CNR',
+            event: [
+              { listen: 'prerequest', script: { type: 'text/javascript', exec: [...skipIfLive, "if (!pm.collectionVariables.get('cnr')) pm.collectionVariables.set('cnr', 'DLHC010012342024');"] } },
+              { listen: 'test', script: { type: 'text/javascript', exec: [
+                ...common,
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('hearings is an array', () => pm.expect(r.hearings).to.be.an('array'));",
+                "console.log(r.cnr + ' | ' + r.title + ' | ' + r.case_status + ' | next hearing ' + r.next_hearing_date + ' | ' + (r.hearings || []).length + ' hearing(s)');",
+              ] } },
+            ],
+            request: { method: 'GET', header: [{ key: 'X-API-Key', value: '{{api_key}}' }], url: '{{base_url}}/v1/court/case/{{cnr}}', description: 'Full record of one case: parties, advocates, judges, acts, FIR, hearing history, orders and judgments. Uses the CNR saved by the search. Test key: DLHC010012342024 and UPGB020045672019 return sample cases. Live key: billed per case (refunded if not found or on error).' },
+          },
         ],
       },
       {
         name: 'Legal check',
         item: [
-          req('Submit a legal check', '/v1/legal-check', { subject_type: 'individual', name: 'Rohit Sharma', father_name: 'Ramesh Sharma', addresses: ['Sector 5, Noida, Uttar Pradesh'] }, [
+          req('Submit a legal check', '/v1/legal-check', { subject_type: 'individual', name: 'Rohit Sharma', father_name: 'Ramesh Sharma', date_of_birth: '1990-01-15', addresses: ['Sector 5, Noida, Uttar Pradesh'] }, [
             ...common,
             "pm.test('Accepted', () => pm.expect([200, 202]).to.include(pm.response.code));",
             "if (r.check_id) pm.collectionVariables.set('legal_check_id', r.check_id);",
@@ -224,6 +238,10 @@ export function buildCollection(baseUrl) {
           {
             name: 'Get legal check status / report',
             request: { method: 'GET', header: [{ key: 'X-API-Key', value: '{{api_key}}' }], url: '{{base_url}}/v1/legal-check/{{legal_check_id}}', description: 'Live key only: poll every 5 seconds until status is completed or failed. Test-key checks complete in the submit response.' },
+          },
+          {
+            name: 'Download legal check report (PDF)',
+            request: { method: 'GET', header: [{ key: 'X-API-Key', value: '{{api_key}}' }], url: '{{base_url}}/v1/legal-check/{{legal_check_id}}/pdf', description: 'Live key only, once status is completed: returns the report as a PDF. In Postman use Send and Download to save it. Free.' },
           },
         ],
       },

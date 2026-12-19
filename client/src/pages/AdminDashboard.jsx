@@ -18,6 +18,7 @@ export const TYPE_NAMES = {
   PASSPORT: 'Passport application verification',
   AADHAAR_VAL: 'Aadhaar validation',
   COURT_SEARCH: 'Court case search',
+  COURT_CASE: 'Court case detail',
   LEGAL_CHECK: 'Legal check',
 };
 const TYPES = Object.keys(TYPE_NAMES);
@@ -37,6 +38,7 @@ const OUTCOME = {
   PASSPORT: ['Application found', 'Not found'],
   AADHAAR_VAL: ['Valid Aadhaar', 'Not found'],
   COURT_SEARCH: ['No cases', 'Cases found'],
+  COURT_CASE: ['Case found', 'Not found'],
   LEGAL_CHECK: ['Clear', 'Matches found'],
 };
 const n = (v) => (v || 0).toLocaleString('en-IN');

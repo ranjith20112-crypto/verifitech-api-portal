@@ -94,7 +94,7 @@ const fmt = (d) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata
  */
 export async function maintenanceError(product, { live: isLiveCheck } = {}) {
   if (!isLiveCheck) return null;
-  const p = product === 'CIBIL_PDF' ? 'CIBIL' : product === 'BANK_BULK' ? 'BANK' : product;
+  const p = product === 'CIBIL_PDF' ? 'CIBIL' : product === 'BANK_BULK' ? 'BANK' : product === 'COURT_CASE' ? 'COURT_SEARCH' : product;
   const s = (await currentStatus()).services[p];
   if (!s?.block) return null;
   const why = s.status === 'maintenance' ? 'under maintenance' : 'temporarily unavailable';

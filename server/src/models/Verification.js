@@ -3,7 +3,7 @@ import { trackRunBy } from '../services/requestContext.js';
 
 const verificationSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'LEGAL_CHECK'], required: true },
+    type: { type: String, enum: ['PAN', 'AADHAAR', 'AADHAAR_PAN', 'SANCTIONS', 'CIBIL', 'CIBIL_PDF', 'GST', 'BANK', 'DL', 'VOTER', 'PASSPORT', 'AADHAAR_VAL', 'COURT_SEARCH', 'COURT_CASE', 'LEGAL_CHECK'], required: true },
     // CIBIL: VERIFIED = report with a score, NOT_VERIFIED = report returned but no score (no credit history)
     // SANCTIONS: VERIFIED = clear (no match), NOT_VERIFIED = possible match (needs manual review)
     status: { type: String, enum: ['PENDING', 'VERIFIED', 'NOT_VERIFIED', 'FAILED'], required: true },

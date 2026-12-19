@@ -105,6 +105,84 @@ export async function searchCourtCases(body, meta) {
   return { status: 200, body: { id: String(record._id), ...result } };
 }
 
+// ---------- Court case detail: the full record of one case by its CNR (instant, billed per case) ----------
+export const CNR_RE = /^[A-Z]{4}[A-Z0-9]{2}\d{10}$/;
+export function validateCnr(v) {
+  const cnr = String(v ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!CNR_RE.test(cnr)) return { error: err(400, 'INVALID_CNR', 'cnr must be the 16-character CNR number of the case, e.g. DLHC010012342024') };
+  return { cnr };
+}
+const arr = (v, max = 200) => (Array.isArray(v) ? v : []).slice(0, max);
+const joinStr = (v) => (Array.isArray(v) ? v.filter(Boolean).join('; ') : text(v));
+// eCourts order file name → what our clients pass to download it (no URL to the provider)
+const orderFile = (u) => { const f = String(u || '').split(/[/?#]/).filter(Boolean).pop(); return f ? decodeURIComponent(f) : null; };
+
+/** eCourts case detail → what we return to clients. */
+export function courtCaseResult(d = {}) {
+  const c = d.courtCaseData || d.case || d || {};
+  const pet = strs(c.petitioners, 50); const res = strs(c.respondents, 50);
+  const fir = c.firDetails && (c.firDetails.caseNumber || c.firDetails.policeStation) ? { fir_number: text(c.firDetails.caseNumber), police_station: text(c.firDetails.policeStation), year: text(c.firDetails.year) } : null;
+  return {
+    cnr: text(c.cnr),
+    title: [pet[0], res[0]].filter(Boolean).join(' vs ') || null,
+    case_type: text(c.caseType ?? c.caseTypeRaw),
+    case_number: text(c.registrationNumber ?? c.caseNumber),
+    filing_number: text(c.filingNumber),
+    case_status: text(c.caseStatus),
+    court_name: text(c.courtName),
+    court_number: text(c.courtNo),
+    court_code: text(c.courtCode),
+    district: text(c.district),
+    state: text(c.state),
+    filing_date: day(c.filingDate),
+    registration_date: day(c.registrationDate),
+    first_hearing_date: day(c.firstHearingDate),
+    last_hearing_date: day(c.lastHearingDate),
+    next_hearing_date: day(c.nextHearingDate),
+    decision_date: day(c.decisionDate),
+    purpose: text(c.purpose),
+    disposal_type: text(c.disposalType ?? c.disposalTypeRaw),
+    case_duration_days: Number.isFinite(c.caseDurationDays) ? c.caseDurationDays : null,
+    petitioners: pet,
+    respondents: res,
+    petitioner_advocates: strs(c.petitionerAdvocates, 30),
+    respondent_advocates: strs(c.respondentAdvocates, 30),
+    judges: strs(c.judges, 20),
+    acts_and_sections: joinStr(c.actsAndSections),
+    provisions: arr(c.provisions, 50).map((x) => ({ act: text(x?.act), section: text([x?.unit, x?.number].filter(Boolean).join(' ')) })).filter((x) => x.act || x.section),
+    fir,
+    hearings: arr(c.historyOfCaseHearings).map((h) => ({ date: day(h?.hearingDate) || day(h?.businessOnDate), judge: text(h?.judge), purpose: text(h?.purposeOfListing) })),
+    interim_orders: arr(c.interimOrders).map((o) => ({ date: day(o?.orderDate), description: text(o?.description), file: orderFile(o?.orderUrl) })),
+    judgments: arr(c.judgmentOrders).map((o) => ({ date: day(o?.orderDate), type: text(o?.orderType), file: orderFile(o?.orderUrl) })),
+    tagged_matters: arr(c.taggedMatters, 50).map((t) => ({ type: text(t?.type), case_number: text(t?.caseNumber) })).filter((t) => t.case_number),
+    counts: { hearings: Number(c.hearingCount) || arr(c.historyOfCaseHearings).length, orders: Number(c.orderCount) || 0, judgments: Number(c.judgmentCount) || 0, interlocutory_applications: Number(c.iaCount) || 0 },
+    last_updated: text(d.entityInfo?.dateModified),
+  };
+}
+
+export async function getCourtCase(rawCnr, meta) {
+  const { cnr, error } = validateCnr(rawCnr);
+  if (error) return error;
+  const label = `Court case detail: ${cnr}`;
+  const charge = await chargeForCheck(meta.createdBy, 'COURT_CASE', label);
+  if (charge.error) return charge.error;
+
+  const common = { type: 'COURT_CASE', reference: cnr };
+  const r = await callEcourts('GET', `/api/partner/case/${encodeURIComponent(cnr)}`, { timeout: 45000 });
+  if (!r.ok) {
+    const notFound = r.status === 404;
+    const e = notFound ? { code: 'CASE_NOT_FOUND', message: `No case found with CNR ${cnr}` } : providerError(r, 'Court case detail');
+    const record = await Verification.create({ ...common, status: notFound ? 'NOT_VERIFIED' : 'FAILED', error: e, ...meta });
+    linkTxn(charge.txn, record);
+    const bal = await refundCheck(charge.txn, `Refund: ${label} ${notFound ? 'not found' : `failed (${e.code})`}`);
+    return { status: notFound ? 404 : r.status >= 500 ? r.status : 422, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+  }
+  const result = courtCaseResult(r.data);
+  const record = await Verification.create({ ...common, inputName: result.title || undefined, status: 'VERIFIED', result, chargedPaise: charge.pricePaise, ...meta });
+  linkTxn(charge.txn, record);
+  return { status: 200, body: { id: String(record._id), ...result } };
+}
+
 // ---------- Legal check: litigation background check (async: submit → poll → report) ----------
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -114,26 +192,38 @@ export function validateLegalCheck(b = {}) {
   const addresses = strs(b.addresses ?? b.address, 5).map((a) => a.slice(0, 300));
   const purpose = text(b.purpose)?.slice(0, 60) || null;
   const ref = text(b.client_ref_no)?.slice(0, 60) || null;
+  const notes = text(b.notes)?.slice(0, 500) || null;
+  const ticket = b.ticket_size == null || b.ticket_size === '' ? null : Number(b.ticket_size);
+  if (ticket != null && (!Number.isFinite(ticket) || ticket < 0 || ticket > 1e12)) return { error: err(400, 'INVALID_TICKET_SIZE', 'ticket_size must be a positive number (the deal or loan amount in ₹)') };
+  const common = { addresses, purpose, client_ref_no: ref, ...(notes && { notes }), ...(ticket != null && { ticket_size: ticket }) };
   if (type === 'individual') {
     const name = cleanName(b.name); const father = cleanName(b.father_name);
     if (!NAME_RE.test(name)) return { error: err(400, 'INVALID_NAME', 'name must be 2 to 100 characters') };
     if (!NAME_RE.test(father)) return { error: err(400, 'INVALID_FATHER_NAME', "father_name is required for an individual: 2 to 100 characters") };
     const dob = text(b.date_of_birth ?? b.dob);
-    if (dob && (!DATE_RE.test(dob) || Number.isNaN(Date.parse(`${dob}T00:00:00Z`)) || Date.parse(dob) > Date.now())) return { error: err(400, 'INVALID_DOB', 'date_of_birth must be a past date, YYYY-MM-DD') };
-    return { input: { subject_type: type, name, father_name: father, ...(dob && { date_of_birth: dob }), addresses, purpose, client_ref_no: ref } };
+    if (!dob) return { error: err(400, 'MISSING_DOB', 'date_of_birth is required for an individual: YYYY-MM-DD') };
+    if (!addresses.length) return { error: err(400, 'MISSING_ADDRESS', 'addresses is required for an individual: at least one address, e.g. ["Sector 5, Noida, Uttar Pradesh"]') };
+    if ((!DATE_RE.test(dob) || Number.isNaN(Date.parse(`${dob}T00:00:00Z`)) || Date.parse(dob) > Date.now())) return { error: err(400, 'INVALID_DOB', 'date_of_birth must be a past date, YYYY-MM-DD') };
+    const aliases = strs(b.aliases, 5).map(cleanName).filter((a) => NAME_RE.test(a));
+    const gender = text(b.gender)?.toLowerCase() || null;
+    if (gender && !['male', 'female', 'other'].includes(gender)) return { error: err(400, 'INVALID_GENDER', 'gender must be male, female or other') };
+    return { input: { subject_type: type, name, father_name: father, date_of_birth: dob, ...(aliases.length && { aliases }), ...(gender && { gender }), ...common } };
   }
   const company = cleanName(b.company_name ?? b.name);
   if (company.length < 2 || company.length > 150) return { error: err(400, 'INVALID_COMPANY_NAME', 'company_name must be 2 to 150 characters') };
   const cin = text(b.cin)?.toUpperCase() || null;
   const gst = text(b.gst ?? b.gstin)?.toUpperCase() || null;
+  const pan = text(b.pan)?.toUpperCase() || null;
+  if (pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) return { error: err(400, 'INVALID_PAN', 'pan must be 10 characters, e.g. AAACV1234C') };
+  const companyType = text(b.company_type)?.slice(0, 60) || null;
   const directors = strs(b.directors, 10).map((d) => d.slice(0, 100));
-  return { input: { subject_type: type, company_name: company, ...(cin && { cin }), ...(gst && { gst }), directors, addresses, purpose, client_ref_no: ref } };
+  return { input: { subject_type: type, company_name: company, ...(cin && { cin }), ...(gst && { gst }), ...(pan && { pan }), ...(companyType && { company_type: companyType }), directors, ...common } };
 }
 
 const subjectName = (i) => i.name || i.company_name;
 const subjectOf = (i) => (i.subject_type === 'individual'
-  ? { name: i.name, father_name: i.father_name, ...(i.date_of_birth && { date_of_birth: i.date_of_birth }), ...(i.addresses.length && { addresses: i.addresses }) }
-  : { company_name: i.company_name, ...(i.cin && { cin: i.cin }), ...(i.gst && { gst: i.gst }), ...(i.directors.length && { directors: i.directors }), ...(i.addresses.length && { registered_addresses: i.addresses }) });
+  ? { name: i.name, father_name: i.father_name, ...(i.aliases && { aliases: i.aliases }), ...(i.date_of_birth && { date_of_birth: i.date_of_birth }), ...(i.addresses.length && { addresses: i.addresses }), ...(i.gender && { gender: i.gender }), ...(i.notes && { notes: i.notes }) }
+  : { company_name: i.company_name, ...(i.cin && { cin: i.cin }), ...(i.gst && { gst: i.gst }), ...(i.pan && { pan: i.pan }), ...(i.company_type && { company_type: i.company_type }), ...(i.directors.length && { directors: i.directors }), ...(i.addresses.length && { registered_addresses: i.addresses }), ...(i.notes && { notes: i.notes }) });
 
 /** The parts of a finished report we keep and return (no AI prompts, engine internals or provenance). */
 export function legalReportResult(d = {}, input) {
@@ -173,16 +263,21 @@ export async function submitLegalCheck(body, meta) {
   const common = { type: 'LEGAL_CHECK', reference: subjectName(input), inputName: subjectName(input) };
   const r = await callEcourts('POST', '/api/partner/legal-check', {
     idempotencyKey: randomUUID(),
-    body: { subject_type: input.subject_type, subject: subjectOf(input), config: { model: 'eCI-1.0', ...(input.purpose && { purpose: input.purpose }), client_ref_no: input.client_ref_no || String(charge.txn?._id || '').slice(-12) || undefined } },
+    body: { subject_type: input.subject_type, subject: subjectOf(input), config: { model: 'eCI-1.0', ...(input.purpose && { purpose: input.purpose }), ...(input.ticket_size != null && { ticket_size: input.ticket_size }), client_ref_no: input.client_ref_no || String(charge.txn?._id || '').slice(-12) || undefined } },
   });
   if (!r.ok) {
+    // eCourts submit errors (docs: LegalCheck Submit): queue full (3 running), submissions paused, bad body
     const e = r.code === 'LEGAL_CHECK_QUEUE_FULL'
       ? { code: 'BUSY', message: 'Too many legal checks are running right now. Please try again in a minute.' }
-      : providerError(r, 'Legal check');
+      : r.code === 'LEGAL_CHECK_UNAVAILABLE'
+        ? { code: 'SERVICE_UNAVAILABLE', message: 'New legal checks are paused for a short while. Please try again later.' }
+        : r.code === 'VALIDATION_ERROR'
+          ? { code: 'INVALID_REQUEST', message: r.message || 'The legal check details could not be accepted. Check the fields and try again.' }
+          : providerError(r, 'Legal check');
     const record = await Verification.create({ ...common, status: 'FAILED', error: e, ...meta });
     linkTxn(charge.txn, record);
     const bal = await refundCheck(charge.txn, `Refund: ${label} not accepted (${e.code})`);
-    return { status: r.code === 'LEGAL_CHECK_QUEUE_FULL' ? 429 : r.status >= 500 ? r.status : 422, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
+    return { status: r.code === 'LEGAL_CHECK_QUEUE_FULL' ? 429 : r.code === 'LEGAL_CHECK_UNAVAILABLE' ? 503 : r.status >= 500 ? r.status : 422, body: { error: { ...e, ...(bal != null && { refunded: true }) } } };
   }
   const job = r.data || {};
   const result = { subject_type: input.subject_type, subject: subjectName(input), ...(input.father_name && { father_name: input.father_name }), status: job.status || 'queued', estimated_seconds: job.estimated_seconds ?? 90, input };
@@ -242,6 +337,18 @@ export async function getLegalCheck(id, owner) {
   return { status: 200, body: { id: String(fresh._id), ...publicLegal(fresh) } };
 }
 
+/** A finished legal check for its PDF: { report, input, meta } or an error (not found / not finished yet). */
+export async function legalCheckForPdf(id, owner) {
+  const v = await Verification.findOne({ _id: id, type: 'LEGAL_CHECK', ...(owner && { createdBy: owner }) }).lean();
+  if (!v) return { error: err(404, 'NOT_FOUND', 'No legal check with this id') };
+  const fresh = await refreshLegalCheck(v);
+  const report = publicLegal(fresh);
+  if (report.status !== 'completed') {
+    return { error: report.status === 'failed' ? err(409, 'CHECK_FAILED', 'This legal check failed, so there is no report') : err(409, 'NOT_READY', 'The report is not ready yet: wait until status is completed') };
+  }
+  return { report, input: fresh.result?.input || {}, meta: { id: String(fresh._id), createdAt: fresh.createdAt } };
+}
+
 // ---------- Test mode (sample data, nothing charged) ----------
 const SAMPLE_CASES = [
   { cnr: 'DLHC010012342024', caseType: 'CS(COMM)', registrationNumber: 'CS(COMM)/245/2024', caseStatus: 'PENDING', courtCode: 'DLHC01', courtLevel: 'HC', filingDate: '2024-03-12', registrationDate: '2024-03-15', nextHearingDate: '2026-12-18', petitioners: ['Rohit Sharma'], respondents: ['ABC Traders Pvt Ltd'], petitionerAdvocates: ['Anil Mehta'], judges: ['Hon. Justice R. Kumar'], actsAndSections: ['Commercial Courts Act, 2015'] },
@@ -257,6 +364,38 @@ export function sandboxCourtSearch(body) {
   if (input.party === 'respondent') hits = hits.filter((c) => c.respondents.some((p) => isSampleName(p)));
   if (input.court_levels.length) hits = hits.filter((c) => input.court_levels.includes(c.courtLevel));
   return { data: courtSearchResult({ results: input.page === 1 ? hits : [], totalHits: hits.length, page: input.page, pageSize: input.page_size, totalPages: hits.length ? 1 : 0, hasNextPage: false }, input) };
+}
+
+// Sample full records for the two sample cases (Test mode case detail)
+const SAMPLE_DETAIL = {
+  DLHC010012342024: { courtName: 'Delhi High Court', courtNo: '12', state: 'Delhi', district: 'New Delhi', filingNumber: 'CS(COMM)/1871/2024', firstHearingDate: '2024-04-02', lastHearingDate: '2026-10-14', purpose: 'Arguments', respondentAdvocates: ['Neha Kapoor'], hearingCount: 9, orderCount: 3,
+    historyOfCaseHearings: [
+      { hearingDate: '2026-10-14', judge: 'Hon. Justice R. Kumar', purposeOfListing: 'Arguments' },
+      { hearingDate: '2026-07-21', judge: 'Hon. Justice R. Kumar', purposeOfListing: 'Admission / denial of documents' },
+      { hearingDate: '2025-11-03', judge: 'Hon. Justice R. Kumar', purposeOfListing: 'Framing of issues' },
+      { hearingDate: '2024-04-02', judge: 'Hon. Justice R. Kumar', purposeOfListing: 'First hearing' },
+    ],
+    interimOrders: [
+      { orderDate: '2026-10-14', description: 'Arguments heard in part. List on next date.', orderUrl: 'DLHC010012342024_2026-10-14.pdf' },
+      { orderDate: '2024-04-02', description: 'Summons issued to the defendant. Interim protection granted.', orderUrl: 'DLHC010012342024_2024-04-02.pdf' },
+    ] },
+  UPGB020045672019: { courtName: 'Chief Judicial Magistrate, Gautam Buddha Nagar', courtNo: '4', state: 'Uttar Pradesh', district: 'Gautam Buddha Nagar', filingNumber: 'CC/3390/2019', firstHearingDate: '2019-08-01', lastHearingDate: '2021-01-20', disposalType: 'Compounded', respondentAdvocates: ['R. K. Tiwari'], hearingCount: 11, judgmentCount: 1,
+    firDetails: null,
+    historyOfCaseHearings: [
+      { hearingDate: '2021-01-20', judge: 'Shri P. Singh', purposeOfListing: 'Final order' },
+      { hearingDate: '2020-09-15', judge: 'Shri P. Singh', purposeOfListing: 'Evidence' },
+      { hearingDate: '2019-08-01', judge: 'Shri P. Singh', purposeOfListing: 'Appearance' },
+    ],
+    judgmentOrders: [{ orderDate: '2021-01-20', orderType: 'Final order', orderUrl: 'UPGB020045672019_2021-01-20.pdf' }] },
+};
+export const SAMPLE_CNRS = SAMPLE_CASES.map((c) => c.cnr);
+
+export function sandboxCourtCase(rawCnr) {
+  const { cnr, error } = validateCnr(rawCnr);
+  if (error) return { error };
+  const base = SAMPLE_CASES.find((c) => c.cnr === cnr);
+  if (!base) return { error: err(404, 'CASE_NOT_FOUND', `No case found with CNR ${cnr}. Test mode: try ${SAMPLE_CNRS.join(' or ')}`) };
+  return { data: courtCaseResult({ courtCaseData: { ...base, ...SAMPLE_DETAIL[cnr], actsAndSections: base.actsAndSections } }) };
 }
 
 export function sandboxLegalCheck(body) {

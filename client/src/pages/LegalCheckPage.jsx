@@ -1,12 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, friendly, notifyWallet } from '../api.js';
+import { api, friendly, notifyWallet, downloadFile, getToken } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
 import { useTestMode, TestNote } from '../testmode.jsx';
 import { Alert, DobInput, PriceTag, dobToIso } from '../components/ui.jsx';
 
-const BAND_TONE = { low: 'ok', minimal: 'ok', moderate: 'warn', medium: 'warn', elevated: 'warn', high: 'err', severe: 'err', critical: 'err' };
+const BAND_TONE = { clear: 'ok', none: 'ok', low: 'ok', minimal: 'ok', moderate: 'warn', medium: 'warn', elevated: 'warn', high: 'err', severe: 'err', critical: 'err' };
 const MATCH_TONE = { confirmed: 'failed', probable: 'pending', possible: '' };
+export const isStrong = (m) => ['confirmed', 'probable'].includes(m.match_band);
+// petitioner_complainant → Petitioner / complainant; unknown → —
+const nice = (v) => (!v || /^unknown$/i.test(v) ? '—' : String(v).replace(/_/g, ' / ').replace(/^./, (c) => c.toUpperCase()));
+const MATCH_LABEL = { confirmed: 'Confirmed', probable: 'Probable', possible: 'Similar name' };
+
+/** One table of court cases from a legal check (matched, or similar-name only). */
+function CaseTable({ title, list, note }) {
+  return (
+    <>
+      <h3 className="cs-h">{title}</h3>
+      {note && <p className="muted small" style={{ margin: '0 0 8px' }}>{note}</p>}
+      <div className="table-wrap">
+        <table className="compact">
+          <thead><tr><th>Court case</th><th>Parties</th><th>Court</th><th>Role</th><th>Status</th><th>Match</th></tr></thead>
+          <tbody>
+            {list.map((m, i) => (
+              <tr key={m.cnr || i}>
+                <td className="nowrap"><div className="strong">{m.case_number || '—'}</div>
+                  {m.cnr && <div className="small muted mono">CNR {m.cnr}</div>}
+                  <div className="small muted">{[m.case_type, nice(m.nature) !== '—' && nice(m.nature)].filter(Boolean).join(' · ')}</div></td>
+                <td><div className="strong">{m.title || '—'}</div>
+                  <div className="small muted">{[m.filing_date && `Filed ${m.filing_date}`, m.decision_date && `decided ${m.decision_date}`, m.next_hearing_date && `next hearing ${m.next_hearing_date}`].filter(Boolean).join(' · ')}</div>
+                  {(m.acts?.length > 0 || m.sections?.length > 0) && <div className="small muted">{[...(m.acts || []), m.sections?.length ? `s. ${m.sections.join(', ')}` : ''].filter(Boolean).join('; ')}</div>}</td>
+                <td className="small">{[m.court?.name, m.court?.state].filter(Boolean).join(', ') || '—'}</td>
+                <td className="small">{nice(m.role)}</td>
+                <td className="small">{nice(m.status)}{m.convicted ? <div className="pill failed">Convicted</div> : null}</td>
+                <td className="nowrap">{m.match_band && <span className={`pill ${MATCH_TONE[m.match_band] || ''}`}>{MATCH_LABEL[m.match_band] || m.match_band}</span>}{m.match_confidence != null && <div className="small muted">{m.match_confidence}%</div>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
 
 /** Summary banner for a legal check: in progress, clear, matches found or failed (shared with History). */
 export function LegalBanner({ r }) {
@@ -34,11 +69,12 @@ export function LegalBanner({ r }) {
     );
   }
   const strong = r.summary?.strong_matches || 0;
+  const similar = (r.matches || []).filter((m) => !isStrong(m)).length;
   return (
     <div className={`aadhaar-card ${strong ? 'bad' : 'ok'}`}>
       <div className="ac-icon" aria-hidden>{strong ? '!' : '✔'}</div>
       <div className="ac-body">
-        <div className="ac-title">{strong ? `${strong} court record${strong > 1 ? 's' : ''} matched ${r.subject}` : `No matching court records: ${r.subject}`}</div>
+        <div className="ac-title">{strong ? `${strong} court record${strong > 1 ? 's' : ''} matched ${r.subject}` : `No matching court records: ${r.subject}`}{!strong && similar > 0 && <span className="muted" style={{ fontWeight: 500 }}> · {similar} similar-name case{similar > 1 ? 's' : ''} shown for review</span>}</div>
         <div className="ac-sub">{[r.risk?.band && `Risk: ${r.risk.band}`, r.risk?.score != null && `score ${r.risk.score}/100`, r.summary?.records_screened != null && `${r.summary.records_screened} records screened`].filter(Boolean).join(' · ')}{r.risk?.headline ? ` · ${r.risk.headline}` : ''}</div>
       </div>
     </div>
@@ -46,10 +82,40 @@ export function LegalBanner({ r }) {
 }
 
 /** Full legal-check report (shared with History). */
-export function LegalReport({ r }) {
+/** "Download report (PDF)": a saved check by its id, or (Test mode) the sample rebuilt from what was submitted. */
+function LegalPdfButton({ r, id, sampleBody }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const file = `legal-check_${String(r.subject || 'report').replace(/[^\w-]+/g, '_').slice(0, 40)}.pdf`;
+  async function go() {
+    setBusy(true); setError('');
+    try {
+      if (id) await downloadFile(`/legal-check/${id}/pdf`, file);
+      else {
+        const res = await fetch('/api/legal-check/sample-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` }, body: JSON.stringify(sampleBody) });
+        if (!res.ok) { let m = `Download failed (${res.status})`; try { m = (await res.json()).error?.message || m; } catch { /* not JSON */ } throw new Error(m); }
+        const url = URL.createObjectURL(await res.blob());
+        const a = Object.assign(document.createElement('a'), { href: url, download: file });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+    } catch (err) { setError(friendly(err)); }
+    finally { setBusy(false); }
+  }
+  return (
+    <>
+      <button type="button" className="sm" disabled={busy} onClick={go}>{busy ? 'Preparing PDF…' : 'Download report (PDF)'}</button>
+      {error && <Alert>{error}</Alert>}
+    </>
+  );
+}
+
+export function LegalReport({ r, pdfId, sampleBody }) {
   const [raw, setRaw] = useState(false);
   if (!r || r.status !== 'completed') return null;
   const s = r.summary || {};
+  const strongList = (r.matches || []).filter(isStrong);
+  const similarList = (r.matches || []).filter((m) => !isStrong(m));
   return (
     <div className="sanction-details">
       <h3>Risk summary</h3>
@@ -58,35 +124,21 @@ export function LegalReport({ r }) {
         <dt>Risk</dt><dd>{r.risk?.band ? <span className={`pill ${BAND_TONE[r.risk.band] === 'ok' ? 'verified' : BAND_TONE[r.risk.band] === 'err' ? 'failed' : 'pending'}`}>{r.risk.band}</span> : '—'}{r.risk?.score != null && <span className="muted"> · {r.risk.score}/100</span>}</dd>
         {r.risk?.headline && <><dt>Headline</dt><dd>{r.risk.headline}</dd></>}
         {r.risk?.rationale?.length > 0 && <><dt>Why</dt><dd><ul className="cs-factors">{r.risk.rationale.map((t, i) => <li key={i}>{t}</li>)}</ul></dd></>}
-        <dt>Matches</dt><dd>{s.total_matches ?? 0} total · {s.strong_matches ?? 0} confirmed or probable</dd>
+        <dt>Matched cases</dt><dd>{strongList.length}{strongList.length ? ' (confirmed or probable)' : ' · no case linked to this subject'}</dd>
+        {similarList.length > 0 && <><dt>Similar-name cases</dt><dd>{similarList.length} <span className="muted">· not linked to this subject, for review</span></dd></>}
         <dt>Pending cases</dt><dd>{s.pending_matters ?? '—'}{s.next_hearing_date && <span className="muted"> · next hearing {s.next_hearing_date}</span>}</dd>
         <dt>Records screened</dt><dd>{s.records_screened ?? '—'}</dd>
       </dl>
-      {r.matches?.length > 0 && (
-        <>
-          <h3 className="cs-h">Matched cases ({r.matches.length})</h3>
-          <div className="table-wrap">
-            <table className="compact">
-              <thead><tr><th>Case</th><th>Court</th><th>Role</th><th>Status</th><th>Match</th></tr></thead>
-              <tbody>
-                {r.matches.map((m, i) => (
-                  <tr key={m.cnr || i}>
-                    <td><div className="strong">{m.title || m.case_number || '—'}</div>
-                      <div className="small muted">{[m.case_number, m.nature, m.filing_date && `filed ${m.filing_date}`, m.next_hearing_date && `next ${m.next_hearing_date}`].filter(Boolean).join(' · ')}</div>
-                      {(m.acts.length > 0 || m.sections.length > 0) && <div className="small muted">{[...m.acts, m.sections.length ? `s. ${m.sections.join(', ')}` : ''].filter(Boolean).join('; ')}</div>}</td>
-                    <td className="small">{[m.court?.name, m.court?.state].filter(Boolean).join(', ') || '—'}</td>
-                    <td className="small">{m.role || '—'}</td>
-                    <td className="small">{m.status || '—'}{m.convicted ? <div className="pill failed">Convicted</div> : null}</td>
-                    <td className="nowrap">{m.match_band && <span className={`pill ${MATCH_TONE[m.match_band] || ''}`}>{m.match_band}</span>}{m.match_confidence != null && <div className="small muted">{m.match_confidence}%</div>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+      {strongList.length > 0 && <CaseTable title={`Matched cases (${strongList.length})`} list={strongList} />}
+      {similarList.length > 0 && (
+        <CaseTable title={`Similar-name cases (${similarList.length})`} list={similarList}
+          note={strongList.length ? 'These cases have a similar name but could not be linked to the subject. Check them manually if needed.' : `No court case could be linked to ${r.subject}. These cases only have a similar name and are shown for your review: they are most likely other people.`} />
       )}
-      <p className="muted small">Confirmed and probable matches are very likely the same person or company; possible matches share the name but need a manual check. Court records only: this does not cover sanctions, PEP or defaulter lists.</p>
-      <button type="button" className="ghost sm" onClick={() => setRaw(!raw)}>{raw ? 'Hide' : 'Show'} full response (JSON)</button>
+      <p className="muted small">Matched cases (confirmed or probable) are very likely the same person or company. Similar-name cases share the name but could not be linked to the subject. Court records only: this does not cover sanctions, PEP or defaulter lists.</p>
+      <div className="form-actions" style={{ marginTop: 8 }}>
+        {(pdfId || sampleBody) && <LegalPdfButton r={r} id={pdfId} sampleBody={sampleBody} />}
+        <button type="button" className="ghost sm" onClick={() => setRaw(!raw)}>{raw ? 'Hide' : 'Show'} full response (JSON)</button>
+      </div>
       {raw && <pre className="raw-json"><code>{JSON.stringify(r, null, 2)}</code></pre>}
     </div>
   );
@@ -115,7 +167,8 @@ export function useLegalPoll(initial, onDone) {
   return r;
 }
 
-const empty = { subject_type: 'individual', name: '', father_name: '', dob: '', address: '', company_name: '', cin: '', gst: '', directors: '' };
+const empty = { subject_type: 'individual', name: '', father_name: '', dob: '', address: '', company_name: '', cin: '', gst: '', directors: '',
+  aliases: '', gender: '', pan: '', company_type: '' };
 
 export default function LegalCheckPage() {
   const [f, setF] = useState(empty);
@@ -123,6 +176,8 @@ export default function LegalCheckPage() {
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(null);
   const [error, setError] = useState('');
+  const [more, setMore] = useState(false);
+  const [sentBody, setSentBody] = useState(null);
   const wallet = useWallet();
   const { testMode } = useTestMode();
   const result = useLegalPoll(submitted, () => notifyWallet());
@@ -131,8 +186,8 @@ export default function LegalCheckPage() {
   const clean = (v) => v.replace(/\s+/g, ' ').trim();
   const dob = f.dob ? dobToIso(f.dob) : '';
   const valid = consent && (person
-    ? clean(f.name).length >= 2 && clean(f.father_name).length >= 2 && (!f.dob || !!dob)
-    : clean(f.company_name).length >= 2);
+    ? clean(f.name).length >= 2 && clean(f.father_name).length >= 2 && !!dob && clean(f.address).length >= 3
+    : clean(f.company_name).length >= 2 && (!f.pan || /^[A-Z]{5}\d{4}[A-Z]$/.test(f.pan)));
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const busy = loading || ['queued', 'running'].includes(result?.status);
 
@@ -142,8 +197,11 @@ export default function LegalCheckPage() {
     setLoading(true); setError(''); setSubmitted(null);
     const address = clean(f.address);
     const body = person
-      ? { subject_type: 'individual', name: clean(f.name), father_name: clean(f.father_name), ...(dob && { date_of_birth: dob }), ...(address && { addresses: [address] }) }
-      : { subject_type: 'company', company_name: clean(f.company_name), ...(f.cin.trim() && { cin: f.cin.trim() }), ...(f.gst.trim() && { gst: f.gst.trim() }), directors: f.directors.split(',').map(clean).filter(Boolean), ...(address && { addresses: [address] }) };
+      ? { subject_type: 'individual', name: clean(f.name), father_name: clean(f.father_name), ...(dob && { date_of_birth: dob }), ...(address && { addresses: [address] }),
+          aliases: f.aliases.split(',').map(clean).filter(Boolean), ...(f.gender && { gender: f.gender }) }
+      : { subject_type: 'company', company_name: clean(f.company_name), ...(f.cin.trim() && { cin: f.cin.trim() }), ...(f.gst.trim() && { gst: f.gst.trim() }), ...(f.pan && { pan: f.pan }), ...(clean(f.company_type) && { company_type: clean(f.company_type) }),
+          directors: f.directors.split(',').map(clean).filter(Boolean), ...(address && { addresses: [address] }) };
+    setSentBody(body);
     try { setSubmitted(await api('/legal-check', body)); }
     catch (err) { setError(friendly(err)); }
     finally { setLoading(false); notifyWallet(); }
@@ -164,17 +222,17 @@ export default function LegalCheckPage() {
           {person ? (
             <>
               <div className="grid2">
-                <div><label htmlFor="lcn">Full name</label><input id="lcn" autoComplete="off" maxLength={100} placeholder="e.g. Amit Kumar" value={f.name} onChange={set('name')} /></div>
-                <div><label htmlFor="lcf">Father's name</label><input id="lcf" autoComplete="off" maxLength={100} placeholder="e.g. Ramesh Kumar" value={f.father_name} onChange={set('father_name')} /></div>
+                <div><label htmlFor="lcn">Full name <span className="req" aria-hidden>*</span></label><input id="lcn" autoComplete="off" maxLength={100} placeholder="e.g. Amit Kumar" value={f.name} onChange={set('name')} /></div>
+                <div><label htmlFor="lcf">Father's name <span className="req" aria-hidden>*</span></label><input id="lcf" autoComplete="off" maxLength={100} placeholder="e.g. Ramesh Kumar" value={f.father_name} onChange={set('father_name')} /></div>
               </div>
               <div className="grid2">
-                <div><label htmlFor="lcd">Date of birth <span className="muted">(optional)</span></label><DobInput id="lcd" value={f.dob} onChange={(v) => setF({ ...f, dob: v })} /></div>
-                <div><label htmlFor="lca">Address <span className="muted">(optional, improves matching)</span></label><input id="lca" autoComplete="off" maxLength={300} placeholder="e.g. Sector 5, Noida, Uttar Pradesh" value={f.address} onChange={set('address')} /></div>
+                <div><label htmlFor="lcd">Date of birth <span className="req" aria-hidden>*</span></label><DobInput id="lcd" value={f.dob} onChange={(v) => setF({ ...f, dob: v })} /></div>
+                <div><label htmlFor="lca">Address <span className="req" aria-hidden>*</span></label><input id="lca" autoComplete="off" maxLength={300} placeholder="e.g. Sector 5, Noida, Uttar Pradesh" value={f.address} onChange={set('address')} /></div>
               </div>
             </>
           ) : (
             <>
-              <label htmlFor="lcc">Company name</label>
+              <label htmlFor="lcc">Company name <span className="req" aria-hidden>*</span></label>
               <input id="lcc" autoComplete="off" maxLength={150} placeholder="e.g. ABC DEMO Private Limited" value={f.company_name} onChange={set('company_name')} />
               <div className="grid2">
                 <div><label htmlFor="lcci">CIN <span className="muted">(optional)</span></label><input id="lcci" autoComplete="off" maxLength={21} className="mono" placeholder="U12345KA2020PTC123456" value={f.cin} onChange={(e) => setF({ ...f, cin: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} /></div>
@@ -186,18 +244,37 @@ export default function LegalCheckPage() {
               <input id="lcra" autoComplete="off" maxLength={300} placeholder="e.g. MG Road, Bengaluru, Karnataka" value={f.address} onChange={set('address')} />
             </>
           )}
+          <button type="button" className="ghost sm" style={{ marginTop: 10 }} onClick={() => setMore(!more)} aria-expanded={more}>{more ? '− Hide' : '+ More details'} (optional: {person ? 'other names, gender' : 'PAN, company type'})</button>
+          {more && (
+            <div className="more-fields">
+              {person ? (
+                <div className="grid2">
+                  <div><label htmlFor="lcal">Other names / aliases <span className="muted">(separate with commas)</span></label><input id="lcal" autoComplete="off" maxLength={300} placeholder="e.g. Amit R Kumar" value={f.aliases} onChange={set('aliases')} /></div>
+                  <div><label htmlFor="lcgn">Gender</label>
+                    <select id="lcgn" value={f.gender} onChange={set('gender')}><option value="">Not specified</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></div>
+                </div>
+              ) : (
+                <div className="grid2">
+                  <div><label htmlFor="lcpn">Company PAN</label><input id="lcpn" autoComplete="off" maxLength={10} className="mono" placeholder="AAACV1234C" value={f.pan} onChange={(e) => setF({ ...f, pan: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} />
+                    {f.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(f.pan) && <div className="hint err">10 characters: 5 letters, 4 digits, 1 letter</div>}</div>
+                  <div><label htmlFor="lcct">Company type</label><input id="lcct" autoComplete="off" maxLength={60} placeholder="e.g. Private Limited, LLP, Partnership" value={f.company_type} onChange={set('company_type')} /></div>
+                </div>
+              )}
+            </div>
+          )}
+          <p className="muted small" style={{ margin: '10px 0 0' }}><span className="req">*</span> Required</p>
           <label className="check small" style={{ marginTop: 12 }}>
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             I have a legitimate purpose and, where required, the subject's consent for this background check.
           </label>
           <div className="form-actions">
             <button disabled={!valid || busy || low}>{loading ? 'Submitting…' : busy ? 'Checking…' : 'Run legal check'}</button>
-            {(result || error) && !busy && <button type="button" className="secondary" onClick={() => { setSubmitted(null); setError(''); setF(empty); setConsent(false); }}>New check</button>}
+            {(result || error) && !busy && <button type="button" className="secondary" onClick={() => { setSubmitted(null); setError(''); setF(empty); setConsent(false); setMore(false); }}>New check</button>}
           </div>
         </form>
         {error && !low && <Alert>{error}</Alert>}
         {result && <LegalBanner r={result} />}
-        {result && <LegalReport r={result} />}
+        {result && <LegalReport r={result} pdfId={result.mode === 'test' ? undefined : result.id} sampleBody={result.mode === 'test' ? sentBody : undefined} />}
         {result?.mode === 'test' && <TestNote what="This is a sample report, not a real court records check." />}
       </section>
     </>

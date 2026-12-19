@@ -88,6 +88,8 @@ services:
         value: "5"
       - key: PRICE_COURT_SEARCH_INR # court case search (eCourts)
         value: "2"
+      - key: PRICE_COURT_CASE_INR # full case detail by CNR (eCourts)
+        value: "3"
       - key: PRICE_LEGAL_CHECK_INR # legal / litigation check (eCourts)
         value: "150"
       - key: PRICE_BANK_BULK_INR # bulk bank verification, per account

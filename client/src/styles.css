@@ -822,3 +822,5 @@ img, video, canvas, svg { max-width: 100%; }
 .dash-wallet-body:not(:has(.dash-wallet-bal)) { grid-template-columns: 1fr; }
 .dash-wallet-bal { padding: 14px 16px; border-radius: var(--radius-sm); background: var(--primary-soft); }
 @media (max-width: 760px) { .dash-wallet-body { grid-template-columns: 1fr; } }
+
+.more-fields { margin-top: 8px; padding: 6px 14px 10px; border: 1px dashed var(--border); border-radius: 10px; }

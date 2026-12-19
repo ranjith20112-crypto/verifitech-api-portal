@@ -89,6 +89,7 @@ export const VENDOR_OF = {
   PASSPORT: { vendor: 'EKO', api: () => process.env.EKO_PASSPORT_PATH || '/v3/tools/kyc/passport' },
   AADHAAR_VAL: { vendor: 'DIGIVERIFICATION', api: () => { try { return new URL(VENDORS.DIGIVERIFICATION.base()).pathname; } catch { return '/api/v4/aadhaar-validation'; } } },
   COURT_SEARCH: { vendor: 'ECOURTS', api: '/api/partner/v2/search' },
+  COURT_CASE: { vendor: 'ECOURTS', api: '/api/partner/case/{cnr}' },
   LEGAL_CHECK: { vendor: 'ECOURTS', api: '/api/partner/legal-check' },
 };
 

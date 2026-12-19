@@ -7,9 +7,10 @@ import User, { isLive, productEnabled, disabledError } from '../models/User.js';
 import ReportFile from '../models/ReportFile.js';
 import Verification from '../models/Verification.js';
 import { hashKey } from './keys.js';
-import { searchCourtCases, submitLegalCheck, getLegalCheck, sandboxCourtSearch, sandboxLegalCheck } from '../services/legal.js';
+import { searchCourtCases, getCourtCase, submitLegalCheck, getLegalCheck, legalCheckForPdf, sandboxCourtSearch, sandboxCourtCase, sandboxLegalCheck } from '../services/legal.js';
 import { rateLimitFor } from '../services/rateLimit.js';
 import { maintenanceError, currentStatus } from '../services/serviceStatus.js';
+import { renderLegalPdf } from '../services/legalPdf.js';
 import { validateRows, submitBulkTest, submitBulkLive, refreshBulk, bulkView, BULK_MAX } from '../services/bankBulk.js';
 import BankBulk from '../models/BankBulk.js';
 import { TXN_RE, verifyPan, validateAadhaarInit, initAadhaar, fetchAadhaar, aadhaarToMaskedPan, screenSanctions, cibilReport, cibilPdfReport, verifyGst, verifyBank, verifyDl, verifyVoter, verifyPassport, verifyAadhaarVal } from '../services/kyc.js';
@@ -306,6 +307,23 @@ router.post('/court/search', async (req, res) => {
   res.json({ request_id: id, mode: 'live', ...data });
 });
 
+// GET /v1/court/case/:cnr → the full record of one case: parties, advocates, judges, hearings, orders, FIR. Billed per case.
+router.get('/court/case/:cnr', async (req, res) => {
+  const id = res.locals.requestId;
+  if (!productEnabled(req.apiOwner, 'COURT_CASE')) return fail(res, 403, disabledError.code, disabledError.message);
+  const m = await maintenanceError('COURT_CASE', { live: req.apiMode === 'live' });
+  if (m) return fail(res, 503, m.code, m.message);
+  if (req.apiMode === 'test') {
+    const r = sandboxCourtCase(req.params.cnr);
+    if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+    return res.json({ request_id: id, mode: 'test', ...r.data });
+  }
+  const r = await getCourtCase(req.params.cnr, meta(req));
+  if (r.status !== 200) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
+  const { id: _internal, ...data } = r.body;
+  res.json({ request_id: id, mode: 'live', ...data });
+});
+
 // POST /v1/legal-check { subject_type, name, father_name | company_name, … } → 202 { check_id, status: queued }. Test keys complete at once.
 router.post('/legal-check', async (req, res) => {
   const id = res.locals.requestId;
@@ -319,6 +337,18 @@ router.post('/legal-check', async (req, res) => {
   if (r.status !== 202) return res.status(r.status).json({ error: { ...r.body.error, request_id: id } });
   const { id: checkId, ...data } = r.body;
   res.status(202).json({ request_id: id, mode: 'live', check_id: checkId, ...data });
+});
+
+// GET /v1/legal-check/:check_id/pdf → the finished report as a PDF (free; 409 NOT_READY until completed)
+router.get('/legal-check/:checkId/pdf', async (req, res) => {
+  const id = res.locals.requestId;
+  if (/^test_/.test(req.params.checkId)) return fail(res, 404, 'NOT_FOUND', 'Test-key legal checks are not stored, so they have no PDF. Run the check with a live key, or download a sample from the portal in Test mode.');
+  if (!/^[0-9a-f]{24}$/.test(req.params.checkId)) return fail(res, 404, 'NOT_FOUND', 'No legal check with this id');
+  const r = await legalCheckForPdf(req.params.checkId, req.apiUser);
+  if (r.error) return res.status(r.error.status).json({ error: { ...r.error.body.error, request_id: id } });
+  const safe = String(r.report.subject || 'report').replace(/[^\w-]+/g, '_').slice(0, 40);
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="legal-check_${safe}.pdf"`, 'Cache-Control': 'private, no-store' });
+  renderLegalPdf(r.report, r.input, r.meta, res);
 });
 
 // GET /v1/legal-check/:check_id → { status: queued | running | completed | failed, report fields once completed }
