@@ -1368,7 +1368,9 @@ Content-Type: application/json`}</Code>
     { "category": "litigation", "cnr": "DLHC010012342024", "case_number": "CS(COMM)/245/2024", "title": "Rohit Sharma vs ABC Traders Pvt Ltd",
       "nature": "civil", "status": "pending", "filing_date": "2024-03-12", "next_hearing_date": "2026-12-18",
       "court": { "name": "Delhi High Court", "type": "HC", "state": "Delhi" }, "role": "petitioner",
-      "acts": ["Commercial Courts Act, 2015"], "sections": [], "match_confidence": 91, "match_band": "confirmed", "severity": "medium", "convicted": false }
+      "acts": ["Commercial Courts Act, 2015"], "sections": [], "match_confidence": 91, "match_band": "confirmed", "severity": "medium", "convicted": false,
+      "party": { "name": "Rohit Sharma", "father_name": "Suresh Sharma", "date_of_birth": "1990-01-15", "age": null, "address": "Sector 5, Noida, Uttar Pradesh" },
+      "matched_on": { "name": true, "father_name": true, "date_of_birth": true, "address": true } }
   ],
   "completed_at": "…"
 }
@@ -1518,11 +1520,16 @@ Content-Type: application/json`}</Code>
             <tr><td>Passport</td><td><code>PA1000000000002</code> with dob <code>1985-06-20</code></td><td><code>found: true</code>, Priya Nair, Tatkal</td></tr>
             <tr><td>Passport</td><td>Any other file number, or a wrong date of birth</td><td><code>found: false</code></td></tr>
             <tr><td>Court case search</td><td>Name <code>Rohit Sharma</code></td><td>2 cases (1 as petitioner, 1 as respondent)</td></tr>
+            <tr><td>Court case search</td><td>Name <code>ABC Traders Pvt Ltd</code></td><td>1 case (as respondent)</td></tr>
             <tr><td>Court case search</td><td>Any other name</td><td><code>total_cases: 0</code></td></tr>
             <tr><td>Court case detail</td><td>CNR <code>DLHC010012342024</code> or <code>UPGB020045672019</code></td><td>Full sample case record</td></tr>
-            <tr><td>Court case detail</td><td>Any other valid CNR</td><td><code>404 CASE_NOT_FOUND</code></td></tr>
-            <tr><td>Legal check</td><td>Name <code>Rohit Sharma</code> (any father's name)</td><td><code>completed</code>, risk elevated, 2 matches</td></tr>
-            <tr><td>Legal check</td><td>Any other name or company</td><td><code>completed</code>, risk low, no matches</td></tr>
+            <tr><td>Court case detail</td><td>Any other valid CNR, e.g. <code>MHMU010099992023</code></td><td><code>404 CASE_NOT_FOUND</code></td></tr>
+            <tr><td>Legal check</td><td>Individual <code>Rohit Sharma</code>, father <code>Suresh Sharma</code>, DOB <code>1990-01-15</code>, address containing <code>Noida</code></td><td>Exact match: risk elevated, 2 cases <code>match_band: confirmed</code> (<code>matched_on</code> all true) plus 2 similar-name cases (<code>possible</code>)</td></tr>
+            <tr><td>Legal check</td><td><code>Rohit Sharma</code> with only some of father's name / DOB / address matching</td><td>Partial match: risk moderate, 2 cases <code>match_band: probable</code> plus 2 similar-name cases</td></tr>
+            <tr><td>Legal check</td><td><code>Rohit Sharma</code> with none of father's name / DOB / address matching</td><td>Similar name: risk clear, 4 cases <code>match_band: possible</code></td></tr>
+            <tr><td>Legal check</td><td>Individual <code>Rohit Verma</code></td><td>Similar names only: risk clear, 2 cases with <code>match_band: possible</code></td></tr>
+            <tr><td>Legal check</td><td>Company <code>ABC Traders Pvt Ltd</code></td><td>Found: risk moderate, 1 matched case</td></tr>
+            <tr><td>Legal check</td><td>Any other name or company</td><td>Not found: risk clear, no cases</td></tr>
             <tr><td>Aadhaar validation</td><td><code>499118665246</code></td><td><code>found: true</code>, Karnataka</td></tr>
             <tr><td>Aadhaar validation</td><td>Any other valid Aadhaar number</td><td><code>found: false</code></td></tr>
             <tr><td>Aadhaar init → fetch</td><td>Any mobile/email</td><td><code>status: verified</code> with sample details</td></tr>

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, friendly, notifyWallet, downloadFile, getToken } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, DobInput, PriceTag, dobToIso } from '../components/ui.jsx';
 
 const BAND_TONE = { clear: 'ok', none: 'ok', low: 'ok', minimal: 'ok', moderate: 'warn', medium: 'warn', elevated: 'warn', high: 'err', severe: 'err', critical: 'err' };
@@ -10,9 +10,32 @@ const MATCH_TONE = { confirmed: 'failed', probable: 'pending', possible: '' };
 export const isStrong = (m) => ['confirmed', 'probable'].includes(m.match_band);
 // petitioner_complainant → Petitioner / complainant; unknown → —
 const nice = (v) => (!v || /^unknown$/i.test(v) ? '—' : String(v).replace(/_/g, ' / ').replace(/^./, (c) => c.toUpperCase()));
-const MATCH_LABEL = { confirmed: 'Confirmed', probable: 'Probable', possible: 'Similar name' };
+const MATCH_LABEL = { confirmed: 'Exact match', probable: 'Partial match', possible: 'Similar name' };
 
 /** One table of court cases from a legal check (matched, or similar-name only). */
+const ON_LABEL = { name: 'Name', father_name: "Father's name", date_of_birth: 'Date of birth', address: 'Address' };
+/** The party's details in the court record, each marked ✓ match, ≈ partial, ✗ no match against the subject. */
+function PartyRecord({ m }) {
+  const on = m.matched_on || {}; const p = m.party || {};
+  const val = { name: p.name, father_name: p.father_name, date_of_birth: p.date_of_birth || (p.age != null ? `age ${p.age}` : ''), address: p.address };
+  const keys = Object.keys(ON_LABEL).filter((k) => k in on || val[k]);
+  if (!keys.length) return null;
+  return (
+    <div className="party-record">
+      <span className="pr-h">In the court record:</span>
+      {keys.map((k) => {
+        const st = !(k in on) ? '' : on[k] === true ? 'yes' : on[k] === 'partial' ? 'part' : 'no';
+        return (
+          <span key={k} className={`pr-item ${st}`}>
+            {st && <b aria-hidden>{st === 'yes' ? '✓' : st === 'part' ? '≈' : '✗'}</b>} {ON_LABEL[k]}: <strong>{val[k] || 'not in record'}</strong>
+            {st && <span className="sr-only">{st === 'yes' ? ' (matches)' : st === 'part' ? ' (partly matches)' : ' (does not match)'}</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function CaseTable({ title, list, note }) {
   return (
     <>
@@ -23,7 +46,8 @@ function CaseTable({ title, list, note }) {
           <thead><tr><th>Court case</th><th>Parties</th><th>Court</th><th>Role</th><th>Status</th><th>Match</th></tr></thead>
           <tbody>
             {list.map((m, i) => (
-              <tr key={m.cnr || i}>
+              <Fragment key={m.cnr || i}>
+              <tr className={m.party || m.matched_on ? 'has-party' : ''}>
                 <td className="nowrap"><div className="strong">{m.case_number || '—'}</div>
                   {m.cnr && <div className="small muted mono">CNR {m.cnr}</div>}
                   <div className="small muted">{[m.case_type, nice(m.nature) !== '—' && nice(m.nature)].filter(Boolean).join(' · ')}</div></td>
@@ -35,6 +59,8 @@ function CaseTable({ title, list, note }) {
                 <td className="small">{nice(m.status)}{m.convicted ? <div className="pill failed">Convicted</div> : null}</td>
                 <td className="nowrap">{m.match_band && <span className={`pill ${MATCH_TONE[m.match_band] || ''}`}>{MATCH_LABEL[m.match_band] || m.match_band}</span>}{m.match_confidence != null && <div className="small muted">{m.match_confidence}%</div>}</td>
               </tr>
+              {(m.party || m.matched_on) && <tr className="party-row"><td colSpan={6}><PartyRecord m={m} /></td></tr>}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -124,7 +150,7 @@ export function LegalReport({ r, pdfId, sampleBody }) {
         <dt>Risk</dt><dd>{r.risk?.band ? <span className={`pill ${BAND_TONE[r.risk.band] === 'ok' ? 'verified' : BAND_TONE[r.risk.band] === 'err' ? 'failed' : 'pending'}`}>{r.risk.band}</span> : '—'}{r.risk?.score != null && <span className="muted"> · {r.risk.score}/100</span>}</dd>
         {r.risk?.headline && <><dt>Headline</dt><dd>{r.risk.headline}</dd></>}
         {r.risk?.rationale?.length > 0 && <><dt>Why</dt><dd><ul className="cs-factors">{r.risk.rationale.map((t, i) => <li key={i}>{t}</li>)}</ul></dd></>}
-        <dt>Matched cases</dt><dd>{strongList.length}{strongList.length ? ' (confirmed or probable)' : ' · no case linked to this subject'}</dd>
+        <dt>Matched cases</dt><dd>{strongList.length}{strongList.length ? ' (exact or partial match)' : ' · no case linked to this subject'}</dd>
         {similarList.length > 0 && <><dt>Similar-name cases</dt><dd>{similarList.length} <span className="muted">· not linked to this subject, for review</span></dd></>}
         <dt>Pending cases</dt><dd>{s.pending_matters ?? '—'}{s.next_hearing_date && <span className="muted"> · next hearing {s.next_hearing_date}</span>}</dd>
         <dt>Records screened</dt><dd>{s.records_screened ?? '—'}</dd>
@@ -134,7 +160,7 @@ export function LegalReport({ r, pdfId, sampleBody }) {
         <CaseTable title={`Similar-name cases (${similarList.length})`} list={similarList}
           note={strongList.length ? 'These cases have a similar name but could not be linked to the subject. Check them manually if needed.' : `No court case could be linked to ${r.subject}. These cases only have a similar name and are shown for your review: they are most likely other people.`} />
       )}
-      <p className="muted small">Matched cases (confirmed or probable) are very likely the same person or company. Similar-name cases share the name but could not be linked to the subject. Court records only: this does not cover sanctions, PEP or defaulter lists.</p>
+      <p className="muted small">Matched cases (exact or partial match) are very likely the same person or company. Similar-name cases share the name but could not be linked to the subject. Court records only: this does not cover sanctions, PEP or defaulter lists.</p>
       <div className="form-actions" style={{ marginTop: 8 }}>
         {(pdfId || sampleBody) && <LegalPdfButton r={r} id={pdfId} sampleBody={sampleBody} />}
         <button type="button" className="ghost sm" onClick={() => setRaw(!raw)}>{raw ? 'Hide' : 'Show'} full response (JSON)</button>
@@ -191,6 +217,12 @@ export default function LegalCheckPage() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const busy = loading || ['queued', 'running'].includes(result?.status);
 
+  // Test mode: fill the form with a sample subject and tick consent
+  function pickSample(v) {
+    setF({ ...empty, subject_type: f.subject_type, ...v }); setConsent(true);
+    setSubmitted(null); setError('');
+  }
+
   async function submit(e) {
     e.preventDefault();
     if (!valid || busy || low) return;
@@ -212,7 +244,15 @@ export default function LegalCheckPage() {
       <div className="page-head"><h1>Legal check</h1><PriceTag wallet={wallet} type="LEGAL_CHECK" testMode={testMode} /></div>
       <section className="card">
         <p className="muted">A litigation background check: screens Indian court records for a person or company, matches cases using name, father's name, address and date of birth, and gives a risk score with the matched cases. It takes about 1–2 minutes.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>Rohit Sharma</code> (2 matched cases) or any other name (clear)</span></div>}
+        {testMode && <TestSamples items={person ? [
+          { label: 'Exact match', tone: 'found', value: 'Rohit Sharma · Suresh Sharma · 15-01-1990 · Noida', onPick: () => pickSample({ name: 'Rohit Sharma', father_name: 'Suresh Sharma', dob: '15-01-1990', address: 'Sector 5, Noida, Uttar Pradesh' }) },
+          { label: 'Partial match', tone: 'similar', value: 'Rohit Sharma · Suresh Sharma · other DOB/address', onPick: () => pickSample({ name: 'Rohit Sharma', father_name: 'Suresh Sharma', dob: '16-02-2000', address: 'Anna Nagar, Chennai, Tamil Nadu' }) },
+          { label: 'Similar name', tone: 'similar', value: 'Rohit Sharma · other father/DOB/address', onPick: () => pickSample({ name: 'Rohit Sharma', father_name: 'Mahesh Gupta', dob: '20-06-1985', address: 'Andheri East, Mumbai, Maharashtra' }) },
+          { label: 'Not found', tone: 'none', value: 'Amit Kumar', onPick: () => pickSample({ name: 'Amit Kumar', father_name: 'Ramesh Kumar', dob: '01-04-1992', address: 'MG Road, Bengaluru, Karnataka' }) },
+        ] : [
+          { label: 'Found', tone: 'found', value: 'ABC Traders Pvt Ltd', onPick: () => pickSample({ company_name: 'ABC Traders Pvt Ltd', address: 'Connaught Place, New Delhi' }) },
+          { label: 'Not found', tone: 'none', value: 'XYZ Demo Private Limited', onPick: () => pickSample({ company_name: 'XYZ Demo Private Limited', address: 'MG Road, Bengaluru, Karnataka' }) },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <div className="segmented" role="radiogroup" aria-label="Subject type" style={{ marginBottom: 6 }}>

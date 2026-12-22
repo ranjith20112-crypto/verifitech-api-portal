@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PanResult, PriceTag } from '../components/ui.jsx';
 
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -33,7 +33,11 @@ export default function PanPage() {
       <div className="page-head"><h1>PAN Verification</h1><PriceTag wallet={wallet} type="PAN" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Check a PAN against Income Tax records: whether it is valid, and whether the name and date of birth match.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>ABCDE1234F</code> · <code>Rohit Sharma</code> · <code>1990-01-15</code> (all match), the same PAN with another name (name differs), or <code>AAAAA0000A</code> (not found)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'All match', tone: 'none', value: 'ABCDE1234F · Rohit Sharma', onPick: () => { setPan('ABCDE1234F'); setName('Rohit Sharma'); setDob('1990-01-15'); setResult(null); setError(''); } },
+          { label: 'Name differs', tone: 'similar', value: 'ABCDE1234F · Amit Kumar', onPick: () => { setPan('ABCDE1234F'); setName('Amit Kumar'); setDob('1990-01-15'); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'found', value: 'AAAAA0000A', onPick: () => { setPan('AAAAA0000A'); setName('Rohit Sharma'); setDob('1990-01-15'); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="pan">PAN number</label>

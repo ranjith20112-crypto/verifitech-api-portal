@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag } from '../components/ui.jsx';
 
 const EPIC_RE = /^[A-Z0-9/]{6,20}$/;
@@ -98,7 +98,11 @@ export default function VoterPage() {
       <div className="page-head"><h1>Voter ID verification</h1><PriceTag wallet={wallet} type="VOTER" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Checks a Voter ID (EPIC) number against the Election Commission's electoral roll: voter's name (also in the regional language), father's or husband's name, gender, age, address, constituency and polling station.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>ABC1234567</code> (found) or any other EPIC number (not found)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Found', tone: 'none', value: 'ABC1234567 · Rohit Sharma', onPick: () => { setF({ epic_number: 'ABC1234567', name: 'Rohit Sharma' }); setResult(null); setError(''); } },
+          { label: 'Name differs', tone: 'similar', value: 'ABC1234567 · Amit Kumar', onPick: () => { setF({ epic_number: 'ABC1234567', name: 'Amit Kumar' }); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'found', value: 'XYZ9876543', onPick: () => { setF({ epic_number: 'XYZ9876543', name: '' }); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <div className="grid2">

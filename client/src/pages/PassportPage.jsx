@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag, DobInput, dobToIso } from '../components/ui.jsx';
 
 const FILE_RE = /^[A-Z0-9]{8,20}$/;
@@ -91,7 +91,11 @@ export default function PassportPage() {
       <div className="page-head"><h1>Passport verification</h1><PriceTag wallet={wallet} type="PASSPORT" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Checks a passport application against the <strong>Passport Seva</strong> records using the <strong>file number</strong> from the application receipt (not the passport number printed in the passport) and the applicant's date of birth. Returns the applicant's name, application type and the date it was received.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>PA1000000000001</code> with 15-01-1990 or <code>PA1000000000002</code> with 20-06-1985</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Found', tone: 'none', value: 'PA1000000000001 · 15-01-1990', onPick: () => { setF({ file_number: 'PA1000000000001', dob: '15-01-1990', name: 'Rohit Sharma' }); setResult(null); setError(''); } },
+          { label: 'Found (Tatkal)', tone: 'none', value: 'PA1000000000002 · 20-06-1985', onPick: () => { setF({ file_number: 'PA1000000000002', dob: '20-06-1985', name: 'Priya Nair' }); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'found', value: 'PA1000000000009 · 01-01-1990', onPick: () => { setF({ file_number: 'PA1000000000009', dob: '01-01-1990', name: '' }); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <div className="grid2">

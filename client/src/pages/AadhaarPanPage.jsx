@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag } from '../components/ui.jsx';
 
 // Shows the Aadhaar as "1234 5678 9012" while typing; only digits are sent.
@@ -35,7 +35,10 @@ export default function AadhaarPanPage() {
         <div className="callout small-callout">
           This confirms the Aadhaar exists and has a linked PAN. It does <strong>not</strong> prove the person entering it owns it. For full KYC use <strong>Aadhaar (DigiLocker)</strong>.
         </div>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>499118665246</code> (linked) or <code>234567900000</code> (no PAN)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'PAN linked', tone: 'none', value: '4991 1866 5246', onPick: () => { setDigits('499118665246'); setResult(null); setError(''); } },
+          { label: 'No PAN', tone: 'found', value: '2345 6790 0000', onPick: () => { setDigits('234567900000'); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="aad">Aadhaar number</label>

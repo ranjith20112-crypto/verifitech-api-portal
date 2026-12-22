@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag } from '../components/ui.jsx';
 
 const AADHAAR_RE = /^[2-9]\d{11}$/;
@@ -82,7 +82,10 @@ export default function AadhaarValidationPage() {
       <div className="page-head"><h1>Aadhaar validation</h1><PriceTag wallet={wallet} type="AADHAAR_VAL" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Checks that an Aadhaar number exists in the UIDAI records and returns its gender, age range, state and whether a mobile number is linked. No OTP is sent to the customer. The full number is shown only in this result; History keeps it masked.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>4991 1866 5246</code> (valid) or <code>2345 6790 0000</code> (not found)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Found', tone: 'none', value: '4991 1866 5246', onPick: () => { setAadhaar('499118665246'); setConsent(true); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'found', value: '2345 6790 0000', onPick: () => { setAadhaar('234567900000'); setConsent(true); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="avn">Aadhaar number</label>

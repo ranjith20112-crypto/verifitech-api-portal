@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag } from '../components/ui.jsx';
 
 const LEVELS = { SC: 'Supreme Court', HC: 'High Court', DC: 'District court', TRIBUNAL: 'Tribunal' };
@@ -191,7 +191,11 @@ export default function CourtSearchPage() {
         </div>
         {tab === 'case' ? <>
           <p className="muted">Fetches the full record of one case by its 16-character CNR number: parties, advocates, judges, acts, FIR, hearing history, and orders and judgments. Each case fetched is one check{!testMode && casePrice != null ? ` (₹${casePrice})` : ''}.</p>
-          {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>DLHC010012342024</code> or <code>UPGB020045672019</code></span></div>}
+          {testMode && <TestSamples items={[
+            { label: 'Found', tone: 'found', value: 'DLHC010012342024', onPick: () => { setCnr('DLHC010012342024'); setDetail(null); setDetailError(''); } },
+            { label: 'Found', tone: 'found', value: 'UPGB020045672019', onPick: () => { setCnr('UPGB020045672019'); setDetail(null); setDetailError(''); } },
+            { label: 'Not found', tone: 'none', value: 'MHMU010099992023', onPick: () => { setCnr('MHMU010099992023'); setDetail(null); setDetailError(''); } },
+          ]} />}
           {lowDetail && <RechargePanel wallet={wallet} />}
           <form onSubmit={(e) => { e.preventDefault(); if (cnrValid) openCase(cnrClean); }}>
             <label htmlFor="ccnr">CNR number</label>
@@ -208,7 +212,11 @@ export default function CourtSearchPage() {
           {detail?.mode === 'test' && <TestNote what="This is a sample case, not a real court record." />}
         </> : <>
         <p className="muted">Searches Indian court records (Supreme Court, High Courts, district courts and tribunals) for cases where a person or company is a party. Each search, and each further page of results, is one check.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>Rohit Sharma</code> (2 cases) or any other name (no cases)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Found', tone: 'found', value: 'Rohit Sharma', onPick: () => { setF({ ...empty, name: 'Rohit Sharma' }); setResult(null); setError(''); } },
+          { label: 'Found (company)', tone: 'found', value: 'ABC Traders Pvt Ltd', onPick: () => { setF({ ...empty, name: 'ABC Traders Pvt Ltd' }); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'none', value: 'Amit Kumar', onPick: () => { setF({ ...empty, name: 'Amit Kumar' }); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={(e) => { e.preventDefault(); setResult(null); run(1); }}>
           <label htmlFor="csn">Party name</label>

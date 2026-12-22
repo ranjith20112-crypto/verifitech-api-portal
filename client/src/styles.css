@@ -824,3 +824,24 @@ img, video, canvas, svg { max-width: 100%; }
 @media (max-width: 760px) { .dash-wallet-body { grid-template-columns: 1fr; } }
 
 .more-fields { margin-top: 8px; padding: 6px 14px 10px; border: 1px dashed var(--border); border-radius: 10px; }
+
+/* Test-mode example buttons (found / similar / not found) */
+.test-samples { align-items: center; }
+.test-samples .ts-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ts-btn { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 4px 10px; font-size: 12px; font-weight: 500; border-radius: 999px; background: #fff !important; color: var(--text) !important; border: 1px solid #f3e0a6; box-shadow: none; cursor: pointer; }
+.ts-btn:hover { border-color: var(--warn); }
+.ts-btn strong { font-weight: 700; }
+.ts-btn.found strong { color: #b42318; }
+.ts-btn.similar strong { color: #b54708; }
+.ts-btn.none strong { color: #067647; }
+/* Party details from the court record, under each legal-check case */
+tr.has-party > td { border-bottom: 0; }
+tr.party-row > td { padding-top: 0; }
+.party-record { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 12px; }
+.party-record .pr-h { color: var(--muted); font-weight: 600; }
+.party-record .pr-item b { font-weight: 700; }
+.party-record .pr-item.yes b, .party-record .pr-item.yes strong { color: #067647; }
+.party-record .pr-item.part b, .party-record .pr-item.part strong { color: #b54708; }
+.party-record .pr-item.no b { color: #b42318; }
+.party-record .pr-item.no strong { color: var(--text); font-weight: 500; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

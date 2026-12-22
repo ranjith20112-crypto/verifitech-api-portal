@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag, DobInput, dobToIso } from '../components/ui.jsx';
 
 const DL_RE = /^[A-Z]{2}[0-9A-Z]{8,18}$/;
@@ -92,7 +92,11 @@ export default function DlPage() {
       <div className="page-head"><h1>Driving licence verification</h1><PriceTag wallet={wallet} type="DL" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Checks a driving licence against the transport department (Sarathi) records: holder's name, status, validity, vehicle classes, issue date, address and photo. The date of birth must match the licence.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>KA0120190001234</code> with 15-01-1990 (active) or <code>MH0220100005678</code> with 20-06-1985 (expired)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Active', tone: 'none', value: 'KA0120190001234 · 15-01-1990', onPick: () => { setF({ dl_number: 'KA0120190001234', dob: '15-01-1990' }); setResult(null); setError(''); } },
+          { label: 'Expired', tone: 'similar', value: 'MH0220100005678 · 20-06-1985', onPick: () => { setF({ dl_number: 'MH0220100005678', dob: '20-06-1985' }); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'found', value: 'DL0420150009999 · 01-01-1990', onPick: () => { setF({ dl_number: 'DL0420150009999', dob: '01-01-1990' }); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <div className="grid2">

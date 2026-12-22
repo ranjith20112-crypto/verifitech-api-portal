@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, downloadFile, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, Field, PriceTag } from '../components/ui.jsx';
 
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -154,7 +154,10 @@ export default function CibilPage() {
       <div className="page-head"><h1>CIBIL credit report</h1><PriceTag wallet={wallet} type={type} testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Fetches the customer's <strong>CIBIL score</strong>, credit summary and accounts from TransUnion CIBIL, with the <strong>full report as a PDF</strong> to download (also available later from History). Enter the details exactly as on the customer's PAN card.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Any valid details return a sample score. PAN <code>AAAAA0000A</code> = no credit history</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Score found', tone: 'none', value: 'Rohit Sharma · ABCDE1234F', onPick: () => { setF({ fullname: 'Rohit Sharma', pan: 'ABCDE1234F', mobile: '9876543210', gender: 'male' }); setConsent(true); setResult(null); setError(''); } },
+          { label: 'No credit history', tone: 'found', value: 'AAAAA0000A', onPick: () => { setF({ fullname: 'Amit Kumar', pan: 'AAAAA0000A', mobile: '9876500000', gender: 'male' }); setConsent(true); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="cf">Full name (as on PAN)</label>

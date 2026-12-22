@@ -21,3 +21,19 @@ export function TestNote({ what }) {
     </div>
   );
 }
+
+/** Test-mode examples the client can click to fill the form: [{ label, value, tone: 'found'|'similar'|'none', onPick }] */
+export function TestSamples({ items }) {
+  return (
+    <div className="cost-line test test-samples">
+      <span><span className="test-chip">TEST</span> Free · sample data. Click an example to fill the form:</span>
+      <span className="ts-list">
+        {items.map((it) => (
+          <button key={it.label + it.value} type="button" className={`ts-btn ${it.tone || ''}`} onClick={it.onPick} title={`Fill: ${it.value}`}>
+            <strong>{it.label}</strong> <code>{it.value}</code>
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}

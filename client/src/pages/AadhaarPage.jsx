@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useAadhaarStatus, useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { AadhaarOutcome, AadhaarNotVerified, Alert, CopyButton, Spinner, PriceTag } from '../components/ui.jsx';
 
 export function StatusTracker({ txn, view }) {
@@ -102,7 +102,11 @@ export default function AadhaarPage({ statusOnly = false }) {
           ? <p className="muted">Checks whether the customer's Aadhaar card is <strong>verified or not</strong>. You only see the result, the masked Aadhaar number and whether the name matches; no address, date of birth or photo.</p>
           : <p className="muted">Gets the customer's verified Aadhaar details (name, date of birth, gender, address, photo) through DigiLocker.</p>}
         <p className="muted">Creates a DigiLocker consent link for the customer. Enter the customer's mobile number or email (at least one). Everything else is optional.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · simulated DigiLocker</span><span>Mobile ending <code>0000</code> = declined, <code>1111</code> = pending</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Verified', tone: 'none', value: '9876543210', onPick: () => { setForm({ ...empty, mobile: '9876543210' }); setError(''); } },
+          { label: 'Pending', tone: 'similar', value: '9876511111', onPick: () => { setForm({ ...empty, mobile: '9876511111' }); setError(''); } },
+          { label: 'Declined', tone: 'found', value: '9876500000', onPick: () => { setForm({ ...empty, mobile: '9876500000' }); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <label htmlFor="mob">Mobile number <span className="req">*</span></label>

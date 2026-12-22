@@ -225,6 +225,21 @@ const subjectOf = (i) => (i.subject_type === 'individual'
   ? { name: i.name, father_name: i.father_name, ...(i.aliases && { aliases: i.aliases }), ...(i.date_of_birth && { date_of_birth: i.date_of_birth }), ...(i.addresses.length && { addresses: i.addresses }), ...(i.gender && { gender: i.gender }), ...(i.notes && { notes: i.notes }) }
   : { company_name: i.company_name, ...(i.cin && { cin: i.cin }), ...(i.gst && { gst: i.gst }), ...(i.pan && { pan: i.pan }), ...(i.company_type && { company_type: i.company_type }), ...(i.directors.length && { directors: i.directors }), ...(i.addresses.length && { registered_addresses: i.addresses }), ...(i.notes && { notes: i.notes }) });
 
+// Which subject details a case matched on: { name, father_name, date_of_birth, address } each true | 'partial' | false
+const MATCH_KEYS = ['name', 'father_name', 'date_of_birth', 'address'];
+function matchedOn(v) {
+  if (Array.isArray(v)) { const set = new Set(v.map((x) => String(x).toLowerCase())); return Object.fromEntries(MATCH_KEYS.map((k) => [k, set.has(k)])); }
+  if (v && typeof v === 'object') return Object.fromEntries(MATCH_KEYS.filter((k) => k in v).map((k) => [k, v[k] === 'partial' ? 'partial' : !!v[k]]));
+  return null;
+}
+
+// The matched party's details as written in the court record (name, father's name, DOB or age, address)
+function partyOf(p) {
+  if (!p || typeof p !== 'object') return null;
+  const o = { name: text(p.name), father_name: text(p.father_name ?? p.relation_name), date_of_birth: day(p.date_of_birth ?? p.dob), age: Number.isFinite(p.age) ? p.age : null, address: text(p.address) };
+  return Object.values(o).some((v) => v != null && v !== '') ? o : null;
+}
+
 /** The parts of a finished report we keep and return (no AI prompts, engine internals or provenance). */
 export function legalReportResult(d = {}, input) {
   const risk = d.risk || {}; const s = d.summary || {};
@@ -234,9 +249,11 @@ export function legalReportResult(d = {}, input) {
     filing_date: day(m.filing_date), decision_date: day(m.decision_date), next_hearing_date: day(m.next_hearing_date),
     court: m.court ? { name: text(m.court.name), type: text(m.court.type), state: text(m.court.state) } : null,
     role: text(m.subject_party?.role),
+    party: partyOf(m.subject_party),
     acts: strs(m.acts, 10), sections: strs(m.sections, 20),
     match_confidence: Number.isFinite(m.match_confidence) ? m.match_confidence : null,
     match_band: text(m.match_band), severity: text(m.severity), convicted: m.convicted ?? null,
+    matched_on: matchedOn(m.matched_on ?? m.match_signals ?? m.matched_fields),
   }));
   const strong = matches.filter((m) => ['confirmed', 'probable'].includes(m.match_band)).length;
   return {
@@ -354,14 +371,16 @@ const SAMPLE_CASES = [
   { cnr: 'DLHC010012342024', caseType: 'CS(COMM)', registrationNumber: 'CS(COMM)/245/2024', caseStatus: 'PENDING', courtCode: 'DLHC01', courtLevel: 'HC', filingDate: '2024-03-12', registrationDate: '2024-03-15', nextHearingDate: '2026-12-18', petitioners: ['Rohit Sharma'], respondents: ['ABC Traders Pvt Ltd'], petitionerAdvocates: ['Anil Mehta'], judges: ['Hon. Justice R. Kumar'], actsAndSections: ['Commercial Courts Act, 2015'] },
   { cnr: 'UPGB020045672019', caseType: 'CC', registrationNumber: 'CC/1123/2019', caseStatus: 'DISPOSED', courtCode: 'UPGB02', courtLevel: 'DC', filingDate: '2019-07-02', registrationDate: '2019-07-05', decisionDate: '2021-01-20', petitioners: ['State Bank of India'], respondents: ['Rohit Sharma'], petitionerAdvocates: ['S. Verma'], judges: ['Shri P. Singh'], actsAndSections: ['Negotiable Instruments Act, 1881 s.138'] },
 ];
-const isSampleName = (n) => /^rohit\s+sharma$/i.test(n);
+const normName = (n) => String(n || '').toLowerCase().replace(/\b(pvt|private|ltd|limited)\b\.?/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const isParty = (list, n) => list.some((p) => normName(p) === normName(n));
 
 export function sandboxCourtSearch(body) {
   const { input, error } = validateCourtSearch(body);
   if (error) return { error };
-  let hits = isSampleName(input.name) ? SAMPLE_CASES : [];
-  if (input.party === 'petitioner') hits = hits.filter((c) => c.petitioners.some((p) => isSampleName(p)));
-  if (input.party === 'respondent') hits = hits.filter((c) => c.respondents.some((p) => isSampleName(p)));
+  // Test data: "Rohit Sharma" (2 cases) or "ABC Traders Pvt Ltd" (1 case) are found; any other name finds nothing
+  let hits = SAMPLE_CASES.filter((c) => isParty([...c.petitioners, ...c.respondents], input.name));
+  if (input.party === 'petitioner') hits = hits.filter((c) => isParty(c.petitioners, input.name));
+  if (input.party === 'respondent') hits = hits.filter((c) => isParty(c.respondents, input.name));
   if (input.court_levels.length) hits = hits.filter((c) => input.court_levels.includes(c.courtLevel));
   return { data: courtSearchResult({ results: input.page === 1 ? hits : [], totalHits: hits.length, page: input.page, pageSize: input.page_size, totalPages: hits.length ? 1 : 0, hasNextPage: false }, input) };
 }
@@ -401,15 +420,64 @@ export function sandboxCourtCase(rawCnr) {
 export function sandboxLegalCheck(body) {
   const { input, error } = validateLegalCheck(body);
   if (error) return { error };
-  const hit = isSampleName(subjectName(input));
-  const report = hit ? {
-    risk: { score: 62, band_5: 'elevated', headline: '1 pending commercial suit and 1 disposed cheque-bounce case', rationale: ['Pending civil suit in Delhi High Court', 'Disposed NI Act s.138 complaint (2021)'], confidence: 0.82 },
-    summary: { total_matches: 2, records_screened: 148, pending_matters: 1, next_hearing_date: '2026-12-18', by_band: { confirmed: 1, probable: 1 } },
-    matches: [
-      { category: 'litigation', cnr: 'DLHC010012342024', case_number: 'CS(COMM)/245/2024', case_type: 'CS(COMM)', cause_title: 'Rohit Sharma vs ABC Traders Pvt Ltd', nature: 'civil', status_normalized: 'pending', filing_date: '2024-03-12', next_hearing_date: '2026-12-18', court: { name: 'Delhi High Court', type: 'HC', state: 'Delhi' }, subject_party: { role: 'petitioner' }, acts: ['Commercial Courts Act, 2015'], match_confidence: 91, match_band: 'confirmed', severity: 'medium', convicted: false },
-      { category: 'litigation', cnr: 'UPGB020045672019', case_number: 'CC/1123/2019', case_type: 'CC', cause_title: 'State Bank of India vs Rohit Sharma', nature: 'criminal', status_normalized: 'disposed', filing_date: '2019-07-02', decision_date: '2021-01-20', court: { name: 'Chief Judicial Magistrate, Gautam Buddha Nagar', type: 'DC', state: 'Uttar Pradesh' }, subject_party: { role: 'respondent' }, acts: ['Negotiable Instruments Act, 1881'], sections: ['138'], match_confidence: 74, match_band: 'probable', severity: 'medium', convicted: false },
-    ],
-    completed_at: new Date().toISOString(),
-  } : { risk: { score: 4, band_5: 'low', headline: 'No court records found for this subject', rationale: [], confidence: 0.9 }, summary: { total_matches: 0, records_screened: 112, pending_matters: 0 }, matches: [], completed_at: new Date().toISOString() };
+  // Test data (individual "Rohit Sharma"): the sample person is s/o Suresh Sharma, born 15-01-1990, of Noida.
+  //   all of father's name, DOB and address match = exact match (confirmed); some match = partial (probable);
+  //   none match = similar name only (possible). "Rohit Verma" = similar-name cases, company "ABC Traders Pvt Ltd"
+  //   = 1 matched case, anything else = clear (no cases)
+  const name = normName(subjectName(input));
+  const at = () => new Date().toISOString();
+  const CASE_DL = { category: 'litigation', cnr: 'DLHC010012342024', case_number: 'CS(COMM)/245/2024', case_type: 'CS(COMM)', cause_title: 'Rohit Sharma vs ABC Traders Pvt Ltd', nature: 'civil', status_normalized: 'pending', filing_date: '2024-03-12', next_hearing_date: '2026-12-18', court: { name: 'Delhi High Court', type: 'HC', state: 'Delhi' }, acts: ['Commercial Courts Act, 2015'], severity: 'medium', convicted: false };
+  const CASE_UP = { category: 'litigation', cnr: 'UPGB020045672019', case_number: 'CC/1123/2019', case_type: 'CC', cause_title: 'State Bank of India vs Rohit Sharma', nature: 'criminal', status_normalized: 'disposed', filing_date: '2019-07-02', decision_date: '2021-01-20', court: { name: 'Chief Judicial Magistrate, Gautam Buddha Nagar', type: 'DC', state: 'Uttar Pradesh' }, subject_party: { role: 'respondent' }, acts: ['Negotiable Instruments Act, 1881'], sections: ['138'], severity: 'medium', convicted: false };
+  let report;
+  if (input.subject_type === 'individual' && name === 'rohit sharma') {
+    const fa = normName(input.father_name);
+    const on = {
+      name: true,
+      father_name: fa === 'suresh sharma' ? true : fa.split(' ')[0] === 'suresh' ? 'partial' : false,
+      date_of_birth: input.date_of_birth === '1990-01-15',
+      address: /noida|gautam buddha nagar/i.test((input.addresses || []).join(' ')),
+    };
+    const parts = [on.father_name, on.date_of_birth, on.address];
+    const exact = parts.every((x) => x === true);
+    const some = parts.some(Boolean);
+    const band = exact ? 'confirmed' : some ? 'probable' : 'possible';
+    const conf = exact ? 96 : some ? 55 + parts.filter((x) => x === true).length * 10 + parts.filter((x) => x === 'partial').length * 5 : 38;
+    const miss = [['father_name', "father's name"], ['date_of_birth', 'date of birth'], ['address', 'address']].filter(([k]) => on[k] !== true).map(([, l]) => l);
+    const why = exact ? "Name, father's name, date of birth and address all match the party in these cases"
+      : `Name matches; ${miss.join(', ')} ${miss.length > 1 ? 'do' : 'does'} not fully match the party in these cases`;
+    // Other people named Rohit Sharma: always similar-name only (father's name, DOB and address do not match)
+    const others = [
+      { category: 'litigation', cnr: 'MHMU010034562022', case_number: 'CC/5512/2022', case_type: 'CC', cause_title: 'State of Maharashtra vs Rohit Sharma S/o Vinod Sharma', nature: 'criminal', status_normalized: 'pending', filing_date: '2022-05-18', next_hearing_date: '2027-01-11', court: { name: 'Metropolitan Magistrate Court, Andheri', type: 'DC', state: 'Maharashtra' }, subject_party: { role: 'respondent', name: 'Rohit Sharma', father_name: 'Vinod Sharma', age: 41, address: 'Andheri East, Mumbai, Maharashtra' }, acts: ['Indian Penal Code, 1860'], sections: ['420'], match_confidence: 32, match_band: 'possible', severity: 'low', convicted: false, matched_on: { name: true, father_name: false, date_of_birth: false, address: false } },
+      { category: 'litigation', cnr: 'KAHC010078902020', case_number: 'WP/7890/2020', case_type: 'WP', cause_title: 'Rohit K Sharma vs Karnataka Housing Board', nature: 'civil', status_normalized: 'disposed', filing_date: '2020-09-03', decision_date: '2022-02-14', court: { name: 'High Court of Karnataka', type: 'HC', state: 'Karnataka' }, subject_party: { role: 'petitioner', name: 'Rohit K Sharma', father_name: 'Krishan Sharma', date_of_birth: '1979-11-02', address: 'Jayanagar, Bengaluru, Karnataka' }, acts: ['Constitution of India'], sections: ['226'], match_confidence: 27, match_band: 'possible', severity: 'low', convicted: false, matched_on: { name: 'partial', father_name: false, date_of_birth: false, address: false } },
+    ];
+    const REC = { name: 'Rohit Sharma', father_name: 'Suresh Sharma', date_of_birth: '1990-01-15', address: 'Sector 5, Noida, Uttar Pradesh' };
+    const cases = [{ ...CASE_DL, subject_party: { role: 'petitioner', ...REC } }, { ...CASE_UP, subject_party: { role: 'respondent', ...REC, address: 'Sector 62, Noida, Gautam Buddha Nagar, Uttar Pradesh' } }].map((c) => ({ ...c, match_confidence: conf, match_band: band, matched_on: on, ...(band === 'possible' && { severity: 'low' }) })).concat(others);
+    report = band === 'possible' ? {
+      risk: { score: 8, band_5: 'clear', headline: 'No court records confirmed for this subject; 4 cases with a similar name shown for review', rationale: [why], confidence: 0.86 },
+      summary: { total_matches: 4, records_screened: 148, pending_matters: 0, by_band: { possible: 4 } }, matches: cases, completed_at: at(),
+    } : {
+      risk: { score: exact ? 62 : 41, band_5: exact ? 'elevated' : 'moderate', headline: `${exact ? 'Exact match' : 'Partial match'}: 1 pending commercial suit and 1 disposed cheque-bounce case`, rationale: [why, 'Pending civil suit in Delhi High Court', 'Disposed NI Act s.138 complaint (2021)'], confidence: exact ? 0.95 : 0.7 },
+      summary: { total_matches: 4, records_screened: 148, pending_matters: 1, next_hearing_date: '2026-12-18', by_band: { [band]: 2, possible: 2 } }, matches: cases, completed_at: at(),
+    };
+  } else if (input.subject_type === 'individual' && name === 'rohit verma') {
+    report = {
+      risk: { score: 8, band_5: 'clear', headline: 'No court records confirmed for this subject; 2 cases with a similar name shown for review', rationale: ['Father\'s name, date of birth and address do not match the parties in these cases'], confidence: 0.86 },
+      summary: { total_matches: 2, records_screened: 131, pending_matters: 0, by_band: { possible: 2 } },
+      matches: [
+        { ...CASE_DL, cause_title: 'Rohit Varma vs ABC Traders Pvt Ltd', subject_party: { role: 'petitioner', name: 'Rohit Varma', father_name: 'Dinesh Varma', address: 'Karol Bagh, New Delhi' }, match_confidence: 41, match_band: 'possible', severity: 'low', matched_on: { name: 'partial', father_name: false, date_of_birth: false, address: false } },
+        { ...CASE_UP, cause_title: 'State Bank of India vs Rohit Verma S/o Suresh Verma', subject_party: { role: 'respondent', name: 'Rohit Verma', father_name: 'Suresh Verma', age: 52, address: 'Greater Noida, Uttar Pradesh' }, match_confidence: 35, match_band: 'possible', severity: 'low', matched_on: { name: true, father_name: false, date_of_birth: false, address: false } },
+      ],
+      completed_at: at(),
+    };
+  } else if (input.subject_type === 'company' && name === 'abc traders') {
+    report = {
+      risk: { score: 38, band_5: 'moderate', headline: '1 pending commercial suit against the company', rationale: ['Respondent in a pending commercial suit in Delhi High Court'], confidence: 0.88 },
+      summary: { total_matches: 1, records_screened: 96, pending_matters: 1, next_hearing_date: '2026-12-18', by_band: { confirmed: 1 } },
+      matches: [{ ...CASE_DL, subject_party: { role: 'respondent', name: 'ABC Traders Pvt Ltd', address: 'Connaught Place, New Delhi' }, match_confidence: 95, match_band: 'confirmed' }],
+      completed_at: at(),
+    };
+  } else {
+    report = { risk: { score: 4, band_5: 'clear', headline: 'No court records found for this subject', rationale: [], confidence: 0.9 }, summary: { total_matches: 0, records_screened: 112, pending_matters: 0 }, matches: [], completed_at: at() };
+  }
   return { data: { id: `test_${Date.now().toString(36)}`, ...legalReportResult(report, input) } };
 }

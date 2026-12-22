@@ -15,7 +15,15 @@ const TONES = {
 };
 const BAND_TONE = { clear: 'ok', none: 'ok', low: 'ok', minimal: 'ok', moderate: 'warn', medium: 'warn', elevated: 'warn', high: 'err', severe: 'err', critical: 'err' };
 const MATCH_TONE = { confirmed: 'err', probable: 'warn', possible: null };
-const MATCH_LABEL = { confirmed: 'CONFIRMED', probable: 'PROBABLE', possible: 'SIMILAR NAME' };
+const MATCH_LABEL = { confirmed: 'EXACT MATCH', probable: 'PARTIAL MATCH', possible: 'SIMILAR NAME' };
+const ON_LABEL = { name: 'Name', father_name: "Father's name", date_of_birth: 'Date of birth', address: 'Address' };
+// "Name: Rohit Sharma (match) · Father's name: Vinod Sharma (no match) · ..." from the party in the court record
+const partyText = (m) => {
+  const on = m.matched_on || {}; const p = m.party || {};
+  const val = { name: p.name, father_name: p.father_name, date_of_birth: p.date_of_birth || (p.age != null ? `age ${p.age}` : ''), address: p.address };
+  return Object.entries(ON_LABEL).filter(([k]) => k in on || val[k])
+    .map(([k, l]) => `${l}: ${val[k] || 'not in record'}${k in on ? ` (${on[k] === true ? 'match' : on[k] === 'partial' ? 'partial' : 'no match'})` : ''}`).join('\n');
+};
 const isStrong = (m) => ['confirmed', 'probable'].includes(m.match_band);
 // petitioner_complainant → Petitioner / complainant; unknown → blank
 const nice = (v) => (!v || /^unknown$/i.test(v) ? '' : String(v).replace(/_/g, ' / ').replace(/^./, (c) => c.toUpperCase()));
@@ -126,7 +134,7 @@ export function renderLegalPdf(r, input = {}, meta = {}, out) {
   kv([
     ['Risk band', cap(band)],
     ['Risk score', r.risk?.score != null ? `${r.risk.score} / 100` : ''],
-    ['Matched cases', strongList.length ? `${strongList.length} (confirmed or probable)` : 'None: no case linked to this subject'],
+    ['Matched cases', strongList.length ? `${strongList.length} (exact or partial match)` : 'None: no case linked to this subject'],
     ['Similar-name cases', similarList.length ? `${similarList.length} (not linked to this subject, for review)` : ''],
     ['Pending cases', s.pending_matters != null ? `${s.pending_matters}${s.next_hearing_date ? ` · next hearing ${s.next_hearing_date}` : ''}` : ''],
     ['Records screened', s.records_screened],
@@ -168,6 +176,7 @@ export function renderLegalPdf(r, input = {}, meta = {}, out) {
       ['Next hearing', m.next_hearing_date],
       ['Decided', m.decision_date],
       ['Acts / sections', [...(m.acts || []), m.sections?.length ? `s. ${m.sections.join(', ')}` : ''].filter(Boolean).join('; ')],
+      ['In court record', partyText(m)],
       ['Severity', nice(m.severity)],
     ], L + 12, W - 12, 128);
     doc.moveDown(0.3); rule();
@@ -188,7 +197,7 @@ export function renderLegalPdf(r, input = {}, meta = {}, out) {
   // ---- Notes ----
   heading('How to read this report');
   doc.fillColor(GREY).font('Helvetica').fontSize(8.5).text(
-    'Matched cases (confirmed or probable) are very likely the same person or company. Similar-name cases share the name but could not be linked to the subject. '
+    'Matched cases (exact or partial match) are very likely the same person or company. Similar-name cases share the name but could not be linked to the subject. '
     + 'This report covers Indian court records only: it does not cover sanctions, PEP or defaulter lists. '
     + 'A court case is not proof of wrongdoing; check each case before taking any decision.',
     L, doc.y, { width: W });

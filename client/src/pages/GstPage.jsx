@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag } from '../components/ui.jsx';
 
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -104,7 +104,11 @@ export default function GstPage() {
       <div className="page-head"><h1>GST verification</h1><PriceTag wallet={wallet} type="GST" testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Checks a GSTIN against the government GST records: registration status, legal and trade name, taxpayer type, registration date, jurisdiction and principal place of business. The name you enter is compared with the registered name.</p>
-        {testMode && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>29AAACV1234C1Z5</code> (active), <code>27AAAFT4321H1ZM</code> (cancelled) or any other GSTIN (not found)</span></div>}
+        {testMode && <TestSamples items={[
+          { label: 'Active', tone: 'none', value: '29AAACV1234C1Z5', onPick: () => { setF({ gstin: '29AAACV1234C1Z5', business_name: 'ABC DEMO Private Limited' }); setResult(null); setError(''); } },
+          { label: 'Cancelled', tone: 'similar', value: '27AAAFT4321H1ZM', onPick: () => { setF({ gstin: '27AAAFT4321H1ZM', business_name: 'Sharma & Sons' }); setResult(null); setError(''); } },
+          { label: 'Not found', tone: 'found', value: '29ABCDE1234F1Z5', onPick: () => { setF({ gstin: '29ABCDE1234F1Z5', business_name: 'Unknown Business' }); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           <div className="grid2">

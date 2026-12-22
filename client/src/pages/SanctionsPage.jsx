@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api, downloadFile, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, PriceTag } from '../components/ui.jsx';
 
 const SOURCES = { UN: 'UN Security Council', OFAC: 'US OFAC (SDN)', EU: 'EU Consolidated', HMT: 'UK HM Treasury', C6: 'Global sanctions & risk data', PEP: 'Politically exposed persons' };
@@ -373,8 +373,15 @@ export default function SanctionsPage({ variant = 'name' }) {
         <p className="muted">Checks a person or company name against the <strong>UN Security Council</strong>, <strong>US OFAC (SDN)</strong>, <strong>UK HM Treasury</strong> and global sanctions lists (including the <strong>EU</strong>). Handles spelling variants, initials, word order and aliases.</p>
         <ScreeningTabs />
         {isId && <p className="muted">ID screening also sends the person's or company's <strong>identity document number</strong> (passport, national ID, company registration…) and nationality, so the lists can be matched on the ID as well as the name.</p>}
-        {testMode && !isId && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>Try <code>Hafiz Muhammad Saeed</code> or a variant like <code>Hafeez Mohammed Sayed</code>, then lower the strictness (e.g. 75) to see more matches</span></div>}
-        {testMode && isId && <div className="cost-line test"><span><span className="test-chip">TEST</span> Free · sample data</span><span>ID <code>SAMPLE-0001</code> matches the sample entry whatever the name; any other ID is screened on the name only</span></div>}
+        {testMode && !isId && <TestSamples items={[
+          { label: 'Match', tone: 'found', value: 'Hafiz Muhammad Saeed', onPick: () => { setF({ ...EMPTY, name: 'Hafiz Muhammad Saeed' }); setResult(null); setError(''); } },
+          { label: 'Spelling variant', tone: 'similar', value: 'Hafeez Mohammed Sayed', onPick: () => { setF({ ...EMPTY, name: 'Hafeez Mohammed Sayed', threshold: '75' }); setResult(null); setError(''); } },
+          { label: 'Clear', tone: 'none', value: 'Amit Kumar', onPick: () => { setF({ ...EMPTY, name: 'Amit Kumar' }); setResult(null); setError(''); } },
+        ]} />}
+        {testMode && isId && <TestSamples items={[
+          { label: 'ID match', tone: 'found', value: 'SAMPLE-0001', onPick: () => { setF({ ...EMPTY, name: 'Test Person', id_number: 'SAMPLE-0001' }); setResult(null); setError(''); } },
+          { label: 'Clear', tone: 'none', value: 'P1234567 · Amit Kumar', onPick: () => { setF({ ...EMPTY, name: 'Amit Kumar', id_number: 'P1234567' }); setResult(null); setError(''); } },
+        ]} />}
         {low && <RechargePanel wallet={wallet} />}
         <form onSubmit={submit}>
           {isId && (

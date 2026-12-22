@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, friendly, notifyWallet } from '../api.js';
 import { RechargePanel } from '../components/recharge.jsx';
 import { useWallet } from '../hooks.js';
-import { useTestMode, TestNote } from '../testmode.jsx';
+import { useTestMode, TestNote, TestSamples } from '../testmode.jsx';
 import { Alert, CopyButton, PriceTag } from '../components/ui.jsx';
 import BankBulk from './BankBulk.jsx';
 
@@ -99,16 +99,12 @@ export default function BankPage() {
       <div className="page-head"><h1>Bank account verification</h1><PriceTag wallet={wallet} type={tab === 'bulk' ? 'BANK_BULK' : 'BANK'} testMode={testMode} /></div>
       <section className="card narrow">
         <p className="muted">Confirms a bank account is real and returns the <strong>account holder's name as registered with the bank</strong>, plus the bank and branch. Works with all IMPS-enabled banks in India. <strong>₹1 is sent to the account</strong> to check it (penny drop).</p>
-        {testMode && (
-          <div className="cost-line test">
-            <span><span className="test-chip">TEST</span> Free · sample data</span>
-            <span>
-              Try <code>026291800001191</code> <CopyButton text="026291800001191" /> IFSC <code>YESB0000262</code> <CopyButton text="YESB0000262" />
-              {' '}or <code>50100012345678</code> <CopyButton text="50100012345678" /> IFSC <code>HDFC0001234</code> <CopyButton text="HDFC0001234" />
-              {' '}(valid); any other account or IFSC is invalid
-            </span>
-          </div>
-        )}
+        {testMode && tab === 'single' && <TestSamples items={[
+          { label: 'Valid', tone: 'none', value: '026291800001191 · YESB0000262', onPick: () => { setF({ account_number: '026291800001191', ifsc: 'YESB0000262', name: '' }); setResult(null); setError(''); } },
+          { label: 'Valid', tone: 'none', value: '50100012345678 · HDFC0001234', onPick: () => { setF({ account_number: '50100012345678', ifsc: 'HDFC0001234', name: '' }); setResult(null); setError(''); } },
+          { label: 'Wrong IFSC', tone: 'similar', value: '50100012345678 · HDFC0009999', onPick: () => { setF({ account_number: '50100012345678', ifsc: 'HDFC0009999', name: '' }); setResult(null); setError(''); } },
+          { label: 'Invalid account', tone: 'found', value: '12345678901 · SBIN0001234', onPick: () => { setF({ account_number: '12345678901', ifsc: 'SBIN0001234', name: '' }); setResult(null); setError(''); } },
+        ]} />}
         {low && tab === 'single' && <RechargePanel wallet={wallet} />}
         {tab === 'bulk' && !testMode && !!wallet?.blocked?.BANK_BULK && <RechargePanel wallet={wallet} />}
         <div className="segmented" role="tablist" style={{ margin: '14px 0 6px' }}>
