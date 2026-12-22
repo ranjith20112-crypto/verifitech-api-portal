@@ -845,3 +845,26 @@ tr.party-row > td { padding-top: 0; }
 .party-record .pr-item.no b { color: #b42318; }
 .party-record .pr-item.no strong { color: var(--text); font-weight: 500; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Integration guide: Download PDF button, and print styles so the PDF holds only the guide */
+.docs-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.docs-head h1 { margin: 0; }
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 16mm 14mm; }
+  body { background: #fff; }
+  .sidebar, .topbar, .test-banner, .app-footer, .docs-toc, .no-print, .code-bar button, .tab-row { display: none !important; }
+  .shell, .main { display: block; }
+  .content { padding: 0; }
+  .docs { display: block; }
+  .docs-body { max-width: none; }
+  .print-only { display: block; margin: 4px 0 12px; }
+  .docs-body h2 { break-after: avoid; page-break-after: avoid; }
+  .docs-body h3, .docs-body h4 { break-after: avoid; page-break-after: avoid; }
+  .code, .callout, table tr { break-inside: avoid; page-break-inside: avoid; }
+  .code { background: #f4f8f8; border-color: #cfdede; }
+  .code-bar { background: #e6efef; color: #335; }
+  .code pre { color: #10201f; white-space: pre-wrap; word-break: break-word; overflow: visible; font-size: 11.5px; }
+  .tabs .code { border-radius: var(--radius-sm); }
+  a { color: inherit; text-decoration: none; }
+}

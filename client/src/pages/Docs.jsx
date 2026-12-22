@@ -509,14 +509,14 @@ for h in data["hearings"]:
 curl -X POST ${B}/v1/legal-check \\
   -H "X-API-Key: $VERIFITECH_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"subject_type":"individual","name":"Rohit Sharma","father_name":"Ramesh Sharma","date_of_birth":"1990-01-15","addresses":["Sector 5, Noida, Uttar Pradesh"],"purpose":"employee_screening","client_ref_no":"EMP-1042"}'
+  -d '{"subject_type":"individual","name":"Rohit Sharma","father_name":"Suresh Sharma","date_of_birth":"1990-01-15","addresses":["Sector 5, Noida, Uttar Pradesh"],"purpose":"employee_screening","client_ref_no":"EMP-1042"}'
 
 # 2. Poll every 5 seconds until status is completed or failed
 curl ${B}/v1/legal-check/CHECK_ID -H "X-API-Key: $VERIFITECH_API_KEY"`,
     node: `const headers = { 'X-API-Key': process.env.VERIFITECH_API_KEY, 'Content-Type': 'application/json' };
 let res = await fetch('${B}/v1/legal-check', {
   method: 'POST', headers,
-  body: JSON.stringify({ subject_type: 'individual', name: 'Rohit Sharma', father_name: 'Ramesh Sharma', date_of_birth: '1990-01-15', addresses: ['Sector 5, Noida, Uttar Pradesh'], purpose: 'employee_screening', client_ref_no: 'EMP-1042' }),
+  body: JSON.stringify({ subject_type: 'individual', name: 'Rohit Sharma', father_name: 'Suresh Sharma', date_of_birth: '1990-01-15', addresses: ['Sector 5, Noida, Uttar Pradesh'], purpose: 'employee_screening', client_ref_no: 'EMP-1042' }),
 });
 let data = await res.json();
 if (!res.ok) throw new Error(\`\${data.error.code}: \${data.error.message}\`);
@@ -528,7 +528,7 @@ console.log(data.status, data.risk?.band, data.summary?.strong_matches, 'strong 
     python: `import time
 h = {"X-API-Key": os.environ["VERIFITECH_API_KEY"]}
 data = requests.post("${B}/v1/legal-check", headers=h, timeout=30,
-    json={"subject_type": "individual", "name": "Rohit Sharma", "father_name": "Ramesh Sharma", "date_of_birth": "1990-01-15", "addresses": ["Sector 5, Noida, Uttar Pradesh"], "purpose": "employee_screening", "client_ref_no": "EMP-1042"}).json()
+    json={"subject_type": "individual", "name": "Rohit Sharma", "father_name": "Suresh Sharma", "date_of_birth": "1990-01-15", "addresses": ["Sector 5, Noida, Uttar Pradesh"], "purpose": "employee_screening", "client_ref_no": "EMP-1042"}).json()
 while data.get("status") in ("queued", "running"):
     time.sleep(5)
     data = requests.get(f"${B}/v1/legal-check/{data['check_id']}", headers=h, timeout=30).json()
@@ -595,6 +595,18 @@ print(data["name"], data["application_type"]) if data["found"] else print("Appli
     { label: 'Python', lang: 'python', code: o.python },
   ];
 
+  // Download the guide as a PDF file, built from the page itself (headings, text, tables, code)
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfErr, setPdfErr] = useState('');
+  async function downloadPdf() {
+    setPdfBusy(true); setPdfErr('');
+    try {
+      const { downloadGuidePdf } = await import('../guidePdf.js');
+      await downloadGuidePdf(document.querySelector('.docs-body'), { subtitle: `Base URL ${B} · rate limit ${L} requests per minute per key · downloaded ${new Date().toISOString().slice(0, 10)}` });
+    } catch { setPdfErr('Could not create the PDF. Please try again.'); }
+    finally { setPdfBusy(false); }
+  }
+
   return (
     <div className="docs">
       <aside className="docs-toc">
@@ -603,7 +615,11 @@ print(data["name"], data["application_type"]) if data["found"] else print("Appli
       </aside>
 
       <article className="docs-body">
-        <h1 id="overview">Integration guide</h1>
+        <div className="docs-head">
+          <h1 id="overview">Integration guide</h1>
+          <button type="button" className="secondary sm no-print" onClick={downloadPdf} disabled={pdfBusy}>{pdfBusy ? 'Creating PDF…' : 'Download PDF'}</button>
+        </div>
+        {pdfErr && <p className="hint err no-print">{pdfErr}</p>}
         <p className="lead">Add PAN, Aadhaar, Aadhaar → PAN, sanctions screening, CIBIL credit reports, GST, bank account, driving licence, Voter ID, passport verification, Aadhaar validation, court case search and legal checks to your own website, app or back office with a few HTTPS calls.</p>
         <div className="steps">
           <div><span>1</span><p>Create a <strong>test</strong> key on <Link to="/keys">API Keys</Link></p></div>
@@ -816,15 +832,35 @@ Content-Type: application/json`}</Code>
         <h2 id="sanctions">Sanctions screening</h2>
         <p>Checks a person or company name against the <strong>UN Security Council</strong> consolidated list, the <strong>US OFAC SDN</strong> list, the <strong>UK HM Treasury</strong> list and global sanctions lists (including the <strong>EU</strong>). Matching handles spelling variants, initials, word order and aliases. One call, no customer action needed.</p>
         <Endpoint method="POST" path="/v1/sanctions/screen" />
-        <h4>Request body</h4>
+        <p>Send <code>type</code> to say whether you are screening a person or a company. Leave it out to search both.</p>
+        <h4>Screen an individual</h4>
         <div className="table-wrap"><table>
           <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Full name of the person or company, 3 to 200 characters</td></tr>
-            <tr><td><code>type</code></td><td>string</td><td>No</td><td><code>individual</code> or <code>entity</code> (company / organisation). Leave out to search both.</td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>The person's full name, 3 to 200 characters</td></tr>
+            <tr><td><code>type</code></td><td>string</td><td>Recommended</td><td><code>individual</code></td></tr>
             <tr><td><code>dob</code></td><td>string</td><td>No</td><td>Date of birth <code>1975-05-12</code> or just the year <code>1975</code>. Recommended: same-name entries with a different birth year are set aside, so you get fewer false alarms.</td></tr>
-            <tr><td><code>id_number</code></td><td>string</td><td>No</td><td>ID screening: identity document number (passport, national ID, company registration…), 3 to 50 characters. Screened together with the name.</td></tr>
-            <tr><td><code>nationality</code></td><td>string or array</td><td>No</td><td>2-letter country code(s), e.g. <code>"IN"</code> or <code>["IN", "AE"]</code> (at most 5).</td></tr>
+            <tr><td><code>id_number</code></td><td>string</td><td>No</td><td>Passport or national ID number, 3 to 50 characters. Screened together with the name (ID screening).</td></tr>
+            <tr><td><code>nationality</code></td><td>string or array</td><td>No</td><td>2-letter country code(s), e.g. <code>"IN"</code> or <code>["IN", "AE"]</code> (at most 5)</td></tr>
+          </tbody>
+        </table></div>
+        <Code lang="json">{`{ "name": "Hafiz Muhammad Saeed", "type": "individual", "dob": "1950", "nationality": "PK" }`}</Code>
+        <h4>Screen a company</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>The company or organisation name, 3 to 200 characters</td></tr>
+            <tr><td><code>type</code></td><td>string</td><td>Recommended</td><td><code>entity</code></td></tr>
+            <tr><td><code>id_number</code></td><td>string</td><td>No</td><td>Company registration number, 3 to 50 characters. Screened together with the name (ID screening).</td></tr>
+            <tr><td><code>nationality</code></td><td>string or array</td><td>No</td><td>Country of registration as 2-letter code(s), e.g. <code>"AE"</code> (at most 5)</td></tr>
+          </tbody>
+        </table></div>
+        <p className="muted small"><code>dob</code> is for individuals only: leave it out when screening a company.</p>
+        <Code lang="json">{`{ "name": "Acme Trading LLC", "type": "entity", "nationality": "AE" }`}</Code>
+        <h4>Options for both</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
             <tr><td><code>match_type</code></td><td>string</td><td>No</td><td><code>comprehensive</code> (default: also finds spelling variants, initials, word order and aliases) or <code>exact</code> (only this exact name).</td></tr>
             <tr><td><code>threshold</code></td><td>number</td><td>No</td><td>Minimum name-match score, 75 to 100 (lower values are screened at 75). Default <code>85</code>. Lower finds more possible matches.</td></tr>
           </tbody>
@@ -1329,22 +1365,54 @@ Content-Type: application/json`}</Code>
         <h2 id="legal-check">Legal check</h2>
         <p>A litigation background check on a person or company. It screens court records, matches cases using the name, father's name, address and date of birth (or CIN, GSTIN and directors for a company), and returns a risk score with the matched cases. It runs in the background (about 1–2 minutes): submit it, then poll until it finishes. Billed once when accepted; refunded if it fails.</p>
         <Endpoint method="POST" path="/v1/legal-check" />
-        <h4>Request body</h4>
+        <p>Set <code>subject_type</code> to <code>individual</code> or <code>company</code>, then send the fields for that type.</p>
+        <h4>Check an individual</h4>
         <div className="table-wrap"><table>
           <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
           <tbody>
-            <tr><td><code>subject_type</code></td><td>string</td><td>No</td><td><code>individual</code> (default) or <code>company</code></td></tr>
-            <tr><td><code>name</code></td><td>string</td><td>Individual</td><td>Full name, 2 to 100 characters</td></tr>
-            <tr><td><code>father_name</code></td><td>string</td><td>Individual</td><td>Father's name, 2 to 100 characters</td></tr>
-            <tr><td><code>date_of_birth</code></td><td>string</td><td>Individual</td><td><code>YYYY-MM-DD</code>, a past date</td></tr>
-            <tr><td><code>aliases</code></td><td>string[]</td><td>No</td><td>Individual: up to 5 other names the person is known by</td></tr>
-            <tr><td><code>gender</code></td><td>string</td><td>No</td><td>Individual: <code>male</code>, <code>female</code> or <code>other</code></td></tr>
-            <tr><td><code>company_name</code></td><td>string</td><td>Company</td><td>Company name, 2 to 150 characters</td></tr>
-            <tr><td><code>cin</code>, <code>gst</code>, <code>pan</code></td><td>string</td><td>No</td><td>Company CIN, GSTIN and PAN</td></tr>
-            <tr><td><code>company_type</code></td><td>string</td><td>No</td><td>Company: e.g. <code>Private Limited</code>, <code>LLP</code>. Context only, not checked against the registry.</td></tr>
+            <tr><td><code>subject_type</code></td><td>string</td><td>No</td><td><code>individual</code> (the default)</td></tr>
+            <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Full name, 2 to 100 characters</td></tr>
+            <tr><td><code>father_name</code></td><td>string</td><td>Yes</td><td>Father's name, 2 to 100 characters</td></tr>
+            <tr><td><code>date_of_birth</code></td><td>string</td><td>Yes</td><td><code>YYYY-MM-DD</code>, a past date</td></tr>
+            <tr><td><code>addresses</code></td><td>string[]</td><td>Yes</td><td>1 to 5 addresses of the person</td></tr>
+            <tr><td><code>aliases</code></td><td>string[]</td><td>No</td><td>Up to 5 other names the person is known by</td></tr>
+            <tr><td><code>gender</code></td><td>string</td><td>No</td><td><code>male</code>, <code>female</code> or <code>other</code></td></tr>
+          </tbody>
+        </table></div>
+        <Code lang="json">{`{
+  "subject_type": "individual",
+  "name": "Rohit Sharma",
+  "father_name": "Suresh Sharma",
+  "date_of_birth": "1990-01-15",
+  "addresses": ["Sector 5, Noida, Uttar Pradesh"]
+}`}</Code>
+        <h4>Check a company</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>subject_type</code></td><td>string</td><td>Yes</td><td><code>company</code></td></tr>
+            <tr><td><code>company_name</code></td><td>string</td><td>Yes</td><td>Company name, 2 to 150 characters</td></tr>
+            <tr><td><code>cin</code></td><td>string</td><td>No</td><td>Corporate Identification Number</td></tr>
+            <tr><td><code>gst</code></td><td>string</td><td>No</td><td>GSTIN</td></tr>
+            <tr><td><code>pan</code></td><td>string</td><td>No</td><td>Company PAN</td></tr>
+            <tr><td><code>company_type</code></td><td>string</td><td>No</td><td>e.g. <code>Private Limited</code>, <code>LLP</code>. Context only, not checked against the registry.</td></tr>
             <tr><td><code>directors</code></td><td>string[]</td><td>No</td><td>Up to 10 director names</td></tr>
-            <tr><td><code>addresses</code></td><td>string[]</td><td>Individual</td><td>1 to 5 addresses for an individual (required); up to 5 registered addresses for a company (optional). Improves matching.</td></tr>
-            <tr><td><code>purpose</code>, <code>client_ref_no</code></td><td>string</td><td>No</td><td>Your own purpose (e.g. <code>vendor_onboarding</code>, <code>employee_screening</code>, <code>loan_underwriting</code>) and reference (up to 60 characters)</td></tr>
+            <tr><td><code>addresses</code></td><td>string[]</td><td>No</td><td>Up to 5 registered addresses. Improves matching.</td></tr>
+          </tbody>
+        </table></div>
+        <Code lang="json">{`{
+  "subject_type": "company",
+  "company_name": "ABC Traders Pvt Ltd",
+  "cin": "U12345DL2015PTC123456",
+  "directors": ["Rohit Sharma"],
+  "addresses": ["Connaught Place, New Delhi"]
+}`}</Code>
+        <h4>Options for both</h4>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>purpose</code></td><td>string</td><td>No</td><td>Your purpose, e.g. <code>vendor_onboarding</code>, <code>employee_screening</code>, <code>loan_underwriting</code></td></tr>
+            <tr><td><code>client_ref_no</code></td><td>string</td><td>No</td><td>Your own reference, up to 60 characters</td></tr>
             <tr><td><code>ticket_size</code></td><td>number</td><td>No</td><td>Loan or deal amount in ₹. Business context for the risk assessment.</td></tr>
             <tr><td><code>notes</code></td><td>string</td><td>No</td><td>Up to 500 characters of extra context about the subject</td></tr>
           </tbody>
@@ -1355,12 +1423,12 @@ Content-Type: application/json`}</Code>
         <Tabs tabs={tabs(legalCheck)} />
         <h4>Response</h4>
         <Code lang="json">{`// POST → 202 Accepted
-{ "request_id": "…", "mode": "live", "check_id": "6650f1c2a4…", "subject_type": "individual", "subject": "Rohit Sharma", "father_name": "Ramesh Sharma", "status": "queued", "estimated_seconds": 90 }
+{ "request_id": "…", "mode": "live", "check_id": "6650f1c2a4…", "subject_type": "individual", "subject": "Rohit Sharma", "father_name": "Suresh Sharma", "status": "queued", "estimated_seconds": 90 }
 
 // GET once completed → 200 OK
 {
   "request_id": "…", "mode": "live", "check_id": "6650f1c2a4…",
-  "subject_type": "individual", "subject": "Rohit Sharma", "father_name": "Ramesh Sharma",
+  "subject_type": "individual", "subject": "Rohit Sharma", "father_name": "Suresh Sharma",
   "status": "completed",
   "risk": { "score": 62, "band": "elevated", "headline": "1 pending commercial suit and 1 disposed cheque-bounce case", "rationale": ["…"], "confidence": 0.82 },
   "summary": { "total_matches": 2, "strong_matches": 2, "records_screened": 148, "pending_matters": 1, "next_hearing_date": "2026-12-18" },
